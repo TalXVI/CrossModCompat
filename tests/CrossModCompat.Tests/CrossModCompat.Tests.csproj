@@ -1,0 +1,90 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net48</TargetFramework>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="NUnitLite" Version="4.3.2" />
+        <ProjectReference Include="..\..\src\CrossModCompat\CrossModCompat.csproj" />
+        <Reference Include="BepInEx">
+            <HintPath>$(ProfilePath)\BepInEx\core\BepInEx.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="0Harmony">
+            <HintPath>$(ProfilePath)\BepInEx\core\0Harmony.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="Mono.Cecil">
+            <HintPath>$(ProfilePath)\BepInEx\core\Mono.Cecil.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="MonoMod.Utils">
+            <HintPath>$(ProfilePath)\BepInEx\core\MonoMod.Utils.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="ConditionalConfigSync">
+            <HintPath>$(ProfilePath)\BepInEx\plugins\shudnal-ConditionalConfigSync\ConditionalConfigSync.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="assembly_valheim">
+            <HintPath>$(ValheimManaged)\assembly_valheim.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="assembly_utils">
+            <HintPath>$(ValheimManaged)\assembly_utils.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="assembly_guiutils">
+            <HintPath>$(ValheimManaged)\assembly_guiutils.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="Splatform">
+            <HintPath>$(ValheimManaged)\Splatform.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine.UI">
+            <HintPath>$(ValheimManaged)\UnityEngine.UI.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="Unity.TextMeshPro">
+            <HintPath>$(ValheimManaged)\Unity.TextMeshPro.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine">
+            <HintPath>$(ValheimManaged)\UnityEngine.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine.CoreModule">
+            <HintPath>$(ValheimManaged)\UnityEngine.CoreModule.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine.InputLegacyModule">
+            <HintPath>$(ValheimManaged)\UnityEngine.InputLegacyModule.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine.PhysicsModule">
+            <HintPath>$(ValheimManaged)\UnityEngine.PhysicsModule.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine.AnimationModule">
+            <HintPath>$(ValheimManaged)\UnityEngine.AnimationModule.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine.AudioModule">
+            <HintPath>$(ValheimManaged)\UnityEngine.AudioModule.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="AzuCraftyBoxes">
+            <HintPath>$(ProfilePath)\BepInEx\plugins\Azumatt-AzuCraftyBoxes\AzuCraftyBoxes.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="MultiUserChest">
+            <HintPath>$(ProfilePath)\BepInEx\plugins\MSchmoecker-MultiUserChest\MultiUserChest.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="HearthBelow">
+            <HintPath>$(ProfilePath)\BepInEx\plugins\Azumatt-HearthBelow\HearthBelow.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+</Project>

@@ -1,0 +1,9 @@
+# Changelog
+
+## 1.0.0
+
+- First release of CrossModCompat, the successor to DeepNorthCompat, rewritten with all of the same fixes under a new name. Remove DeepNorthCompat when you install this so you don't run both at once.
+- Existing worlds and map pins from DeepNorthCompat carry over, so filled pickaxe holes stay filled and pins keep their categories.
+- Settings are now read from `BepInEx/config/CrossModCompat.cfg`.
+- The `/dnc_mark` and `/dnc_report` diagnostics commands moved to a separate DiagLayer mod.
+- Supports Valheim 1.0.32 and the mod versions listed in the README.
