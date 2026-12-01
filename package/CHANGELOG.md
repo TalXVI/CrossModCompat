@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Supports Zen.ModLib 1.15.3.
+
 ## 1.0.0
 
 - First release of CrossModCompat, the successor to DeepNorthCompat, rewritten with all of the same fixes under a new name. Remove DeepNorthCompat when you install this so you don't run both at once.
