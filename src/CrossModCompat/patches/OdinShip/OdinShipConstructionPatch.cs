@@ -10,9 +10,8 @@ using Object = UnityEngine.Object;
 namespace CrossModCompat
 {
     // ShipConstruction has 4 persistent world-location TerrainModifiers (which run before saved terrain edits,
-    // double-raising hills and punching holes through HearthBelow cave roofs), an empty hull MeshCollider,
-    // and zero colliders on its supports so you can't even hammer it down.
-    // Fix the whole prefab once up front on every peer.
+    // double-raising hills and punching holes through HearthBelow cave roofs), and zero colliders on its supports.
+    // OdinShip 0.8.8 finally gave the hull a collision mesh, so we just fix the supports and nuke the terrain modifiers.
     // this mod has a paid version btw!!!! :)))))))
     internal static class OdinShipConstructionPatch
     {
@@ -63,7 +62,7 @@ namespace CrossModCompat
         }
 
         private const string Applied =
-            "decorative ship construction no longer reshapes terrain, and its hull supports collision.";
+            "decorative ship construction no longer reshapes terrain, and its supports collide.";
 
         // OdinShip's Awake (or StartupAccelerator) might register the prefab after our Awake
         internal static void Verify() =>
@@ -107,8 +106,7 @@ namespace CrossModCompat
             Transform level = Child(root, "level");
             CheckTerrain(prefab, level);
             Transform hidden = Child(root, "ToHide");
-            Transform hull = Child(hidden, "hull");
-            (MeshFilter hullFilter, MeshCollider hullCollider) = CheckHull(hull);
+            CheckHull(Child(hidden, "hull"));
             CheckVolume(hidden);
             List<MeshFilter> supports = CheckSupports(hidden);
 
@@ -117,7 +115,6 @@ namespace CrossModCompat
 
             // Keep that giant inactive box dead or it turns the entire thing into a solid brick
             Object.DestroyImmediate(level.gameObject, true);
-            hullCollider.sharedMesh = hullFilter.sharedMesh;
 
             foreach (MeshFilter filter in supports)
             {
@@ -152,18 +149,11 @@ namespace CrossModCompat
                 throw new InvalidOperationException($"{Prefab} terrain modifiers differ from the audited prefab.");
         }
 
-        private static (MeshFilter Filter, MeshCollider Collider) CheckHull(Transform hull)
+        private static void CheckHull(Transform hull)
         {
             MeshCollider collider = hull.GetComponent<MeshCollider>();
-            MeshFilter filter = hull.GetComponent<MeshFilter>();
-
-            if (collider == null || collider.sharedMesh != null || collider.isTrigger || collider.convex)
+            if (collider == null || collider.sharedMesh == null || collider.isTrigger || collider.convex)
                 throw new InvalidOperationException($"{Prefab} hull collider differs from the audited prefab.");
-
-            if (filter == null || filter.sharedMesh == null || !filter.sharedMesh.isReadable)
-                throw new InvalidOperationException($"{Prefab} hull mesh differs from the audited prefab.");
-
-            return (filter, collider);
         }
 
         private static void CheckVolume(Transform hidden)

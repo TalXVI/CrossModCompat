@@ -75,7 +75,7 @@ namespace CrossModCompat
                     );
 
                     BetterMapAccess.Require(Group, target, Group.State.BetterMapExplore, HarmonyPatchType.Prefix);
-                    BetterMapAccess.Rebuild(Group, target);
+                    Group.Rebuild(target, "BetterMap");
                 }
             );
 

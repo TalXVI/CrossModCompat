@@ -125,6 +125,11 @@ namespace CrossModCompat
                 () => VpoAnimationPatch.Prepare(resolve(Mods.Vpo), resolve(Mods.ZenModLib)),
                 VpoAnimationPatch.Verify
             );
+            Add(
+                () => SendLoopPatch.Group,
+                () => SendLoopPatch.Prepare(resolve(Mods.Network), resolve(Mods.ZenModLib)),
+                SendLoopPatch.Verify
+            );
             Add(() => IdleSyncPatch.Group, IdleSyncPatch.Prepare, IdleSyncPatch.Verify);
             Add(() => RuneIcePatch.Group, () => RuneIcePatch.Prepare(resolve(Mods.RuneMagic)), RuneIcePatch.Verify);
             Add(

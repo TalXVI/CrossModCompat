@@ -15,6 +15,7 @@ namespace CrossModCompat
         internal const string SteadyFrame = "ru.ivest.steadyframe";
         internal const string FarLands = "ru.ivest.farlands";
         internal const string ZenModLib = "ZenDragon.Zen.ModLib";
+        internal const string Network = "org.bepinex.plugins.network";
         internal const string Vcp = "MidnightsFX.ValheimCommunityPatch";
         internal const string ValheimTune = "akoozie.valheimtune";
         internal const string MultiUserChest = "com.maxsch.valheim.MultiUserChest";

@@ -68,17 +68,6 @@ namespace CrossModCompat
                 group.Fail($"BetterMap's {Guard.Name(hook)} is not registered once on {Guard.Name(target)}");
         }
 
-        // If BetterMap patched target before we patched its hook, Mono may have inlined that tiny hook into
-        // target's wrapper. Rebuilding target now re-JITs the wrapper after the hook has been marked no-inline.
-        internal static void Rebuild(PatchGroup group, MethodBase target)
-        {
-            if (!group.Pending)
-                return;
-
-            if (new Harmony(group.Owner).CreateProcessor(target).Patch() == null)
-                group.Fail($"HarmonyX did not rebuild {Guard.Name(target)} after hooking BetterMap");
-        }
-
         internal Type Type(string name) => Guard.Type(assembly, "BetterMap.Scripts." + name);
 
         internal MethodInfo Method(string type, string name, Type returns, params Type[] arguments) =>

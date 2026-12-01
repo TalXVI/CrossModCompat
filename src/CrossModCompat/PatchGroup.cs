@@ -380,6 +380,17 @@ namespace CrossModCompat
             return null;
         }
 
+        // If another mod patched target before we patched its hook, Mono may have inlined that tiny hook into
+        // target's wrapper. Rebuilding target now re-JITs the wrapper after the hook has been marked no-inline.
+        internal void Rebuild(MethodBase target, string mod)
+        {
+            if (!Pending)
+                return;
+
+            if (new Harmony(Owner).CreateProcessor(target).Patch() == null)
+                Fail($"HarmonyX did not rebuild {Guard.Name(target)} after hooking {mod}");
+        }
+
         internal void Fail(string reason) => Stop($"{reason}; {retained}.");
 
         internal void Fail(Exception exception) => Stop($"{retained}. {exception}");

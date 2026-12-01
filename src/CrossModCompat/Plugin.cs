@@ -6,7 +6,7 @@ using ConditionalConfigSync;
 
 namespace CrossModCompat
 {
-    [BepInPlugin(Guid, "CrossModCompat", "1.0.1")]
+    [BepInPlugin(Guid, "CrossModCompat", "1.0.2")]
     [BepInDependency(Mods.ConditionalConfigSync, "1.0.11")]
     [BepInDependency(Mods.ImpactfulSkills, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.CraftyBoxes, BepInDependency.DependencyFlags.SoftDependency)]
@@ -22,6 +22,7 @@ namespace CrossModCompat
     [BepInDependency(Mods.SteadyFrame, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.FarLands, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.ZenModLib, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Mods.Network, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.Vcp, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.ValheimTune, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.MultiUserChest, BepInDependency.DependencyFlags.SoftDependency)]

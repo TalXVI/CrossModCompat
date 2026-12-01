@@ -43,6 +43,7 @@ The "Runs on" column only shows where each fix runs. It does not show where Cros
 | MagicRevamp                                  | 1.5.1           | Client         | Fixes an issue with items going missing or being duplicated when you add scrolls to your spellbook or take them out. Cycling through spells will now show the correct spell in the preview, casting uses the amount of eitr it should, and the crosshair works again. A failed teleport will no longer mark the return home portal to be removed. With My Little UI installed, the ammo count also tells you how many scrolls are left for the spell you have selected. |
 | MultiUserChest                               | 0.6.2           | Client, server | Fixes an issue where a chest could stop showing items being added or removed if it changed owners while you had it open. |
 | My Little UI                                 | 1.2.35          | Client         | Fixes the ammo count being redrawn even when the number stays the same. For MagicRevamp staffs, the number shown is how many scrolls you have left in your spellbook for the selected spell. |
+| Network                                      | 1.1.1           | Server         | If you also have Zen.ModLib installed, your dedicated server will only use Network's Adaptive ZDO Scheduler to send world updates instead of having both mods send them. |
 | NoBuildDust                                  | 1.0.7 (Hexium)  | Client         | Fixes an issue where placing pieces from PlantEverything would still kick up dust after you joined a server. |
 | NoCultivatorDust                             | 1.0.7 (Hexium)  | Client         | Fixes an issue where placing pieces from PlantEverything would still kick up dust after you joined a server. |
 | NoSmokeStayLit                               | 2.4.4           | Client         | Changing the mode of a fire now works even if the server or another player owns the fire. |
@@ -60,7 +61,7 @@ The "Runs on" column only shows where each fix runs. It does not show where Cros
 | ValheimCommunityPatch                        | 0.48.0          | Client         | The Craft and Upgrade tabs keep their click sound cooldown and controller vibration. |
 | ValheimPerformanceOptimizations              | 2.3.0           | Client         | After you raise or lower the ground, the grass will grow at the new height. Buildings will now show up at the distance they should with FarLands installed. If you're using SteadyFrame, pieces of a building could lose support while the building was still loading. This mod fixes that as well as an issue where Valheim Visuals would only apply your normal map settings to some of the materials. Zen.ModLib's attack animation fix will work with ValheimPerformanceOptimizations as well. |
 | ValheimTune                                  | 0.7.10          | Client         | ValheimTune is intended for dedicated servers. If you include it in a mod pack that your players also use, CrossModCompat will disable it on Windows clients and leave it enabled on the server. |
-| Zen.ModLib                                   | 1.15.3          | Client         | Fixes attack animations when you have ValheimPerformanceOptimizations installed. |
+| Zen.ModLib                                   | 1.15.3          | Client, server | Fixes attack animations when you have ValheimPerformanceOptimizations installed. Zen.ModLib also won't send world updates on a dedicated server while Network's Adaptive ZDO Scheduler is doing it. |
 
 - **Hexium versions.** If a version has "(Hexium)" next to it, you will need to get that version from Hexium. The one on Thunderstore is an older version of the mod.
 - **Exact files only.** Each fix checks the published DLL for the mod instead of only checking its version number. If a DLL has been modified or repackaged while still using the same version number, the related fixes in this mod will be disabled.
@@ -79,7 +80,7 @@ Once installed on the server and all the clients, just restart your game/server.
 Once the game/server starts, open the `BepInEx/LogOutput.log` file (or check your console) and look for anything that has "CrossModCompat" in it. It will tell you the state of each group of fixes, for example:
 
 ```
-OdinShip.Construction: APPLIED; decorative ship construction no longer reshapes terrain, and its hull supports collision.
+OdinShip.Construction: APPLIED; decorative ship construction no longer reshapes terrain, and its supports collide.
 Drops.SeaAnimals: SeaAnimals absent; inactive.
 ```
 
@@ -196,6 +197,10 @@ If you only have MagicRevamp installed, the crosshair and return-home portal fix
 
 If you're using a spell staff from MagicRevamp, the fix for how My Little UI counts your spells is listed under MagicRevamp.
 
+### Network + Zen.ModLib
+
+- **Sending world updates on a dedicated server.** Network's `Adaptive ZDO Scheduler` and Zen.ModLib's `SendToPeers Sync` setting both change how the server sends world updates to players, and they're on by default. When you have both mods installed they run at the same time, so the server does the work twice and doesn't stick to the `Send Interval` you set in Network. This mod fixes this so that Zen.ModLib's version doesn't run while Network's scheduler is on. If you turn `Adaptive ZDO Scheduler` off in Network's config, Zen.ModLib's version will start working again without having to restart the server.
+
 ### NoSmokeStayLit
 
 - **Changing fireplace modes.** If you try to change the mode on a fireplace that another player or the server owns, nothing happens. This mod makes your game take ownership of the fireplace first, the same way NoSmokeStayLit already does when you change the mode on a smelter.
@@ -207,7 +212,7 @@ If you're using a spell staff from MagicRevamp, the fix for how My Little UI cou
 - **WarShip turret ammo.** If you have the turret set to return its ammo, destroying the turret on its own will give you the ammo back. If you destroy the WarShip with the turret still attached, you lose the ammo. This mod fixes this so that destroying the ship returns the same ammo as destroying the turret.
 - **Ship and turret controls.** It was possible to trigger ship customization and turret mode while typing in a text box by pressing G, H, J, K, L and T keys. Now the game will ignore these keys when typing, or when you have the map, radial menu or text viewer open.
 - **Feeding a FishPress by hand.** If another player or the server took ownership of a FishPress while you were adding a fish to it manually, OdinShip would remove a fish from your inventory, even though the fish wasn't added to the press. Before taking the fish, this mod now checks that the FishPress's current owner can handle the request, and returns the fish once you have room if it gets rejected. Unconfirmed deliveries aren't refunded automatically, and any pending refund is lost if you log out or restart.
-- **Decorative Ship Construction.** By placing this item on ground that was already raised (for example, 5 meters), it would raise the ground again by the same amount. Also, by placing this in a cave it was possible to lower the ground above you and remove the roof of the cave. With this mod, placing this Decorative Ship Construction item will no longer change the ground, and you'll be able to remove it with the hammer. The hull and supports are now solid, and you can only place the hull when you are clear of it. Previously placed hulls will be corrected the next time the area loads.
+- **Decorative Ship Construction.** By placing this item on ground that was already raised (for example, 5 meters), it would raise the ground again by the same amount. Also, by placing this in a cave it was possible to lower the ground above you and remove the roof of the cave. With this mod, placing this Decorative Ship Construction item will no longer change the ground, and its supports are now solid so you can't walk through them or miss them with the hammer. Previously placed pieces will be corrected the next time the area loads.
 
 ### PlantEasily
 

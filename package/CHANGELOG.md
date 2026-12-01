@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+
+- Supports Network 1.1.1. If you also have Zen.ModLib installed, dedicated servers will no longer have both mods sending world updates at the same time.
+- The Decorative Ship Construction fix works with OdinShip 0.8.8 again. OdinShip 0.8.8 added collision to the hull, which caused the fix to turn itself off.
+
 ## 1.0.1
 
 - Supports Zen.ModLib 1.15.3.

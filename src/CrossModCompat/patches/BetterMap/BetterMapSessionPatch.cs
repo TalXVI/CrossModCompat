@@ -172,7 +172,7 @@ namespace CrossModCompat
                 {
                     MethodInfo target = Guard.Method(typeof(Game), "Logout", typeof(void), typeof(bool), typeof(bool));
                     BetterMapAccess.Require(Group, target, Group.State.Logout, HarmonyPatchType.Postfix);
-                    BetterMapAccess.Rebuild(Group, target);
+                    Group.Rebuild(target, "BetterMap");
                 }
             );
 
