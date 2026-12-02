@@ -33,6 +33,11 @@ public sealed class BetterMapTests
             BetterMapSessionPatch.Verify
         ),
         new MapGroup(
+            BetterMapTradersPatch.Group,
+            (map, _) => BetterMapTradersPatch.Prepare(map),
+            BetterMapTradersPatch.Verify
+        ),
+        new MapGroup(
             BetterMapPersistencePatch.Group,
             (map, _) => BetterMapPersistencePatch.Prepare(map),
             BetterMapPersistencePatch.Verify
@@ -122,6 +127,8 @@ public sealed class BetterMapTests
     {
         foreach (MapGroup group in groups)
             group.Group.Reset();
+
+        Program.ResetGroups();
 
         try
         {
@@ -389,7 +396,7 @@ public sealed class BetterMapTests
             Set(plugin, name, config.Bind("Flags", name, true));
         }
 
-        foreach (string name in new[] { "debugMode", "forgetPinned" })
+        foreach (string name in new[] { "debugMode", "forgetPinned", "revealTraders" })
             Set(plugin, name, config.Bind("Flags", name, false));
 
         foreach (string name in new[] { "explorationRadius", "vehicleRadius", "autoPinRadius" })
@@ -491,6 +498,8 @@ public sealed class BetterMapTests
 
         foreach (MapGroup group in groups)
             group.Group.Reset();
+
+        Program.ResetGroups();
 
         new Harmony("xtav1m.BetterMap").UnpatchSelf();
         new Harmony(Fixture).UnpatchSelf();
@@ -927,7 +936,7 @@ public sealed class BetterMapTests
             foreach (MapGroup group in groups)
             {
                 // Client-only groups bail early on dedicated servers before even checking DLL hashes
-                if (server && group.Group != BetterMapSessionPatch.Group)
+                if (server && group.Group != BetterMapSessionPatch.Group && group.Group != BetterMapTradersPatch.Group)
                     continue;
 
                 try
@@ -943,9 +952,22 @@ public sealed class BetterMapTests
 
         internal void InstallsOnlyAuditedGroupsForThisRole()
         {
-            Install();
+            CompatibilityInstaller.Install(
+                guid =>
+                    guid switch
+                    {
+                        Mods.BetterMap => betterMap,
+                        Mods.Cartography => cartography,
+                        _ => null,
+                    },
+                infos.Add,
+                warnings.Add,
+                errors.Add
+            );
+            CompatibilityInstaller.Verify();
             Assert.That(errors.Count == 0, string.Join("\n", errors));
             Assert.That(infos.Exists(line => line.StartsWith("Map.Session: APPLIED")), "Map.Session applied");
+            Assert.That(infos.Exists(line => line.StartsWith("Map.Traders: APPLIED")), "Map.Traders applied");
             string[] clientOnly = ["Map.Cartography", "Map.Persistence", "Map.Portals", "Map.VehicleUpdates"];
             foreach (string name in clientOnly)
             {
@@ -959,10 +981,11 @@ public sealed class BetterMapTests
             }
 
             string[] expected = server
-                ? ["CrossModCompat.Map.Session"]
+                ? ["CrossModCompat.Map.Session", "CrossModCompat.Map.Traders"]
                 :
                 [
                     "CrossModCompat.Map.Session",
+                    "CrossModCompat.Map.Traders",
                     "CrossModCompat.Map.Cartography",
                     "CrossModCompat.Map.Persistence",
                     "CrossModCompat.Map.Portals",
@@ -971,7 +994,7 @@ public sealed class BetterMapTests
 
             Assert.That(
                 Installed().Select(p => p.owner).Distinct().OrderBy(o => o).SequenceEqual(expected.OrderBy(o => o)),
-                server ? "server owns only Map.Session" : "client owns every Map group"
+                server ? "server owns only Map.Session and Map.Traders" : "client owns every Map group"
             );
         }
 

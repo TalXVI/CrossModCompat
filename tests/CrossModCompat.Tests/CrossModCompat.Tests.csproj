@@ -38,6 +38,10 @@
             <HintPath>$(ValheimManaged)\assembly_guiutils.dll</HintPath>
             <Private>false</Private>
         </Reference>
+        <Reference Include="SoftReferenceableAssets">
+            <HintPath>$(ValheimManaged)\SoftReferenceableAssets.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
         <Reference Include="Splatform">
             <HintPath>$(ValheimManaged)\Splatform.dll</HintPath>
             <Private>false</Private>

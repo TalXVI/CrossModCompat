@@ -1,6 +1,6 @@
 {
   "name": "CrossModCompat",
-  "version_number": "1.0.2",
+  "version_number": "1.0.3",
   "website_url": "https://github.com/TalXVI/CrossModCompat",
   "description": "Fixes various vanilla/mod bugs and cross-mod incompatibilities.",
   "dependencies": [

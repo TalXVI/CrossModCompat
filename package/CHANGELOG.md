@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- Supports ValheimCommunityPatch 0.49.0.
+- Fixes a crash in BetterMap 1.1.0 that left players stuck on a black screen when joining a server and broke trader pins on the map, even when `Reveal Traders` is off. Turning `Reveal Traders` on works again too.
+
 ## 1.0.2
 
 - Supports Network 1.1.1. If you also have Zen.ModLib installed, dedicated servers will no longer have both mods sending world updates at the same time.

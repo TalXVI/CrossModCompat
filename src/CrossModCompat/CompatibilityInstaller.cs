@@ -279,6 +279,11 @@ namespace CrossModCompat
                 BetterMapSessionPatch.Verify
             );
             Add(
+                () => BetterMapTradersPatch.Group,
+                () => BetterMapTradersPatch.Prepare(betterMap),
+                BetterMapTradersPatch.Verify
+            );
+            Add(
                 () => BetterMapPersistencePatch.Group,
                 () => BetterMapPersistencePatch.Prepare(betterMap),
                 BetterMapPersistencePatch.Verify
