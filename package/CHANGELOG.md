@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Fixes a conflict between OdinArchitect and ImpactfulSkills that could leave plants in planters ignoring heat and cold after the farming bonus was turned off.
+
 ## 1.0.3
 
 - Supports ValheimCommunityPatch 0.49.0.

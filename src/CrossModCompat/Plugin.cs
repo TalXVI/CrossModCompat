@@ -6,7 +6,7 @@ using ConditionalConfigSync;
 
 namespace CrossModCompat
 {
-    [BepInPlugin(Guid, "CrossModCompat", "1.0.3")]
+    [BepInPlugin(Guid, "CrossModCompat", "1.0.4")]
     [BepInDependency(Mods.ConditionalConfigSync, "1.0.11")]
     [BepInDependency(Mods.ImpactfulSkills, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.CraftyBoxes, BepInDependency.DependencyFlags.SoftDependency)]
@@ -28,6 +28,7 @@ namespace CrossModCompat
     [BepInDependency(Mods.MultiUserChest, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.QuickStack, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.OdinShip, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Mods.OdinArchitect, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.BetterMap, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.Cartography, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.HearthBelow, BepInDependency.DependencyFlags.SoftDependency)]

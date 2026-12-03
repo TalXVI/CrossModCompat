@@ -66,6 +66,11 @@ namespace CrossModCompat
             Assembly? impact = resolve(Mods.ImpactfulSkills);
             Assembly? crafty = resolve(Mods.CraftyBoxes);
             Add(
+                () => PlanterGrowthPatch.Group,
+                () => PlanterGrowthPatch.Prepare(resolve(Mods.OdinArchitect), impact),
+                PlanterGrowthPatch.Verify
+            );
+            Add(
                 () => DropRangePatch.SeaAnimals,
                 () => DropRangePatch.PrepareSeaAnimals(resolve(Mods.SeaAnimals)),
                 DropRangePatch.VerifySeaAnimals

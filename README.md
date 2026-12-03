@@ -39,7 +39,7 @@ The "Runs on" column only shows where each fix runs. It does not show where Cros
 | FarLands                                     | 1.6.1           | Client         | Distant terrain respects the height limits from Heightmap Unlimited JvL, and distant buildings show up as intended with ValheimPerformanceOptimizations. Grass also follows ground you've carved out with HearthBelow instead of floating. |
 | HearthBelow                                  | 0.7.1 (Hexium)  | Client, server | Fixes an issue where you could dig a hole with a pickaxe, fill it back in with the Hoe, and come back to find the hole there again the next time the area loads. Grass will also follow the ground you've dug out if you have FarLands or SteadyFrame installed. |
 | Heightmap Unlimited JvL                      | 2.0.2           | Client, server | The height limits you set in Heightmap Unlimited JvL now apply to precision raising in AdvancedTerrainModifiers as well as the terrain FarLands shows in the distance. |
-| ImpactfulSkills                              | 0.27.0          | Client, server | ImpactfulSkills wasn't counting ingredients from AzuCraftyBoxes chests when working out crafting quality. This mod also fixes an issue with UsefulPaths where your Hauling skill wasn't reducing the weight of your cart. |
+| ImpactfulSkills                              | 0.27.0          | Client, server | ImpactfulSkills wasn't counting ingredients from AzuCraftyBoxes chests when working out crafting quality. This mod also fixes an issue with UsefulPaths where your Hauling skill wasn't reducing the weight of your cart, and a planter growth issue with OdinArchitect. |
 | MagicRevamp                                  | 1.5.1           | Client         | Fixes an issue with items going missing or being duplicated when you add scrolls to your spellbook or take them out. Cycling through spells will now show the correct spell in the preview, casting uses the amount of eitr it should, and the crosshair works again. A failed teleport will no longer mark the return home portal to be removed. With My Little UI installed, the ammo count also tells you how many scrolls are left for the spell you have selected. |
 | MultiUserChest                               | 0.6.2           | Client, server | Fixes an issue where a chest could stop showing items being added or removed if it changed owners while you had it open. |
 | My Little UI                                 | 1.2.35          | Client         | Fixes the ammo count being redrawn even when the number stays the same. For MagicRevamp staffs, the number shown is how many scrolls you have left in your spellbook for the selected spell. |
@@ -47,6 +47,7 @@ The "Runs on" column only shows where each fix runs. It does not show where Cros
 | NoBuildDust                                  | 1.0.7 (Hexium)  | Client         | Fixes an issue where placing pieces from PlantEverything would still kick up dust after you joined a server. |
 | NoCultivatorDust                             | 1.0.7 (Hexium)  | Client         | Fixes an issue where placing pieces from PlantEverything would still kick up dust after you joined a server. |
 | NoSmokeStayLit                               | 2.4.4           | Client         | Changing the mode of a fire now works even if the server or another player owns the fire. |
+| OdinArchitect                                | 1.9.6           | Client, server | With ImpactfulSkills installed, plants in planters no longer keep the farming skill's heat and cold protection after it is turned off. |
 | OdinShip                                     | 0.8.8           | Client, server | Fixes several issues with rowing canoes, ships that have been renamed, ammo for the WarShip, ship hotkeys, and feeding the FishPress. You can also place the Decorative Ship Construction build piece inside a HearthBelow cave without it removing the ceiling above the piece. |
 | PlantEasily                                  | 2.3.1           | Client         | If a plant requires several ingredients, the planting grid will only show that you can plant it if you have enough of each one. |
 | PlantEverything                              | 1.21.4          | Client         | NoBuildDust and NoCultivatorDust both remove placement dust, but PlantEverything can bring it back when you join a server. The dust will now stay off for those pieces too. |
@@ -171,6 +172,10 @@ If you're using precision raising or smoothing over a hole you've dug, the fixes
 ### HearthBelow + FarLands / SteadyFrame
 
 - **Grass over pickaxe holes.** When GPU grass is enabled in FarLands or SteadyFrame, digging a hole with HearthBelow can leave the grass floating at the original ground height. This mod fixes this so that GPU grass uses the ground height from HearthBelow when cultivating grass over the hole. GPU grass drawing and your grass distance setting still work.
+
+### ImpactfulSkills + OdinArchitect
+
+- **Plant growth limits.** ImpactfulSkills can let plants grow in any biome and ignore heat and cold. With OdinArchitect installed, plants in its planters can keep those benefits after the farming bonus is turned off. This mod fixes this so that the plants follow their usual growth limits again.
 
 ### ImpactfulSkills + UsefulPaths
 

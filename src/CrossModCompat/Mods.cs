@@ -21,6 +21,7 @@ namespace CrossModCompat
         internal const string MultiUserChest = "com.maxsch.valheim.MultiUserChest";
         internal const string QuickStack = "goldenrevolver.quick_stack_store";
         internal const string OdinShip = "marlthon.OdinShip";
+        internal const string OdinArchitect = "Raelaziel.OdinArchitect";
         internal const string BetterMap = "xtav1m.BetterMap";
         internal const string Cartography = "advize.CartographySkill";
         internal const string HearthBelow = "Azumatt.HearthBelow";
