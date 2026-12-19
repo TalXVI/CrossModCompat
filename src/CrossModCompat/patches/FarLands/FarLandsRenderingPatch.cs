@@ -20,8 +20,15 @@ namespace CrossModCompat
             nameof(SetHidden)
         );
 
+        private static readonly MethodInfo canRestore = AccessTools.DeclaredMethod(
+            typeof(FarLandsRenderingPatch),
+            nameof(CanRestore)
+        );
+
         private static readonly Dictionary<Material, Material> sources = [];
-        private static readonly HashSet<Behaviour> suspended = [];
+
+        // VPO can queue a piece and add its IndirectInstance after FarLands has already hidden it.
+        private static readonly HashSet<Renderer> hiddenRenderers = [];
 
         internal sealed class Members
         {
@@ -31,6 +38,7 @@ namespace CrossModCompat
             internal required AccessTools.FieldRef<object, Behaviour[]> Instances { get; init; }
             internal required Action<GameObject> AssignLods { get; init; }
             internal required MethodInfo ForceOff { get; init; }
+            internal required MethodInfo NotEqual { get; init; }
         }
 
         internal static void Prepare(Assembly? farlands, Assembly? vpo)
@@ -97,6 +105,13 @@ namespace CrossModCompat
                 Instances = instances,
                 AssignLods = assignLods,
                 ForceOff = Guard.Setter(typeof(Renderer), nameof(Renderer.forceRenderingOff), typeof(bool)),
+                NotEqual = Guard.Method(
+                    typeof(UnityEngine.Object),
+                    "op_Inequality",
+                    typeof(bool),
+                    typeof(UnityEngine.Object),
+                    typeof(UnityEngine.Object)
+                ),
             };
 
             Dictionary<Material, Material> replacements = AccessTools.StaticFieldRefAccess<
@@ -149,10 +164,23 @@ namespace CrossModCompat
             Group.Prefix(
                 Guard.Method(
                     Guard.Type(farlands, "FarLands.RockTypes+<>c"),
-                    "<IsBigRock>b__28_1",
+                    "<IsBigRock>b__31_0",
                     typeof(bool),
                     typeof(Material)
                 ),
+                SourceMaterial
+            );
+            Group.Prefix(
+                Guard.Method(
+                    Guard.Type(farlands, "FarLands.RockTypes+<>c"),
+                    "<IsLeviathan>b__35_1",
+                    typeof(bool),
+                    typeof(Material)
+                ),
+                SourceMaterial
+            );
+            Group.Prefix(
+                Guard.Method(Guard.Type(farlands, "FarLands.ModelLayer"), "HasCopy", typeof(bool), typeof(Material)),
                 SourceMaterial
             );
             Group.Prefix(
@@ -166,8 +194,8 @@ namespace CrossModCompat
             );
             Group.Prefix(
                 Guard.Method(
-                    Guard.Type(farlands, "FarLands.TreeTypes+<>c"),
-                    "<IsUnderstorey>b__18_2",
+                    Guard.Type(farlands, "FarLands.TreeTypes+<>c__DisplayClass18_0"),
+                    "<IsUnderstorey>b__3",
                     typeof(bool),
                     typeof(Material)
                 ),
@@ -187,27 +215,15 @@ namespace CrossModCompat
         internal static IEnumerable<CodeInstruction> RewriteHide(
             IEnumerable<CodeInstruction> instructions,
             MethodBase __originalMethod
-        ) => Rewrite(instructions, __originalMethod, OpCodes.Ldc_I4_1);
-
-        private static IEnumerable<CodeInstruction> RewriteRestore(
-            IEnumerable<CodeInstruction> instructions,
-            MethodBase __originalMethod
-        ) => Rewrite(instructions, __originalMethod, OpCodes.Ldc_I4_0);
-
-        private static IEnumerable<CodeInstruction> Rewrite(
-            IEnumerable<CodeInstruction> instructions,
-            MethodBase method,
-            OpCode value
         ) =>
             Group.Transpile(
-                method,
+                __originalMethod,
                 instructions,
                 "the native visibility setter changed",
                 code =>
                 {
-                    MethodInfo forceOff = Group.State.ForceOff;
-                    int site = Site(code, i => code[i].Calls(forceOff));
-                    if (!Sequence(code, site - 1, Is(value), Calls(forceOff)))
+                    int site = Site(code, i => code[i].Calls(Group.State.ForceOff));
+                    if (!Sequence(code, site - 1, Is(OpCodes.Ldc_I4_1), Calls(Group.State.ForceOff)))
                         return false;
 
                     code[site].opcode = OpCodes.Call;
@@ -216,27 +232,63 @@ namespace CrossModCompat
                 }
             );
 
+        private static IEnumerable<CodeInstruction> RewriteRestore(
+            IEnumerable<CodeInstruction> instructions,
+            MethodBase __originalMethod
+        ) =>
+            Group.Transpile(
+                __originalMethod,
+                instructions,
+                "the renderer check or visibility setter changed",
+                code =>
+                {
+                    Members m = Group.State;
+                    int site = Site(code, i => code[i].Calls(m.ForceOff));
+                    if (
+                        !Locals(__originalMethod, 3, (1, typeof(Renderer)))
+                        || !Sequence(
+                            code,
+                            site - 6,
+                            IsLoad(1),
+                            Is(OpCodes.Ldnull),
+                            Calls(m.NotEqual),
+                            Is(OpCodes.Brfalse),
+                            IsLoad(1),
+                            Is(OpCodes.Ldc_I4_0),
+                            Calls(m.ForceOff)
+                        )
+                        || !BranchesTo(code, site - 3, site + 1)
+                    )
+                        return false;
+
+                    code[site - 4].operand = canRestore;
+                    code[site].opcode = OpCodes.Call;
+                    code[site].operand = visibility;
+                    return true;
+                }
+            );
+
+        // FarLands skips the setter on pieces that unloaded while they were hidden.
+        private static bool CanRestore(Renderer renderer, UnityEngine.Object? other)
+        {
+            if (Group.Enabled)
+                hiddenRenderers.Remove(renderer);
+
+            return renderer != other;
+        }
+
         private static void SetHidden(Renderer renderer, bool hidden)
         {
             renderer.forceRenderingOff = hidden;
 
-            if (!Group.Active(out Members? m))
-                return;
-
-            Component? component = renderer.GetComponent(m.Indirect);
-            if (component == null || component is not Behaviour instance)
+            if (renderer is not MeshRenderer || !Group.Active(out Members? m))
                 return;
 
             if (hidden)
-            {
-                instance.enabled = false;
-                suspended.Add(instance);
-            }
-            else
-            {
-                instance.enabled = !UnityPath(renderer, m);
-                suspended.Remove(instance);
-            }
+                hiddenRenderers.Add(renderer);
+
+            if (renderer.GetComponent(m.Indirect) is Behaviour instance && instance != null)
+                instance.enabled = !hidden && !UnityPath(renderer, m);
         }
 
         private static bool UnityPath(Component instance, Members m)
@@ -250,30 +302,38 @@ namespace CrossModCompat
 
         private static void SuspendHidden(object __instance)
         {
-            if (!Group.Active(out Members? m))
+            if (hiddenRenderers.Count == 0 || !Group.Active(out Members? m))
                 return;
 
             foreach (Behaviour instance in m.Instances(__instance))
             {
-                if (suspended.Contains(instance))
+                if (
+                    instance != null
+                    && instance.GetComponent(typeof(MeshRenderer)) is MeshRenderer renderer
+                    && hiddenRenderers.Contains(renderer)
+                )
                     instance.enabled = false;
             }
         }
 
         private static void RestoreSuspended()
         {
-            foreach (Behaviour instance in suspended)
+            foreach (Renderer renderer in hiddenRenderers)
             {
-                if (instance != null)
+                if (
+                    renderer != null
+                    && renderer.GetComponent(Group.State.Indirect) is Behaviour instance
+                    && instance != null
+                )
                     instance.enabled = !UnityPath(instance, Group.State);
             }
 
-            suspended.Clear();
+            hiddenRenderers.Clear();
         }
 
         internal static void Tick()
         {
-            if (!Group.Enabled && suspended.Count != 0)
+            if (!Group.Enabled && hiddenRenderers.Count != 0)
                 RestoreSuspended();
         }
 

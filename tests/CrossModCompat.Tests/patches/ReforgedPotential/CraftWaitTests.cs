@@ -5,11 +5,13 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
+using TMPro;
 using Object = UnityEngine.Object;
 
 [TestFixture]
@@ -42,8 +44,10 @@ public sealed class CraftWaitTests
     private static int checkpoints;
     private static float seenUpgrade;
     private static float seenBreak;
+    private static string description = "";
 
     private Assembly? reforged;
+    private Assembly? impact;
     private Harmony? fixture;
     private LogScope? logScope;
 
@@ -58,9 +62,15 @@ public sealed class CraftWaitTests
 
         reforged = Assembly.LoadFrom(path);
 
-        var impact = Assembly.LoadFrom(
-            Path.Combine(Program.Profile, "BepInEx/plugins/MidnightMods-ImpactfulSkills/ImpactfulSkills.dll")
+        string skillsPath = Path.Combine(
+            Program.Profile,
+            "BepInEx/plugins/MidnightMods-ImpactfulSkills/ImpactfulSkills.dll"
         );
+
+        if (!File.Exists(skillsPath))
+            return;
+
+        impact = Assembly.LoadFrom(skillsPath);
 
         if (Program.IsServer)
             return;
@@ -150,7 +160,21 @@ public sealed class CraftWaitTests
         Assembly assembly = RequireReforged();
         CraftWaitPatch.Prepare(assembly);
         CraftWaitPatch.Verify();
-        Assert.That(!Installed() && Errors.Count == 0, "dedicated role stays inactive");
+        ForgeOddsPatch.Prepare(assembly, impact);
+        ForgeOddsPatch.Verify();
+        Assert.That(
+            !Installed() && !ForgeOddsPatch.Group.Installed && Errors.Count == 0,
+            "dedicated role stays inactive"
+        );
+    }
+
+    [Test, ClientOnly]
+    public void ForgeOddsNeedsBothMods()
+    {
+        ForgeOddsPatch.Prepare(null, typeof(Plugin).Assembly);
+        ForgeOddsPatch.Prepare(typeof(Plugin).Assembly, null);
+        ForgeOddsPatch.Verify();
+        Assert.That(ForgeOddsPatch.Group.Installed, Is.False);
     }
 
     [Test]
@@ -268,6 +292,204 @@ public sealed class CraftWaitTests
             other.UnpatchSelf();
         }
     }
+
+    [TestCase(false), TestCase(true), ClientOnly]
+    public void ForgeShowsOneSetOfOddsAndKeepsRefunds(bool impactFirst)
+    {
+        (Assembly assembly, _, _) = RequireClient();
+        MethodInfo update = AccessTools.Method(typeof(InventoryGui), "UpdateRecipe");
+
+        Type refinement = val.Assembly.GetType(
+            "ImpactfulSkills.patches.ForgingRefinement+RefinementChanceDisplayPatch",
+            true
+        )!;
+
+        MethodInfo skillPreview = AccessTools.Method(refinement, "Postfix");
+        MethodInfo forgePreview = AccessTools.Method(reforgedCraft!.DeclaringType, "UpdateRecipePostfix");
+        var skill = new Harmony(Impact);
+        var forge = new Harmony(Mods.ReforgedPotential);
+        var stubs = new Harmony(Other);
+        Bind(plugin, "UseCustomChances", false);
+        Bind(plugin, "ConsumeIdolsOnlyOnFailure", false);
+        Bind(plugin, "RefundIdolsOnSuccess", true);
+        Bind(plugin, "RefundIdolsOnBreak", false);
+        var forging = (ConfigEntry<bool>)AccessTools.Field(val, "EnableForging").GetValue(null);
+        var bonus = (ConfigEntry<bool>)AccessTools.Field(val, "EnableRefinementBonus").GetValue(null);
+        var custom = (ConfigEntry<bool>)AccessTools.Field(plugin, "UseCustomChances").GetValue(null);
+        var protect = (ConfigEntry<bool>)AccessTools.Field(plugin, "ConsumeIdolsOnlyOnFailure").GetValue(null);
+        var refund = (ConfigEntry<bool>)AccessTools.Field(plugin, "RefundIdolsOnSuccess").GetValue(null);
+        Type helper = assembly.GetType(plugin.FullName + "+UpgradeHelper", true)!;
+        FieldInfo selection = AccessTools.Field(typeof(InventoryGui), "m_selectedRecipe");
+        selection.SetValue(gui, Activator.CreateInstance(selection.FieldType, [recipe, upgrade, null, true]));
+        mono_add_internal_call(
+            "Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility::CreateMarker_Injected",
+            Marshal.GetFunctionPointerForDelegate(marker)
+        );
+        gui.m_recipeDecription = Fake<TextMeshProUGUI>("description");
+
+        try
+        {
+            stubs.Patch(update, prefix: Hook(nameof(Skip)));
+            stubs.Patch(AccessTools.PropertyGetter(typeof(TMP_Text), "text"), prefix: Hook(nameof(ReadDescription)));
+            stubs.Patch(AccessTools.PropertySetter(typeof(TMP_Text), "text"), prefix: Hook(nameof(WriteDescription)));
+            stubs.Patch(skillPreview, transpiler: Hook(nameof(OfflineTranslations)));
+
+            if (impactFirst)
+                skill.Patch(update, postfix: new HarmonyMethod(skillPreview));
+
+            forge.Patch(update, postfix: new HarmonyMethod(forgePreview));
+
+            if (!impactFirst)
+                skill.Patch(update, postfix: new HarmonyMethod(skillPreview));
+
+            void Refresh()
+            {
+                description = "gear";
+                update.Invoke(gui, [player, 0f]);
+                Assert.That(description, Does.EndWith("gear"));
+                Assert.That(description.Contains("Idols will be refunded on success"), Is.EqualTo(refund.Value));
+            }
+
+            Refresh();
+            Assert.That(description, Does.Contain("Success 75%").And.Contain("Upgrade Chance: <color=orange>23%"));
+
+            ForgeOddsPatch.Prepare(assembly, val.Assembly);
+            ForgeOddsPatch.Verify();
+            ForgeOddsPatch.Verify();
+            Assert.That(ForgeOddsPatch.Group.Enabled, Is.True, string.Join("\n", Errors));
+            Refresh();
+            Assert.That(
+                description,
+                Does.Contain("Success 75%").And.Contain("Break 12.5%").And.Not.Contain("Upgrade Chance")
+            );
+            Assert.That(description, Does.Contain("Materials returned"));
+            Near(Entry("UpgradeChance").Value, 0.23f);
+            Near(Entry("BreakChance").Value, 0.17f);
+
+            refund.Value = false;
+            Refresh();
+            Assert.That(
+                description,
+                Does.StartWith("<color=orange>Success 75%").And.EndWith("Materials returned: 52.5%\n\ngear")
+            );
+            refund.Value = true;
+
+            bonus.Value = false;
+            Refresh();
+            Assert.That(
+                description,
+                Does.Contain("Success 23%").And.Contain("Break 13.1%").And.Not.Contain("Upgrade Chance")
+            );
+            bonus.Value = true;
+
+            upgrade.m_quality = 1;
+            Refresh();
+            Assert.That(description, Does.Contain("75%").And.Contain("12.5%").And.Not.Contain("Downgrade"));
+            upgrade.m_quality = 4;
+
+            protect.Value = true;
+            Refresh();
+            Assert.That(
+                description,
+                Does.Contain("75%").And.Contain("No levels will be lost").And.Not.Contain("Downgrade")
+            );
+            protect.Value = false;
+
+            AccessTools.Method(helper, "LoadChanceConfiguration").Invoke(null, ["lvl: 4,upgrade: 0.8,break: 0.1"]);
+            custom.Value = true;
+            Refresh();
+            Assert.That(description, Does.Contain("Upgrade Chance: <color=orange>80%").And.Not.Contain("Success"));
+            Assert.That(description, Does.Contain("Materials returned"));
+            custom.Value = false;
+            forging.Value = false;
+            Refresh();
+            Assert.That(description, Does.Contain("Upgrade Chance: <color=orange>23%").And.Not.Contain("Success"));
+
+            forging.Value = true;
+            recipe.m_resources[0].m_upgraderResource = false;
+            Refresh();
+            Assert.That(description, Does.Contain("Upgrade Chance: <color=orange>23%").And.Not.Contain("Success"));
+            recipe.m_resources[0].m_upgraderResource = true;
+
+            stubs.Patch(
+                skillPreview,
+                transpiler: new HarmonyMethod(AccessTools.Method(typeof(CraftWaitTests), nameof(ChangeOddsLayout)))
+                {
+                    priority = Priority.First,
+                }
+            );
+
+            Refresh();
+            Assert.That(ForgeOddsPatch.Group.Lost, Is.True);
+            Assert.That(description, Does.Contain("Success 75%").And.Contain("Upgrade Chance: <color=orange>23%"));
+        }
+        finally
+        {
+            ForgeOddsPatch.Group.Reset();
+            forging.Value = bonus.Value = refund.Value = true;
+            protect.Value = custom.Value = false;
+            AccessTools.Method(helper, "LoadChanceConfiguration").Invoke(null, ["lvl: 1,upgrade: 0.23,break: 0.17"]);
+            forge.Unpatch(update, forgePreview);
+            skill.Unpatch(update, skillPreview);
+            stubs.UnpatchSelf();
+        }
+    }
+
+    private static IEnumerable<CodeInstruction> ChangeOddsLayout(IEnumerable<CodeInstruction> instructions)
+    {
+        foreach (CodeInstruction instruction in instructions)
+        {
+            if (instruction.Is(OpCodes.Ldstr, "<color=orange>"))
+                instruction.operand = "<color=yellow>";
+
+            yield return instruction;
+        }
+    }
+
+    private static readonly MarkerStub marker = (_, _, _, _) => IntPtr.Zero;
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate IntPtr MarkerStub(IntPtr name, ushort category, int flags, int metadata);
+
+    [DllImport("mono-2.0-bdwgc.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void mono_add_internal_call(string name, IntPtr method);
+
+    private static bool ReadDescription(ref string __result)
+    {
+        __result = description;
+        return false;
+    }
+
+    private static bool WriteDescription(string __0)
+    {
+        description = __0;
+        return false;
+    }
+
+    private static IEnumerable<CodeInstruction> OfflineTranslations(IEnumerable<CodeInstruction> instructions)
+    {
+        foreach (CodeInstruction instruction in instructions)
+        {
+            if (
+                instruction.operand is MethodInfo method
+                && method.DeclaringType?.FullName == "Jotunn.Managers.LocalizationManager"
+            )
+            {
+                if (method.Name == "get_Instance")
+                    yield return new CodeInstruction(OpCodes.Nop).MoveLabelsFrom(instruction);
+                else
+                    yield return new CodeInstruction(
+                        OpCodes.Call,
+                        AccessTools.Method(typeof(CraftWaitTests), nameof(Translate))
+                    );
+            }
+            else
+                yield return instruction;
+        }
+    }
+
+    private static string Translate(string key) =>
+        key == "$forging_refine_chances" ? "Success {0}%  Downgrade {1}%  Break {2}%" : "Materials returned: {0}%";
 
     [Test]
     [ClientOnly]

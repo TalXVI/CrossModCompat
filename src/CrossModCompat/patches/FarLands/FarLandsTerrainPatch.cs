@@ -124,11 +124,11 @@ namespace CrossModCompat
                 typeof(float)
             );
 
-            Type closure = Guard.Type(farlands, "FarLands.FarBuildings+<>c__DisplayClass85_1");
+            Type closure = Guard.Type(farlands, "FarLands.FarBuildings+<>c__DisplayClass99_1");
             Type cell = Guard.Type(farlands, "FarLands.BuildingCell");
             Type cellCodec = Guard.Type(farlands, "FarLands.BuildingCodec");
             Type store = Guard.Type(farlands, "FarLands.TileStore`1").MakeGenericType(cell);
-            MethodInfo buildings = Guard.Method(closure, "<.ctor>b__4", store);
+            MethodInfo buildings = Guard.Method(closure, "<.ctor>b__5", store);
             FieldInfo path = Guard.Field(closure, "path", typeof(string));
             FieldInfo identity = Guard.Field(closure, "identity", typeof(string));
             FieldInfo seed = Guard.Field(closure, "seed", typeof(int));

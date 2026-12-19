@@ -6,7 +6,7 @@ using ConditionalConfigSync;
 
 namespace CrossModCompat
 {
-    [BepInPlugin(Guid, "CrossModCompat", "1.0.4")]
+    [BepInPlugin(Guid, "CrossModCompat", "1.0.5")]
     [BepInDependency(Mods.ConditionalConfigSync, "1.0.11")]
     [BepInDependency(Mods.ImpactfulSkills, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.CraftyBoxes, BepInDependency.DependencyFlags.SoftDependency)]

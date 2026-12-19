@@ -127,6 +127,14 @@ public sealed class FarLandsRenderingTests
     }
 
     [Test, ClientOnly]
+    public void HidesPiecesRegisteredByVpoAfterFarLands() =>
+        WithLab(lab => lab.HidesPiecesRegisteredByVpoAfterFarLands());
+
+    [Test, ClientOnly]
+    public void ForgetsUnloadedRenderersWhenFarLandsSkipsTheSetter() =>
+        WithLab(lab => lab.ForgetsUnloadedRenderersWhenFarLandsSkipsTheSetter());
+
+    [Test, ClientOnly]
     public void HandoffSuspendsVpoAndRestoresInNativeRange() =>
         WithLab(lab => lab.HandoffSuspendsVpoAndRestoresInNativeRange());
 
@@ -172,7 +180,10 @@ public sealed class FarLandsRenderingTests
     {
         (Assembly farAssembly, Assembly vpoAssembly) = RequireMods();
         FarLandsRenderingPatch.Group.Reset();
+        var errors = new List<string>();
+        using var log = LogScope.Capture(error: errors.Add);
         using var lab = new FarLandsLab(farAssembly, vpoAssembly);
+        Assert.That(FarLandsRenderingPatch.Group.Enabled, Is.True, string.Join("\n", errors));
         action(lab);
     }
 
@@ -603,6 +614,27 @@ public sealed class FarLandsRenderingTests
                 prefix: new HarmonyMethod(AccessTools.DeclaredMethod(typeof(FarLandsRenderingTests), method))
             );
 
+        internal void HidesPiecesRegisteredByVpoAfterFarLands()
+        {
+            companions.Remove(renderer);
+            hide.Invoke(hider, [renderer, zone]);
+            companions[renderer] = instance;
+            resume.Invoke(batch, null);
+            Assert.That(hidden[renderer] && !active[instance], "VPO drew a piece FarLands already hid");
+            restore.Invoke(hider, [zone]);
+            Assert.That(!hidden[renderer] && active[instance], "the late registration stayed hidden");
+        }
+
+        internal void ForgetsUnloadedRenderersWhenFarLandsSkipsTheSetter()
+        {
+            hide.Invoke(hider, [renderer, zone]);
+            AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(renderer, IntPtr.Zero);
+            restore.Invoke(hider, [zone]);
+            Assert.That(hidden[renderer], Is.True, "FarLands touched the unloaded renderer");
+            resume.Invoke(batch, null);
+            Assert.That(active[instance], Is.True, "the old hide still affected the batch");
+        }
+
         internal void HandoffSuspendsVpoAndRestoresInNativeRange()
         {
             resume.Invoke(batch, null);
@@ -839,32 +871,35 @@ public sealed class FarLandsRenderingTests
         {
             Assembly far = lab.far;
 
-            bool Reject(string type, string method, Material material)
-            {
-                Type closure = far.GetType(type + "+<>c", true)!;
-                return (bool)
-                    AccessTools
-                        .DeclaredMethod(closure, method)
-                        .Invoke(AccessTools.Field(closure, "<>9").GetValue(null), [material]);
-            }
+            Type rocks = far.GetType("FarLands.RockTypes+<>c", true)!;
+            Type trees = far.GetType("FarLands.TreeTypes+<>c", true)!;
+            Type understorey = far.GetType("FarLands.TreeTypes+<>c__DisplayClass18_0", true)!;
+            object shrub = Activator.CreateInstance(understorey)!;
 
+            bool Match(Type type, string method, Material material) =>
+                (bool)
+                    AccessTools
+                        .DeclaredMethod(type, method)
+                        .Invoke(AccessTools.Field(type, "<>9").GetValue(null), [material]);
+
+            bool Rejected(Material material) =>
+                (bool)AccessTools.DeclaredMethod(understorey, "<IsUnderstorey>b__3").Invoke(shrub, [material]);
+
+            Assert.That(Match(rocks, "<IsBigRock>b__31_0", rockCopy), "a VPO copy stopped being a rock");
+            Assert.That(!Match(rocks, "<IsBigRock>b__31_0", plantCopy), "vegetation was accepted as rock");
+            Assert.That(Match(rocks, "<IsLeviathan>b__35_1", rockCopy), "a leviathan lost its rock shader");
             Assert.That(
-                !Reject("FarLands.RockTypes", "<IsBigRock>b__28_1", rockCopy),
-                "a VPO copy stopped being a rock"
+                (bool)
+                    AccessTools
+                        .DeclaredMethod(far.GetType("FarLands.ModelLayer", true), "HasCopy")
+                        .Invoke(null, [rockCopy]),
+                "FarLands discarded a leviathan renderer"
             );
-            Assert.That(Reject("FarLands.TreeTypes", "<IsBigPlant>b__15_2", rockCopy), "a VPO rock became a big plant");
-            Assert.That(
-                !Reject("FarLands.TreeTypes", "<IsUnderstorey>b__18_2", plantCopy),
-                "a VPO copy stopped being understorey"
-            );
-            Assert.That(
-                Reject("FarLands.RockTypes", "<IsBigRock>b__28_1", plantCopy),
-                "vegetation was accepted as rock"
-            );
-            Assert.That(
-                Reject("FarLands.TreeTypes", "<IsUnderstorey>b__18_2", rockCopy),
-                "rock was accepted as understorey"
-            );
+            Assert.That(Match(trees, "<IsBigPlant>b__15_2", rockCopy), "a VPO rock became a big plant");
+            Assert.That(!Rejected(plantCopy), "a VPO copy stopped being understorey");
+            Assert.That(Rejected(rockCopy), "rock was accepted as understorey");
+            AccessTools.Field(understorey, "stump").SetValue(shrub, true);
+            Assert.That(!Rejected(rockCopy), "a stump lost its rock shader");
         }
 
         internal void MaterialReadsAndCopiesRetainShaderSemantics()

@@ -402,7 +402,7 @@ public sealed class FarLandsTerrainTests
             () =>
             {
                 Install(unlimited);
-                MethodInfo buildings = AccessTools.Method(Type("FarBuildings+<>c__DisplayClass85_1"), "<.ctor>b__4");
+                MethodInfo buildings = AccessTools.Method(Type("FarBuildings+<>c__DisplayClass99_1"), "<.ctor>b__5");
 
                 new Harmony(Fixture).Patch(
                     buildings,
@@ -661,15 +661,15 @@ public sealed class FarLandsTerrainTests
     {
         string parent = kind switch
         {
-            "buildings" => "FarBuildings+<>c__DisplayClass85_1",
-            "farlands" => "FarTerrain+<>c__DisplayClass69_0",
-            _ => "FarForest+<>c__DisplayClass60_1",
+            "buildings" => "FarBuildings+<>c__DisplayClass99_1",
+            "farlands" => "FarTerrain+<>c__DisplayClass68_0",
+            _ => "FarForest+<>c__DisplayClass64_1",
         };
 
         object closure = Activator.CreateInstance(Type(parent))!;
 
         if (kind == "forest")
-            Set(closure, "CS$<>8__locals1", Activator.CreateInstance(Type("FarForest+<>c__DisplayClass60_0"))!);
+            Set(closure, "CS$<>8__locals1", Activator.CreateInstance(Type("FarForest+<>c__DisplayClass64_0"))!);
 
         Set(closure, "path", CachePath(directory, kind, world));
         Set(closure, "identity", kind + "|u" + world.ToString("x16"));
@@ -684,7 +684,7 @@ public sealed class FarLandsTerrainTests
 
         string ctorMethod = kind switch
         {
-            "buildings" => "<.ctor>b__4",
+            "buildings" => "<.ctor>b__5",
             "farlands" => "<.ctor>b__1",
             _ => "<.ctor>b__3",
         };

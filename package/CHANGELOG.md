@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.5
+
+- Supports AdvancedTerrainModifiers 1.6.2.
+- Supports BetterMap 1.1.1. BetterMap fixed the crash when joining a server, so this mod no longer needs to fix trader pins.
+- Supports FarLands 1.7.0.
+- Supports ImpactfulSkills 0.29.0.
+- Supports ReforgedPotential 2.0.13.
+- Supports SteadyFrame 1.3.9.
+- Supports Valheim Visuals 1.5.1.
+- Supports ValheimCommunityPatch 0.51.0.
+- Supports ValheimPerformanceOptimizations 2.5.1.
+- Fixes an issue where the Forge of Potential showed two different sets of upgrade chances with ImpactfulSkills and ReforgedPotential installed.
+- Fixes an issue where ValheimPerformanceOptimizations could make buildings in newly explored areas show up again after FarLands had already hidden them.
+
 ## 1.0.4
 
 - Fixes a conflict between OdinArchitect and ImpactfulSkills that could leave plants in planters ignoring heat and cold after the farming bonus was turned off.

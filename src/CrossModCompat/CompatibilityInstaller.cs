@@ -65,6 +65,7 @@ namespace CrossModCompat
 
             Assembly? impact = resolve(Mods.ImpactfulSkills);
             Assembly? crafty = resolve(Mods.CraftyBoxes);
+            Assembly? reforged = resolve(Mods.ReforgedPotential);
             Add(
                 () => PlanterGrowthPatch.Group,
                 () => PlanterGrowthPatch.Prepare(resolve(Mods.OdinArchitect), impact),
@@ -95,11 +96,8 @@ namespace CrossModCompat
                 () => RecipeRowsPatch.Prepare(resolve(Mods.AaaCrafting)),
                 RecipeRowsPatch.Verify
             );
-            Add(
-                () => CraftWaitPatch.Group,
-                () => CraftWaitPatch.Prepare(resolve(Mods.ReforgedPotential)),
-                CraftWaitPatch.Verify
-            );
+            Add(() => CraftWaitPatch.Group, () => CraftWaitPatch.Prepare(reforged), CraftWaitPatch.Verify);
+            Add(() => ForgeOddsPatch.Group, () => ForgeOddsPatch.Prepare(reforged, impact), ForgeOddsPatch.Verify);
             Add(
                 () => CharacterPreviewPatch.Group,
                 () => CharacterPreviewPatch.Prepare(resolve(Mods.AzuEpi)),
@@ -282,11 +280,6 @@ namespace CrossModCompat
                 () => BetterMapSessionPatch.Group,
                 () => BetterMapSessionPatch.Prepare(betterMap),
                 BetterMapSessionPatch.Verify
-            );
-            Add(
-                () => BetterMapTradersPatch.Group,
-                () => BetterMapTradersPatch.Prepare(betterMap),
-                BetterMapTradersPatch.Verify
             );
             Add(
                 () => BetterMapPersistencePatch.Group,

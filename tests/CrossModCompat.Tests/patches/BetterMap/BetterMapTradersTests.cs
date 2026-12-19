@@ -16,7 +16,6 @@ using UnityEngine;
 public sealed class BetterMapTradersTests
 {
     private const string BetterMapOwner = "xtav1m.BetterMap";
-    private const string FailureOwner = "CrossModCompat.Tests.BetterMapTraders.Failure";
 
     private static readonly FieldInfo softRefName = AccessTools.Field(typeof(SoftReference<GameObject>), "m_name");
     private static readonly FieldInfo znetInstance = AccessTools.Field(typeof(ZNet), "m_instance");
@@ -34,7 +33,6 @@ public sealed class BetterMapTradersTests
     private static ConfigFile config = null!;
     private static ConfigEntry<bool> revealTraders = null!;
     private static readonly List<IntPtr> pointers = [];
-    private static bool failTraderPatch;
 
     [OneTimeSetUp]
     public void LoadBetterMap()
@@ -93,8 +91,6 @@ public sealed class BetterMapTradersTests
     [TearDown]
     public void TearDown()
     {
-        failTraderPatch = false;
-        new Harmony(FailureOwner).UnpatchSelf();
         Program.ResetGroups();
         new Harmony(BetterMapOwner).UnpatchSelf();
         znetInstance.SetValue(null, null);
@@ -120,6 +116,11 @@ public sealed class BetterMapTradersTests
         );
         CompatibilityInstaller.Verify();
         Assert.That(errors, Is.Empty, string.Join("\n", errors));
+
+        Assert.That(
+            Harmony.GetPatchInfo(getLocationIcons)!.Postfixes.Select(p => p.owner),
+            Is.EqualTo(new[] { BetterMapOwner })
+        );
 
         ZoneSystem zones = NewZones();
         var haldorPos = new Vector3(100f, 0f, 200f);
@@ -184,128 +185,6 @@ public sealed class BetterMapTradersTests
         zones.GetLocationIcons(icons);
         Assert.That(icons.Count, Is.EqualTo(1));
         Assert.That(icons[syncedPos], Is.EqualTo("Vendor_BlackForest"));
-    }
-
-    [Test]
-    public void DeferredBetterMapRegistrationAppliesAndMissingHookRollsBack()
-    {
-        Assembly assembly = RequireBetterMap();
-        new Harmony(BetterMapOwner).UnpatchSelf();
-
-        var infos = new List<string>();
-        var errors = new List<string>();
-
-        using (LogScope.Capture(info: infos.Add, error: errors.Add))
-        {
-            BetterMapTradersPatch.Prepare(assembly);
-            new Harmony(BetterMapOwner).PatchAll(assembly);
-            BetterMapTradersPatch.Verify();
-        }
-
-        Assert.That(errors, Is.Empty, string.Join("\n", errors));
-        Assert.That(BetterMapTradersPatch.Group.Enabled, Is.True);
-        Assert.That(infos.Exists(line => line.StartsWith("Map.Traders: APPLIED")), Is.True);
-
-        Patches? patchInfo = Harmony.GetPatchInfo(getLocationIcons);
-        Assert.That(patchInfo, Is.Not.Null);
-        Assert.That(patchInfo!.Postfixes.Count(p => p.owner == BetterMapOwner), Is.EqualTo(0));
-        Assert.That(patchInfo.Postfixes.Count(p => p.owner == BetterMapTradersPatch.Group.Owner), Is.EqualTo(1));
-
-        BetterMapTradersPatch.Group.Reset();
-        new Harmony(BetterMapOwner).UnpatchSelf();
-        errors.Clear();
-
-        using (LogScope.Capture(info: infos.Add, error: errors.Add))
-        {
-            BetterMapTradersPatch.Prepare(assembly);
-            BetterMapTradersPatch.Verify();
-        }
-
-        Assert.That(BetterMapTradersPatch.Group.Enabled, Is.False);
-        Assert.That(errors.Exists(line => line.Contains("Map.Traders: NOT APPLIED")), Is.True);
-        Patches? afterAbsent = Harmony.GetPatchInfo(getLocationIcons);
-        int remaining = afterAbsent?.Postfixes.Count(p => p.owner == BetterMapTradersPatch.Group.Owner) ?? 0;
-        Assert.That(remaining, Is.EqualTo(0));
-        Assert.That(afterAbsent?.Postfixes.Count(p => p.owner == BetterMapOwner) ?? 0, Is.EqualTo(0));
-
-        // Blow up the replacement Patch call after Group.Remove runs so rollback has to put BetterMap's hook back
-        BetterMapTradersPatch.Group.Reset();
-        new Harmony(BetterMapOwner).PatchAll(assembly);
-
-        MethodInfo originalPostfix = AccessTools.Method(
-            assembly.GetType("BetterMap.Scripts.Pins.NamedPinPatches", true)!,
-            "ZoneSystem_GetLocationIcons_Postfix"
-        );
-
-        MethodInfo harmonyPatch = AccessTools.Method(
-            typeof(Harmony),
-            "Patch",
-            [
-                typeof(MethodBase),
-                typeof(HarmonyMethod),
-                typeof(HarmonyMethod),
-                typeof(HarmonyMethod),
-                typeof(HarmonyMethod),
-                typeof(HarmonyMethod),
-            ]
-        );
-
-        new Harmony(FailureOwner).Patch(
-            harmonyPatch,
-            prefix: new HarmonyMethod(AccessTools.Method(typeof(BetterMapTradersTests), nameof(RejectTraderPatch)))
-        );
-
-        errors.Clear();
-        failTraderPatch = true;
-
-        using (LogScope.Capture(info: infos.Add, error: errors.Add))
-        {
-            BetterMapTradersPatch.Prepare(assembly);
-            BetterMapTradersPatch.Verify();
-        }
-
-        failTraderPatch = false;
-        new Harmony(FailureOwner).UnpatchSelf();
-
-        Assert.That(BetterMapTradersPatch.Group.Enabled, Is.False);
-        Assert.That(
-            errors.Exists(line =>
-                line.Contains("Map.Traders: NOT APPLIED") && line.Contains("BetterMap's hook retained")
-            ),
-            Is.True,
-            string.Join("\n", errors)
-        );
-        Patches? afterRestore = Harmony.GetPatchInfo(getLocationIcons);
-        Assert.That(afterRestore, Is.Not.Null);
-        Assert.That(afterRestore!.Postfixes.Count(p => p.owner == BetterMapTradersPatch.Group.Owner), Is.EqualTo(0));
-        Patch restored = afterRestore.Postfixes.Single(p => p.owner == BetterMapOwner);
-        Assert.That(restored.PatchMethod, Is.EqualTo(originalPostfix));
-    }
-
-    private static void RejectTraderPatch(Harmony __instance, MethodBase original)
-    {
-        if (failTraderPatch && __instance.Id == BetterMapTradersPatch.Group.Owner && original == getLocationIcons)
-            throw new InvalidOperationException("fixture failure after removal");
-    }
-
-    [Test]
-    public void AbsentAndChangedBuildsLeaveNoHooks()
-    {
-        var infos = new List<string>();
-        var errors = new List<string>();
-
-        using (LogScope.Capture(info: infos.Add, error: errors.Add))
-        {
-            BetterMapTradersPatch.Prepare(null);
-            BetterMapTradersPatch.Verify();
-        }
-
-        Assert.That(BetterMapTradersPatch.Group.Enabled, Is.False);
-        Assert.That(errors, Is.Empty);
-        Assert.That(infos.Exists(line => line.Contains("Map.Traders:") && line.Contains("inactive")), Is.True);
-
-        Assert.Throws<NotSupportedException>(() => BetterMapTradersPatch.Prepare(typeof(Plugin).Assembly));
-        Assert.That(BetterMapTradersPatch.Group.Enabled, Is.False);
     }
 
     private static ZoneSystem NewZones()

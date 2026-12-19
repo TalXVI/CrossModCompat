@@ -32,6 +32,7 @@ namespace CrossModCompat
             internal required Dictionary<int, bool> Known { get; init; }
             internal required Dictionary<Material, float> Originals { get; init; }
             internal required List<Material> Fresh { get; init; }
+            internal required int BumpScale { get; init; }
         }
 
         internal static void Prepare(Assembly? vpo, Assembly? visuals)
@@ -92,6 +93,7 @@ namespace CrossModCompat
                 Fresh = AccessTools.StaticFieldRefAccess<List<Material>>(
                     Guard.Field(materials, "Fresh", typeof(List<Material>), true)
                 )(),
+                BumpScale = Shader.PropertyToID("_BumpScale"),
             };
 
             Group.State = resolved;
@@ -123,6 +125,10 @@ namespace CrossModCompat
                 && !m.Originals.ContainsKey(replacement)
             )
             {
+                // VPO sets its own strength on rocks that aren't instanced, don't overwrite it with the source's
+                if (!source.enableInstancing && replacement.shader.name == "VPO/StaticRock")
+                    baseline = replacement.GetFloat(m.BumpScale);
+
                 m.Originals.Add(replacement, baseline);
                 m.Fresh.Add(replacement);
             }

@@ -33,11 +33,6 @@ public sealed class BetterMapTests
             BetterMapSessionPatch.Verify
         ),
         new MapGroup(
-            BetterMapTradersPatch.Group,
-            (map, _) => BetterMapTradersPatch.Prepare(map),
-            BetterMapTradersPatch.Verify
-        ),
-        new MapGroup(
             BetterMapPersistencePatch.Group,
             (map, _) => BetterMapPersistencePatch.Prepare(map),
             BetterMapPersistencePatch.Verify
@@ -936,7 +931,7 @@ public sealed class BetterMapTests
             foreach (MapGroup group in groups)
             {
                 // Client-only groups bail early on dedicated servers before even checking DLL hashes
-                if (server && group.Group != BetterMapSessionPatch.Group && group.Group != BetterMapTradersPatch.Group)
+                if (server && group.Group != BetterMapSessionPatch.Group)
                     continue;
 
                 try
@@ -967,7 +962,6 @@ public sealed class BetterMapTests
             CompatibilityInstaller.Verify();
             Assert.That(errors.Count == 0, string.Join("\n", errors));
             Assert.That(infos.Exists(line => line.StartsWith("Map.Session: APPLIED")), "Map.Session applied");
-            Assert.That(infos.Exists(line => line.StartsWith("Map.Traders: APPLIED")), "Map.Traders applied");
             string[] clientOnly = ["Map.Cartography", "Map.Persistence", "Map.Portals", "Map.VehicleUpdates"];
             foreach (string name in clientOnly)
             {
@@ -981,11 +975,10 @@ public sealed class BetterMapTests
             }
 
             string[] expected = server
-                ? ["CrossModCompat.Map.Session", "CrossModCompat.Map.Traders"]
+                ? ["CrossModCompat.Map.Session"]
                 :
                 [
                     "CrossModCompat.Map.Session",
-                    "CrossModCompat.Map.Traders",
                     "CrossModCompat.Map.Cartography",
                     "CrossModCompat.Map.Persistence",
                     "CrossModCompat.Map.Portals",
@@ -994,7 +987,7 @@ public sealed class BetterMapTests
 
             Assert.That(
                 Installed().Select(p => p.owner).Distinct().OrderBy(o => o).SequenceEqual(expected.OrderBy(o => o)),
-                server ? "server owns only Map.Session and Map.Traders" : "client owns every Map group"
+                server ? "server owns only Map.Session" : "client owns every Map group"
             );
         }
 

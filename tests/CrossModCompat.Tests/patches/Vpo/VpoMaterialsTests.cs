@@ -22,6 +22,7 @@ public sealed class VpoMaterialsTests
     private static readonly Dictionary<Material, float> Bumps = [];
     private static readonly Dictionary<Material, Texture> Maps = [];
     private static readonly List<Material> Loaded = [];
+    private static readonly HashSet<Material> Instanced = [];
     private static int identity;
     private MaterialsFixture? materialsFixture;
 
@@ -180,6 +181,19 @@ public sealed class VpoMaterialsTests
         Assert.That(Bumps[untracked] == 2f && Bumps[second] == 2f, "untracked source or copy did not restore");
     }
 
+    [TestCase(false, 1f)]
+    [TestCase(true, 0.5f)]
+    public void RockCopiesKeepStrengthFromVpo(bool instanced, float baseline)
+    {
+        MaterialsFixture lab = RequireFixture();
+        lab.Install();
+        (Material clone, object settings) = lab.CreateRockClone(0.5f, instanced);
+        lab.Apply(settings);
+        float boosted = Bumps[clone];
+        lab.Restore();
+        Assert.That(boosted == baseline * 2f && Bumps[clone] == baseline, $"boosted={boosted} restored={Bumps[clone]}");
+    }
+
     private MaterialsFixture RequireFixture()
     {
         if (materialsFixture == null)
@@ -199,6 +213,7 @@ public sealed class VpoMaterialsTests
         Bumps.Clear();
         Maps.Clear();
         Loaded.Clear();
+        Instanced.Clear();
 
         foreach (IntPtr pointer in Pointers)
             Marshal.FreeHGlobal(pointer);
@@ -221,6 +236,8 @@ public sealed class VpoMaterialsTests
         private readonly MethodInfo has;
         private readonly FieldInfo vegetationShader;
         private readonly object? previousShader;
+        private readonly FieldInfo rockShader;
+        private readonly object? previousRockShader;
         private readonly Dictionary<Material, float> originals;
         private readonly List<Material> freshMaterials;
         private readonly Dictionary<Material, float> previousOriginals;
@@ -256,6 +273,8 @@ public sealed class VpoMaterialsTests
             restore = AccessTools.DeclaredMethod(materials, "Restore");
             vegetationShader = AccessTools.Field(bundle, "<VegetationShader>k__BackingField");
             previousShader = vegetationShader.GetValue(null);
+            rockShader = AccessTools.Field(bundle, "<StaticRockShader>k__BackingField");
+            previousRockShader = rockShader.GetValue(null);
             originals = (Dictionary<Material, float>)AccessTools.Field(materials, "Original").GetValue(null);
             freshMaterials = (List<Material>)AccessTools.Field(materials, "Fresh").GetValue(null);
             previousOriginals = new Dictionary<Material, float>(originals);
@@ -303,6 +322,16 @@ public sealed class VpoMaterialsTests
                 AccessTools.PropertySetter(typeof(Material), nameof(Material.enableInstancing)),
                 nameof(IgnoreInstancing)
             );
+            Prefix(
+                AccessTools.PropertyGetter(typeof(Material), nameof(Material.enableInstancing)),
+                nameof(InstancingOf)
+            );
+            Prefix(
+                AccessTools.Method(typeof(Material), nameof(Material.SetFloat), [typeof(string), typeof(float)]),
+                nameof(SetFloat)
+            );
+            Prefix(AccessTools.Method(typeof(Material), nameof(Material.HasInteger), [typeof(string)]), nameof(No));
+            Prefix(AccessTools.Method(typeof(Material), nameof(Material.HasFloat), [typeof(string)]), nameof(No));
             Prefix(AccessTools.DeclaredMethod(replacer, "SetKeyword"), nameof(IgnoreKeyword));
             Prefix(AccessTools.DeclaredMethod(loaded, "Get"), nameof(LoadedMaterials));
         }
@@ -370,6 +399,33 @@ public sealed class VpoMaterialsTests
             return (untracked, second);
         }
 
+        internal (Material Clone, object Settings) CreateRockClone(float bump, bool instanced)
+        {
+            Shader sourceShader = Fake<Shader>();
+            Shader vpoShader = Fake<Shader>();
+            Names[sourceShader] = "Custom/StaticRock";
+            Names[vpoShader] = "VPO/StaticRock";
+            rockShader.SetValue(null, vpoShader);
+
+            Material source = Fake<Material>();
+            Names[source] = "fixture rock";
+            Shaders[source] = sourceShader;
+            Bumps[source] = bump;
+            Maps[source] = Fake<Texture2D>();
+            Loaded.Add(source);
+
+            if (instanced)
+                Instanced.Add(source);
+
+            object settings = CreateSettings(2f);
+            AccessTools.Field(materials, "_nextSweepAt").SetValue(null, float.MaxValue);
+            sweep.Invoke(null, null);
+            Apply(settings);
+            object?[] args = [source, null];
+            Assert.That((bool)create.Invoke(null, args), "replacement failed");
+            return ((Material)args[1]!, settings);
+        }
+
         internal object CreateSettings(float intensity)
         {
             object settings = FormatterServices.GetUninitializedObject(preset);
@@ -407,6 +463,7 @@ public sealed class VpoMaterialsTests
                 (Dictionary<Material, Material>)AccessTools.Field(replacer, "ReplacementByMaterial").GetValue(null)
             ).Clear();
             vegetationShader.SetValue(null, previousShader);
+            rockShader.SetValue(null, previousRockShader);
         }
 
         public void Dispose()
@@ -515,6 +572,18 @@ public sealed class VpoMaterialsTests
     private static bool Keyword(ref bool __result)
     {
         __result = false;
+        return false;
+    }
+
+    private static bool No(ref bool __result)
+    {
+        __result = false;
+        return false;
+    }
+
+    private static bool InstancingOf(Material __instance, ref bool __result)
+    {
+        __result = Instanced.Contains(__instance);
         return false;
     }
 
