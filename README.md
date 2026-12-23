@@ -60,8 +60,9 @@ The "Runs on" column only shows where each fix runs. It does not show where Cros
 | UsefulPaths                                  | 1.1.1           | Client, server | Nearby players and creatures no longer interfere with your path effects. If you use ImpactfulSkills, your Hauling skill still reduces cart weight while you're on a path. |
 | Valheim Visuals                              | 1.5.1           | Client         | Fixes how normal maps are displayed when ValheimPerformanceOptimizations is installed. |
 | ValheimCommunityPatch                        | 0.51.0          | Client         | The Craft and Upgrade tabs keep their click sound cooldown and controller vibration. |
-| ValheimPerformanceOptimizations              | 2.5.1           | Client         | After you raise or lower the ground, the grass will grow at the new height. Buildings will now show up at the distance they should with FarLands installed. If you're using SteadyFrame, pieces of a building could lose support while the building was still loading. This mod fixes that as well as an issue where Valheim Visuals would only apply your normal map settings to some of the materials. Zen.ModLib's attack animation fix will work with ValheimPerformanceOptimizations as well. |
+| ValheimPerformanceOptimizations              | 2.5.1           | Client         | After you raise or lower the ground, the grass will grow at the new height. Buildings will now show up at the distance they should with FarLands installed. If you're using SteadyFrame, pieces of a building could lose support while the building was still loading. This mod fixes that as well as an issue where Valheim Visuals would only apply your normal map settings to some of the materials. Zen.ModLib's attack animation fix will work with ValheimPerformanceOptimizations as well, and ValPerfMonitor no longer breaks the game when it measures ValheimPerformanceOptimizations. |
 | ValheimTune                                  | 0.7.10          | Client         | ValheimTune is intended for dedicated servers. If you include it in a mod pack that your players also use, CrossModCompat will disable it on Windows clients and leave it enabled on the server. |
+| ValPerfMonitor                               | 1.0.4, 1.6.1    | Client, server | With ValheimPerformanceOptimizations installed, your character no longer gets stuck respawning when you leave a world and then join back while ValPerfMonitor is installed. |
 | Zen.ModLib                                   | 1.15.3          | Client, server | Fixes attack animations when you have ValheimPerformanceOptimizations installed. Zen.ModLib also won't send world updates on a dedicated server while Network's Adaptive ZDO Scheduler is doing it. |
 
 - **Hexium versions.** If a version has "(Hexium)" next to it, you will need to get that version from Hexium. The one on Thunderstore is an older version of the mod.
@@ -270,6 +271,10 @@ If you're using the Foundation Rune over an area you've dug out with a HearthBel
 ### ValheimPerformanceOptimizations
 
 - **Grass after terrain edits.** Editing terrain while ValheimPerformanceOptimizations has `Threaded terrain collision baking enabled` turned on causes the grass to float or sink, because it rebuilds against the old ground height even if a nearby terrain collider has not finished updating. This mod fixes this so that the grass waits until every collider in range has finished updating before it rebuilds.
+
+### ValheimPerformanceOptimizations + ValPerfMonitor
+
+- **Joining a world again.** If `Record on launch` is turned on, ValPerfMonitor starts measuring your mods a few seconds after you spawn. Measuring ValheimPerformanceOptimizations breaks the way the game saves text on anything new, like a sign, a portal, or your own character. If you leave a world and join again without restarting Valheim, your character keeps respawning over and over. This mod fixes this so that ValPerfMonitor skips the few parts it can't measure safely. Everything else is still measured.
 
 ### ValheimPerformanceOptimizations + Zen.ModLib
 

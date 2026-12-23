@@ -219,6 +219,11 @@ namespace CrossModCompat
                 () => ClientShutdownPatch.Prepare(resolve(Mods.ValheimTune)),
                 ClientShutdownPatch.Verify
             );
+            Add(
+                () => GenericHooksPatch.Group,
+                () => GenericHooksPatch.Prepare(resolve(Mods.ValPerfMonitor)),
+                GenericHooksPatch.Verify
+            );
             Assembly? hearth = resolve(Mods.HearthBelow);
             Add(
                 () => GpuGrassTerrainPatch.Group,

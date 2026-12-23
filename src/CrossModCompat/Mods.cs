@@ -18,6 +18,7 @@ namespace CrossModCompat
         internal const string Network = "org.bepinex.plugins.network";
         internal const string Vcp = "MidnightsFX.ValheimCommunityPatch";
         internal const string ValheimTune = "akoozie.valheimtune";
+        internal const string ValPerfMonitor = "valheimmods.ValPerfMonitor";
         internal const string MultiUserChest = "com.maxsch.valheim.MultiUserChest";
         internal const string QuickStack = "goldenrevolver.quick_stack_store";
         internal const string OdinShip = "marlthon.OdinShip";

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6
+
+- Supports ValPerfMonitor 1.0.4 and 1.6.1.
+- Fixes an issue where your character got stuck respawning after joining a world again with ValPerfMonitor and ValheimPerformanceOptimizations installed.
+
 ## 1.0.5
 
 - Supports AdvancedTerrainModifiers 1.6.2.
