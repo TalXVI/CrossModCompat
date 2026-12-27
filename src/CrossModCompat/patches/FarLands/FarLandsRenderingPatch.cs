@@ -164,7 +164,7 @@ namespace CrossModCompat
             Group.Prefix(
                 Guard.Method(
                     Guard.Type(farlands, "FarLands.RockTypes+<>c"),
-                    "<IsBigRock>b__31_0",
+                    "<IsBigRock>b__32_0",
                     typeof(bool),
                     typeof(Material)
                 ),
@@ -173,7 +173,7 @@ namespace CrossModCompat
             Group.Prefix(
                 Guard.Method(
                     Guard.Type(farlands, "FarLands.RockTypes+<>c"),
-                    "<IsLeviathan>b__35_1",
+                    "<IsLeviathan>b__36_1",
                     typeof(bool),
                     typeof(Material)
                 ),

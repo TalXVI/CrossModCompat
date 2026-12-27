@@ -73,6 +73,7 @@ namespace CrossModCompat
             internal readonly List<Container> Owned;
             internal readonly float Started;
             internal readonly float Timer;
+            internal readonly string? Qualities;
 
             internal Pending(
                 InventoryGui gui,
@@ -89,6 +90,7 @@ namespace CrossModCompat
                 Owned = owned.ToList();
                 Started = Time.unscaledTime;
                 Timer = Group.State.CraftTimer(gui);
+                Qualities = QualityPatch.CraftQualities(player, craft);
             }
         }
 
@@ -556,7 +558,7 @@ namespace CrossModCompat
                 waiting |= state == Handoff.Waiting;
             }
 
-            return !waiting && Grant(craft);
+            return !waiting && SameQualities(craft) && Grant(craft);
         }
 
         private enum Handoff
@@ -691,6 +693,22 @@ namespace CrossModCompat
                 "Chest contents differ from the owner's. Try crafting again."
             );
             return Handoff.Cancelled;
+        }
+
+        // Somebody else may have used up what the panel showed when the craft button was pressed
+        private static bool SameQualities(Pending craft)
+        {
+            InvalidateQuery();
+            string? qualities = QualityPatch.CraftQualities(craft.Player, craft.Craft);
+            if (qualities == craft.Qualities)
+                return true;
+
+            CancelPending(
+                "ingredients-changed;shown=" + craft.Qualities + ";now=" + qualities,
+                CompatEvents.Warning,
+                "Chest contents changed. Try crafting again."
+            );
+            return false;
         }
 
         private static bool Grant(Pending craft)

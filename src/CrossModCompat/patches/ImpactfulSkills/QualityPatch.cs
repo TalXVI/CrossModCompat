@@ -343,6 +343,15 @@ namespace CrossModCompat
                     .ToList();
         }
 
+        // Null when quality doesn't matter for the craft, empty when the ingredients don't cover it
+        internal static string? CraftQualities(Player player, CraftRequest request)
+        {
+            if (!Group.Enabled || !QualitySelection || !Plan(player, request, out ItemPlan? plan))
+                return null;
+
+            return plan == null ? "" : string.Join(",", plan.Ingredients.Select(ingredient => ingredient.Tier));
+        }
+
         private static bool Prepare(InventoryGui __instance, Player __0, out Scope __state)
         {
             __state = new Scope { Previous = current };

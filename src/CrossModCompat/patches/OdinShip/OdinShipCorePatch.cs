@@ -25,7 +25,7 @@ namespace CrossModCompat
         internal sealed class Members
         {
             internal required AccessTools.FieldRef<object, ZNetView> NameView { get; init; }
-            internal required Action<object> UpdateNameplates { get; init; }
+            internal required Action<object> UpdateVisuals { get; init; }
             internal required AccessTools.FieldRef<Ship, ZNetView> ShipView { get; init; }
             internal required AccessTools.FieldRef<Turret, ZNetView> TurretView { get; init; }
             internal required MethodInfo TurretDestroyed { get; init; }
@@ -76,12 +76,12 @@ namespace CrossModCompat
             if (!typeof(MonoBehaviour).IsAssignableFrom(customization))
                 throw new NotSupportedException("OdinShip ship customization is no longer a MonoBehaviour.");
 
+            MethodInfo draw = Guard.Method(customization, "UpdateVisuals", typeof(void));
+
             Group.State = new Members
             {
                 NameView = AccessTools.FieldRefAccess<object, ZNetView>(view),
-                UpdateNameplates = ModAccess.Call<Action<object>>(
-                    Guard.Method(customization, "UpdateNameplates", typeof(void))
-                ),
+                UpdateVisuals = ModAccess.Call<Action<object>>(draw),
                 ShipView = shipView,
                 TurretView = turretView,
                 TurretDestroyed = Guard.Method(typeof(Turret), "OnDestroyed", typeof(void)),
@@ -96,12 +96,15 @@ namespace CrossModCompat
             Group.Transpiler(canoe, RewriteCanoe);
             Group.Prefix(canoe, Canoe);
             Group.Postfix(Guard.Method(customization, "Setup", typeof(void)), ObserveName);
+            Group.Postfix(draw, Drawn);
             Group.Postfix(Guard.Method(typeof(Turret), "Awake", typeof(void)), TurretAwake, Priority.Last);
         }
 
         internal static void Verify()
         {
-            if (!Group.Confirm("fixed canoe rowing sync, WarShip turret ammo refund, and ship nameplates."))
+            if (
+                !Group.Confirm("fixed canoe rowing sync, WarShip turret ammo refund, and changed ship names and looks.")
+            )
                 return;
 
             foreach (WeakReference<Turret> reference in pendingTurrets)
@@ -182,13 +185,13 @@ namespace CrossModCompat
         private sealed class NameState
         {
             internal readonly WeakReference<MonoBehaviour> Component;
-            internal string Name;
+            internal (string, int, int, int, int) Look;
             internal bool Warned;
 
-            internal NameState(WeakReference<MonoBehaviour> component, string name)
+            internal NameState(WeakReference<MonoBehaviour> component, ZDO zdo)
             {
                 Component = component;
-                Name = name;
+                Look = LookOf(zdo);
             }
         }
 
@@ -202,13 +205,17 @@ namespace CrossModCompat
             if (nview == null || !nview.IsValid() || nameStates.TryGetValue(__instance, out _))
                 return;
 
-            var state = new NameState(
-                new WeakReference<MonoBehaviour>(__instance),
-                nview.GetZDO().GetString("shipName")
-            );
+            var state = new NameState(new WeakReference<MonoBehaviour>(__instance), nview.GetZDO());
 
             nameStates.Add(__instance, state);
             names.Add(state);
+        }
+
+        // OdinShip also draws on its own, and with an old look when its message was faster
+        private static void Drawn(MonoBehaviour __instance)
+        {
+            if (Group.Active(out Members? m) && nameStates.TryGetValue(__instance, out NameState state))
+                state.Look = LookOf(m.NameView(__instance).GetZDO());
         }
 
         internal static void Tick()
@@ -234,14 +241,13 @@ namespace CrossModCompat
             if (nview == null || !nview.IsValid())
                 return true;
 
-            string name = nview.GetZDO().GetString("shipName");
-            if (name == state.Name)
+            // The "look has changed" message can get here before the new look does
+            if (LookOf(nview.GetZDO()) == state.Look)
                 return true;
 
             try
             {
-                m.UpdateNameplates(component);
-                state.Name = name;
+                m.UpdateVisuals(component);
                 state.Warned = false;
             }
             catch (Exception error)
@@ -249,12 +255,21 @@ namespace CrossModCompat
                 if (!state.Warned)
                 {
                     state.Warned = true;
-                    CompatibilityInstaller.Warning("OdinShip.Core: nameplate refresh failed. " + error);
+                    CompatibilityInstaller.Warning("OdinShip.Core: look refresh failed. " + error);
                 }
             }
 
             return true;
         }
+
+        private static (string, int, int, int, int) LookOf(ZDO zdo) =>
+            (
+                zdo.GetString("shipName"),
+                zdo.GetInt("odinship_figurehead_index"),
+                zdo.GetInt("odinship_sail_index"),
+                zdo.GetInt("odinship_shield_index"),
+                zdo.GetInt("odinship_hull_index")
+            );
 
         internal static void TurretAwake(Turret __instance)
         {

@@ -81,8 +81,7 @@ namespace CrossModCompat
             }
         }
 
-        internal static void Verify() =>
-            Group.Confirm("non-owner use flags are released and nearby chests refresh before Quick Stack.");
+        internal static void Verify() => Group.Confirm("chests are up to date when you open them or use Quick Stack.");
 
         private static AccessTools.FieldRef<ConfigEntry<float>?> RangeField(Assembly quick, string type, string name)
         {
@@ -99,8 +98,19 @@ namespace CrossModCompat
 
         private static void Use(Container __instance, bool __0)
         {
+            if (__instance.IsInUse() == __0)
+                return;
+
+            // The game checks for new items once a second and stops when the chest is in use. Open one right after
+            // somebody else closed it, and your first click saves the items from before they touched it.
+            if (__0)
+            {
+                ChestRegistry.Refresh(__instance);
+                return;
+            }
+
             ZNetView? nview = ChestRegistry.View(__instance);
-            if (!__0 && __instance.IsInUse() && nview != null && nview.IsValid() && !nview.IsOwner())
+            if (nview != null && nview.IsValid() && !nview.IsOwner())
                 Release(__instance, "closed-after-owner-loss");
         }
 

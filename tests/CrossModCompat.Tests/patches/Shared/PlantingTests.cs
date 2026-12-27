@@ -47,6 +47,17 @@ public sealed class PlantingTests
         return false;
     }
 
+    // PlantEasily's own InitializeGhosts without the ghosts
+    private static bool MarkHealthy(IList ___GhostPlacementStatus)
+    {
+        object healthy = Enum.ToObject(___GhostPlacementStatus.GetType().GetGenericArguments()[0], 0);
+
+        for (int i = 0; i < 4; i++)
+            ___GhostPlacementStatus.Add(healthy);
+
+        return false;
+    }
+
     // Fake PlantEverything InitPieces without needing a live ObjectDB
     private static bool Init()
     {
@@ -158,6 +169,10 @@ public sealed class PlantingTests
     [ClientOnly]
     public void GridRestoresIngredientsWhenGhostUpdateThrows() =>
         RequireEasily().GridRestoresIngredientsWhenGhostUpdateThrows();
+
+    [Test]
+    [ClientOnly]
+    public void RebuiltGridWaitsForItsCheck() => RequireEasily().RebuiltGridWaitsForItsCheck();
 
     [Test]
     [ClientOnly]
@@ -359,6 +374,27 @@ public sealed class PlantingTests
             Assert.That(
                 cells.All(cell => cell.Amounts.SequenceEqual([2 * (cell.Index + 1), 3 * (cell.Index + 1)])),
                 "next frame cost"
+            );
+        }
+
+        internal void RebuiltGridWaitsForItsCheck()
+        {
+            Applied();
+            var fixture = new Harmony(Fixture);
+            fixture.Patch(AccessTools.Method(grid, "GrowPoolIfNeeded"), prefix: Hook(nameof(Skip)));
+            fixture.Patch(AccessTools.Method(grid, "InitializeGhosts"), prefix: Hook(nameof(MarkHealthy)));
+            fixture.Patch(AccessTools.Method(grid, "DeactivateExcessGhosts"), prefix: Hook(nameof(Skip)));
+            FieldInfo version = AccessTools.Field(grid, "_gridVersion");
+            int before = (int)version.GetValue(null);
+
+            AccessTools.Method(grid, "BuildGrid").Invoke(null, [null]);
+
+            Assert.That((int)version.GetValue(null), Is.Not.EqualTo(before), "every cell gets checked again");
+            var cells = (IEnumerable)AccessTools.Field(grid, "GhostPlacementStatus").GetValue(null);
+            Assert.That(
+                cells.Cast<object>().Select(cell => cell.ToString()),
+                Is.EqualTo(new[] { "Healthy", "LackResources", "LackResources", "LackResources" }),
+                "nothing gets planted in a cell before its check"
             );
         }
 

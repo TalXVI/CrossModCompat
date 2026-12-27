@@ -885,9 +885,9 @@ public sealed class FarLandsRenderingTests
             bool Rejected(Material material) =>
                 (bool)AccessTools.DeclaredMethod(understorey, "<IsUnderstorey>b__3").Invoke(shrub, [material]);
 
-            Assert.That(Match(rocks, "<IsBigRock>b__31_0", rockCopy), "a VPO copy stopped being a rock");
-            Assert.That(!Match(rocks, "<IsBigRock>b__31_0", plantCopy), "vegetation was accepted as rock");
-            Assert.That(Match(rocks, "<IsLeviathan>b__35_1", rockCopy), "a leviathan lost its rock shader");
+            Assert.That(Match(rocks, "<IsBigRock>b__32_0", rockCopy), "a VPO copy stopped being a rock");
+            Assert.That(!Match(rocks, "<IsBigRock>b__32_0", plantCopy), "vegetation was accepted as rock");
+            Assert.That(Match(rocks, "<IsLeviathan>b__36_1", rockCopy), "a leviathan lost its rock shader");
             Assert.That(
                 (bool)
                     AccessTools

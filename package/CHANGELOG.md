@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.0.7
+
+- Supports AzuWorkbenchTweaks 1.0.8.
+- Supports FarLands 1.7.6.
+- Supports PlanBuild 0.20.0.
+- Supports QuickTeleport 2.0.9.
+- Supports StarLevelSystem 1.38.0.
+- Supports SteadyFrame 1.3.10.
+- Supports TeleportBoats 0.1.9.
+- Supports TeleportEverything 3.0.20.
+- Supports ValheimCommunityPatch 0.52.2.
+- Supports ValheimPerformanceOptimizations 2.5.3.
+- Fixes an issue where animals and boats that another mod brings through a portal with you could get left behind.
+- Fixes an issue where items could disappear or come back when two players used the same chest or boat, or when you opened a chest right after someone else closed it.
+- Fixes an issue where Ctrl-clicking an item deleted it if the server or another player had just taken over the chest you had open.
+- Fixes an issue where your changes to the ground got lost right after another player left.
+- Fixes an issue where two players using AdvancedTerrainModifiers next to each other could undo each other's work.
+- Fixes an issue where you could lose better ingredients with AzuCraftyBoxes and ImpactfulSkills installed when another player used up the ones you were crafting with.
+- Fixes an issue where plans got free materials from a chest that another player or the server owns with PlanBuild and AzuCraftyBoxes installed.
+- Fixes an issue where distant land from FarLands could stay hidden after you left a dungeon.
+- Fixes an issue where grass near a HearthBelow hole could end up buried or floating after you raised or lowered the ground.
+- Fixes an issue where ImpactfulSkills ignored the Voyager skill of everyone else on your boat.
+- Fixes an issue where MagicRevamp's key for the next spell also opened Valheim's quick menu.
+- Fixes an issue where the name of your MagicRevamp spell was missing after you left a world and joined again.
+- Fixes an issue where MagicRevamp's woodcutting and mining spells did little or no damage to trees and rocks near other players.
+- Fixes an issue where you couldn't send your MagicRevamp summons away after coming back to them, and other players could.
+- Fixes an issue where items disappeared when you put them into a certain slot of a chest on a dedicated server with MultiUserChest installed.
+- Fixes an issue where eating from a chest could delete an item that someone else was putting in with MultiUserChest installed.
+- Fixes errors in My Little UI and OdinArchitect when what you're looking at disappears.
+- Fixes errors from NoSmokeStayLit when you leave a world or the server shuts down.
+- Fixes an issue where other players could still see the old look of an OdinShip ship after you changed it.
+- Fixes an issue where OdinShip's G and T keys also opened Valheim's quick menu and emote menu.
+- Fixes an issue where you could plant a whole grid for free with PlantEasily after picking something up.
+- Fixes an issue where QuickTeleport left you on the loading screen forever when you went to a portal that faces a slope.
+- Fixes an issue where you got an upgrade from ReforgedPotential for free by dropping your idol while it was running.
+- Fixes an issue where a portal next to another player's RuneMagic ice never finished loading.
+- Fixes an issue where StarLevelSystem could put extra creatures in your base.
+- Fixes an issue where trolls that came for ValheimCommunityPatch's Love Potion could have no stars with StarLevelSystem installed.
+- Fixes an issue where your boat could fall from the sky, land on the beach, or not come along at all with TeleportBoats.
+- Fixes an issue where creatures could appear in a base that isn't loaded yet with ValheimCommunityPatch, because it didn't count the extra range from workbench upgrades or AzuWorkbenchTweaks.
+- Fixes an issue where you could sink into ground that had just been changed with ValheimPerformanceOptimizations installed.
+- Fixes an issue where your mouse wheel did nothing on AdvancedTerrainModifiers' precision tools with ValheimPerformanceOptimizations installed.
+
 ## 1.0.6
 
 - Supports ValPerfMonitor 1.0.4 and 1.6.1.

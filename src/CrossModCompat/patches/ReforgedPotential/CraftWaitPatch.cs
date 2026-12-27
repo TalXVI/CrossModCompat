@@ -31,6 +31,7 @@ namespace CrossModCompat
 
             Guard.Build(reforged, ExpectedBuilds.ReforgedPotential);
             Guard.Build(typeof(InventoryGui).Assembly, ExpectedBuilds.ValheimClient);
+            CraftRequest.Resolve();
             Type gui = Guard.Type(reforged, "ReforgedPotential.ReforgedPotential+InventoryGuiPatch");
             MethodInfo target = Guard.Method(typeof(InventoryGui), "DoCrafting", typeof(void), typeof(Player));
 
@@ -64,7 +65,19 @@ namespace CrossModCompat
                 }
             );
 
-        private static bool Craft(InventoryGui __instance, Player __0, bool __runOriginal) =>
-            __runOriginal && Group.State.Craft(__instance, __0);
+        private static bool Craft(InventoryGui __instance, Player __0, bool __runOriginal)
+        {
+            if (!__runOriginal)
+                return false;
+
+            // Its copy of DoCrafting lost the ingredient check, so drop your idol mid-upgrade and the upgrade is free.
+            // Let the real DoCrafting turn those down.
+            return Unpaid(__instance, __0) || Group.State.Craft(__instance, __0);
+        }
+
+        private static bool Unpaid(InventoryGui gui, Player player) =>
+            !CraftRequest.Free(player)
+            && CraftRequest.From(gui, player) is { } craft
+            && !player.HaveRequirements(craft.Recipe, false, craft.Quality, craft.Multiplier);
     }
 }

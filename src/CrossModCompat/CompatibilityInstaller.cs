@@ -86,6 +86,7 @@ namespace CrossModCompat
                 () => QualityPatch.Install(impact, crafty, resolve(Mods.AaaCrafting)),
                 QualityPatch.Verify
             );
+            Add(() => CrewSkillPatch.Group, () => CrewSkillPatch.Prepare(impact), CrewSkillPatch.Verify);
             Add(
                 () => ForgeSpeedPatch.Group,
                 () => ForgeSpeedPatch.Prepare(resolve(Mods.AaaCrafting)),
@@ -109,6 +110,48 @@ namespace CrossModCompat
                 VpoTerrainGrassPatch.Verify
             );
             Add(
+                () => GoneObjectPatch.Elevators,
+                () => GoneObjectPatch.PrepareElevators(resolve(Mods.OdinArchitect)),
+                GoneObjectPatch.VerifyElevators
+            );
+            Add(
+                () => GoneObjectPatch.Saplings,
+                () => GoneObjectPatch.PrepareSaplings(resolve(Mods.MyLittleUi)),
+                GoneObjectPatch.VerifySaplings
+            );
+            Add(
+                () => GoneObjectPatch.Fires,
+                () => GoneObjectPatch.PrepareFires(resolve(Mods.NoSmokeStayLit)),
+                GoneObjectPatch.VerifyFires
+            );
+            Assembly? stars = resolve(Mods.StarLevelSystem);
+            Add(() => TwinPatch.Group, () => TwinPatch.Prepare(stars, resolve(Mods.Vcp)), TwinPatch.Verify);
+            Add(
+                () => LovePotionPatch.Group,
+                () => LovePotionPatch.Prepare(stars, resolve(Mods.Vcp)),
+                LovePotionPatch.Verify
+            );
+            Add(
+                () => BoatLandingPatch.Group,
+                () => BoatLandingPatch.Prepare(resolve(Mods.TeleportBoats)),
+                BoatLandingPatch.Verify
+            );
+            Add(
+                () => UnloadedBasePatch.Group,
+                () => UnloadedBasePatch.Prepare(resolve(Mods.Vcp), resolve(Mods.WorkbenchTweaks)),
+                UnloadedBasePatch.Verify
+            );
+            Add(
+                () => VpoTerrainBakePatch.Group,
+                () => VpoTerrainBakePatch.Prepare(resolve(Mods.Vpo)),
+                VpoTerrainBakePatch.Verify
+            );
+            Add(
+                () => VpoPlacementPatch.Group,
+                () => VpoPlacementPatch.Prepare(resolve(Mods.Vpo)),
+                VpoPlacementPatch.Verify
+            );
+            Add(
                 () => VpoMaterialsPatch.Group,
                 () => VpoMaterialsPatch.Prepare(resolve(Mods.Vpo), resolve(Mods.ValheimVisuals)),
                 VpoMaterialsPatch.Verify
@@ -117,6 +160,11 @@ namespace CrossModCompat
                 () => FarLandsRenderingPatch.Group,
                 () => FarLandsRenderingPatch.Prepare(resolve(Mods.FarLands), resolve(Mods.Vpo)),
                 FarLandsRenderingPatch.Verify
+            );
+            Add(
+                () => FarLandsTilePatch.Group,
+                () => FarLandsTilePatch.Prepare(resolve(Mods.FarLands)),
+                FarLandsTilePatch.Verify
             );
             Add(
                 () => StructureSupportPatch.Group,
@@ -134,7 +182,19 @@ namespace CrossModCompat
                 SendLoopPatch.Verify
             );
             Add(() => IdleSyncPatch.Group, IdleSyncPatch.Prepare, IdleSyncPatch.Verify);
+            Add(() => TakeoverPatch.Group, TakeoverPatch.Prepare, TakeoverPatch.Verify);
+            Add(
+                () => OpenHoldPatch.Group,
+                () => OpenHoldPatch.Prepare(resolve(Mods.MultiUserChest)),
+                OpenHoldPatch.Verify
+            );
+            Add(() => GroundDeliveryPatch.Group, GroundDeliveryPatch.Prepare, GroundDeliveryPatch.Verify);
             Add(() => RuneIcePatch.Group, () => RuneIcePatch.Prepare(resolve(Mods.RuneMagic)), RuneIcePatch.Verify);
+            Add(
+                () => RuneIceCopiesPatch.Group,
+                () => RuneIceCopiesPatch.Prepare(resolve(Mods.RuneMagic)),
+                RuneIceCopiesPatch.Verify
+            );
             Add(
                 () => RuneSpritePatch.Group,
                 () => RuneSpritePatch.Prepare(resolve(Mods.RuneMagic)),
@@ -155,6 +215,11 @@ namespace CrossModCompat
                 () => PanelInputPatch.Group,
                 () => PanelInputPatch.Prepare(resolve(Mods.TeleportEverything)),
                 PanelInputPatch.Verify
+            );
+            Add(
+                () => BlockedPortalPatch.Group,
+                () => BlockedPortalPatch.Prepare(resolve(Mods.QuickTeleport)),
+                BlockedPortalPatch.Verify
             );
             Add(
                 () => AmmoCountPatch.Group,
@@ -179,6 +244,26 @@ namespace CrossModCompat
                 MagicRevampEitrPatch.Verify
             );
             Add(() => MagicRevampHudPatch.Group, () => MagicRevampHudPatch.Prepare(magic), MagicRevampHudPatch.Verify);
+            Add(
+                () => MagicRevampSpellNamePatch.Group,
+                () => MagicRevampSpellNamePatch.Prepare(magic),
+                MagicRevampSpellNamePatch.Verify
+            );
+            Add(
+                () => MagicRevampCycleKeyPatch.Group,
+                () => MagicRevampCycleKeyPatch.Prepare(magic),
+                MagicRevampCycleKeyPatch.Verify
+            );
+            Add(
+                () => MagicRevampSpellPatch.Group,
+                () => MagicRevampSpellPatch.Prepare(magic),
+                MagicRevampSpellPatch.Verify
+            );
+            Add(
+                () => MagicRevampSummonPatch.Group,
+                () => MagicRevampSummonPatch.Prepare(magic),
+                MagicRevampSummonPatch.Verify
+            );
             Add(
                 () => MagicRevampCyclePatch.Group,
                 () => MagicRevampCyclePatch.Prepare(magic, backpacks),
@@ -230,6 +315,7 @@ namespace CrossModCompat
                 () => GpuGrassTerrainPatch.Prepare(hearth, resolve(Mods.SteadyFrame), resolve(Mods.FarLands)),
                 GpuGrassTerrainPatch.Verify
             );
+            Add(() => HearthGrassPatch.Group, () => HearthGrassPatch.Prepare(hearth), HearthGrassPatch.Verify);
             Add(() => HearthReplayPatch.Group, () => HearthReplayPatch.Prepare(hearth), HearthReplayPatch.Verify);
             Add(
                 () => HearthTerrainPatch.Group,
@@ -250,6 +336,11 @@ namespace CrossModCompat
                 () => PrecisionTerrainPatch.Hearth,
                 () => PrecisionTerrainPatch.PrepareHearth(resolve(Mods.TerrainTools), hearth),
                 PrecisionTerrainPatch.Verify
+            );
+            Add(
+                () => SharedGroundPatch.Group,
+                () => SharedGroundPatch.Prepare(resolve(Mods.TerrainTools)),
+                SharedGroundPatch.Verify
             );
             Add(
                 () => FarLandsTerrainPatch.Group,
@@ -309,6 +400,16 @@ namespace CrossModCompat
                 () => ChestSyncPatch.Group,
                 () => ChestSyncPatch.Install(resolve(Mods.MultiUserChest), resolve(Mods.QuickStack)),
                 ChestSyncPatch.Verify
+            );
+            Add(
+                () => LostItemPatch.Group,
+                () => LostItemPatch.Prepare(resolve(Mods.MultiUserChest)),
+                LostItemPatch.Verify
+            );
+            Add(
+                () => PlanChestPatch.Group,
+                () => PlanChestPatch.Prepare(resolve(Mods.PlanBuild), crafty),
+                PlanChestPatch.Verify
             );
 
             CompatEvents.ChestSettingsSummary = () =>

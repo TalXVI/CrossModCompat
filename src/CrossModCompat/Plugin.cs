@@ -6,13 +6,16 @@ using ConditionalConfigSync;
 
 namespace CrossModCompat
 {
-    [BepInPlugin(Guid, "CrossModCompat", "1.0.6")]
+    [BepInPlugin(Guid, "CrossModCompat", "1.0.7")]
     [BepInDependency(Mods.ConditionalConfigSync, "1.0.11")]
     [BepInDependency(Mods.ImpactfulSkills, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Mods.StarLevelSystem, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Mods.TeleportBoats, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.CraftyBoxes, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.MagicRevamp, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.Backpacks, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.AaaCrafting, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Mods.WorkbenchTweaks, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.ReforgedPotential, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.SeaAnimals, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.AirAnimals, BepInDependency.DependencyFlags.SoftDependency)]
@@ -28,6 +31,7 @@ namespace CrossModCompat
     [BepInDependency(Mods.ValPerfMonitor, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.MultiUserChest, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.QuickStack, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Mods.QuickTeleport, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.OdinShip, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.OdinArchitect, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.BetterMap, BepInDependency.DependencyFlags.SoftDependency)]
@@ -40,6 +44,7 @@ namespace CrossModCompat
     [BepInDependency(Mods.UsefulPaths, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.TeleportEverything, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.MyLittleUi, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Mods.PlanBuild, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.PlantEasily, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.NoSmokeStayLit, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Mods.PlantEverything, BepInDependency.DependencyFlags.SoftDependency)]

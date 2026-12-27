@@ -47,6 +47,7 @@ public sealed class OdinShipTests
     private static bool text;
     private static bool map;
     private static bool radial;
+    private static string? downButton;
     private static bool failSend;
     private static Action<long, string, object[]>? onSend;
     private static bool failAfterFeed;
@@ -168,6 +169,7 @@ public sealed class OdinShipTests
         position = Vector3.zero;
         allowInput = playerLoaded = true;
         text = map = radial = failSend = dead = false;
+        downButton = null;
         Peer(200);
         SetView(typeof(Player), player, View(100));
         SetView(typeof(Character), player, View(100));
@@ -236,6 +238,19 @@ public sealed class OdinShipTests
     [ClientOnly]
     public void NameObserverFollowsDelayedAuthoritativeState() =>
         RequireLab().NameObserverFollowsDelayedAuthoritativeState();
+
+    [TestCase("odinship_figurehead_index")]
+    [TestCase("odinship_sail_index")]
+    [TestCase("odinship_shield_index")]
+    [TestCase("odinship_hull_index")]
+    [ClientOnly]
+    public void ObserverRedrawsShipWhenNewLookArrivesLate(string key) =>
+        RequireLab().ObserverRedrawsShipWhenNewLookArrivesLate(key);
+
+    [Test]
+    [ClientOnly]
+    public void OnlyThePressThatOpensTheQuickMenuReachesOdinShip() =>
+        RequireLab().OnlyThePressThatOpensTheQuickMenuReachesOdinShip();
 
     [Test]
     [ClientOnly]
@@ -396,6 +411,7 @@ public sealed class OdinShipTests
         Hook(harmony, typeof(TextInput), "IsVisible", nameof(Text));
         Hook(harmony, typeof(Minimap), "IsOpen", nameof(Map));
         Hook(harmony, typeof(Hud), "InRadial", nameof(Radial));
+        Hook(harmony, typeof(ZInput), "GetButtonDown", nameof(ButtonDown), [typeof(string)]);
         Hook(harmony, typeof(PrivateArea), "IsEnabled", nameof(True));
         Hook(harmony, typeof(PrivateArea), "IsInside", nameof(True));
         Hook(harmony, typeof(PrivateArea), "IsPermitted", nameof(Permitted));
@@ -738,6 +754,12 @@ public sealed class OdinShipTests
         return false;
     }
 
+    private static bool ButtonDown(string __0, ref bool __result)
+    {
+        __result = __0 == downButton;
+        return false;
+    }
+
     private static bool Radial(ref bool __result)
     {
         __result = radial;
@@ -982,6 +1004,63 @@ public sealed class OdinShipTests
             nview.GetZDO().Set("shipName", "next name");
             NameTick();
             Assert.That(paintedNames.Last() == "next name", "consecutive name update observed without an RPC");
+        }
+
+        internal void ObserverRedrawsShipWhenNewLookArrivesLate(string key)
+        {
+            OdinShipCorePatch.Prepare(odin);
+            Type type = odin!.GetType("OdinShip.ShipCustomization", true)!;
+
+            object component = AccessTools
+                .Method(typeof(OdinShipTests), "Fake")
+                .MakeGenericMethod(type)
+                .Invoke(null, ["customization"]);
+
+            ZNetView nview = View(300);
+            AccessTools.Field(type, "m_nview").SetValue(component, nview);
+            AccessTools.Method(type, "Setup").Invoke(component, null);
+            OdinShipCorePatch.Verify();
+            int count = paintedNames.Count;
+            nview.GetZDO().Set(key, 2);
+            NameTick();
+            Assert.That(paintedNames.Count, Is.EqualTo(count + 1), "the ship keeps its previous look");
+            NameTick();
+            Assert.That(paintedNames.Count, Is.EqualTo(count + 1), "an unchanged look was drawn again");
+
+            // OdinShip draws the next one itself, and before we look again it's changed back
+            nview.GetZDO().Set(key, 1);
+            AccessTools.Method(type, "UpdateVisuals").Invoke(component, null);
+            nview.GetZDO().Set(key, 2);
+            NameTick();
+            Assert.That(paintedNames.Count, Is.EqualTo(count + 3), "the ship keeps a look it no longer has");
+        }
+
+        internal void OnlyThePressThatOpensTheQuickMenuReachesOdinShip()
+        {
+            OdinShipInputPatch.Prepare(odin);
+            OdinShipInputPatch.Verify();
+            Frame(open: false);
+            downButton = "OpenRadial";
+            Assert.That(Frame(open: true, pressed: true), "the press that opens the menu was lost");
+            downButton = null;
+            Assert.That(!Frame(open: true, pressed: true), "a press inside the menu went through");
+            downButton = "OpenRadial";
+            Assert.That(!Frame(open: true, pressed: true), "a press inside the menu went through");
+            Assert.That(!Frame(open: false, pressed: true), "the press that closes the menu went through");
+            downButton = null;
+            Assert.That(Frame(open: false, pressed: true), "the key does nothing after the menu closed");
+        }
+
+        // Whether the menu is open once the game has dealt with the key
+        private static bool Frame(bool open, bool pressed = false)
+        {
+            downKeys.Clear();
+
+            if (pressed)
+                downKeys.Add(KeyCode.G);
+
+            radial = open;
+            return Gate(KeyCode.G);
         }
 
         internal void InputGatesCoverAllSixOdinShipKeys()

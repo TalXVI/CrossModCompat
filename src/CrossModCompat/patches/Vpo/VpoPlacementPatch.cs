@@ -1,0 +1,66 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using HarmonyLib;
+using static CrossModCompat.ILMatch;
+
+namespace CrossModCompat
+{
+    // VPO rewrites Player.UpdatePlacement to cache its transform. HarmonyX 2.9 drops a leave when it's the last
+    // thing in a try block, so after the foreach at the end the game carries on into "you're not holding a build
+    // tool, hide the ghost". Every frame. Whatever has to run on the ghost never gets to.
+    internal static class VpoPlacementPatch
+    {
+        internal static readonly PatchGroup Group = new PatchGroup("VPO.Placement");
+
+        internal static void Prepare(Assembly? vpo)
+        {
+            if (Group.Installed)
+                return;
+
+            if (Group.Absent(vpo, "ValheimPerformanceOptimizations") || Group.OnServer())
+                return;
+
+            Guard.Build(vpo, ExpectedBuilds.Vpo);
+            Guard.Build(typeof(Player).Assembly, ExpectedBuilds.ValheimClient);
+
+            Group.Transpiler(
+                Guard.Method(typeof(Player), "UpdatePlacement", typeof(void), typeof(bool), typeof(float)),
+                KeepJumps
+            );
+        }
+
+        internal static void Verify() =>
+            Group.Confirm("the piece you're placing is no longer switched off and on every frame.");
+
+        private static IEnumerable<CodeInstruction> KeepJumps(
+            IEnumerable<CodeInstruction> instructions,
+            MethodBase __originalMethod
+        ) =>
+            Group.Transpile(
+                __originalMethod,
+                instructions,
+                "Player.UpdatePlacement has no jump to keep",
+                code =>
+                {
+                    int[] jumps = Enumerable
+                        .Range(0, code.Count)
+                        .Where(i => Sequence(code, i, Leaves, EndsTry))
+                        .ToArray();
+
+                    // Any instruction in between does it
+                    foreach (int jump in jumps.Reverse())
+                        code.Insert(jump + 1, new CodeInstruction(OpCodes.Nop));
+
+                    return jumps.Length > 0;
+                }
+            );
+
+        private static bool Leaves(CodeInstruction code) =>
+            code.opcode == OpCodes.Leave || code.opcode == OpCodes.Leave_S;
+
+        private static bool EndsTry(CodeInstruction code) =>
+            code.blocks.Exists(block => block.blockType == ExceptionBlockType.BeginFinallyBlock);
+    }
+}

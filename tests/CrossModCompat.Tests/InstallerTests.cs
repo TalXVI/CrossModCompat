@@ -169,8 +169,10 @@ public sealed class InstallerTests
             errors.Add
         );
         Assert.That(
-            errors.Count == 1 && errors.Exists(error => error.StartsWith("Quality: NOT APPLIED")),
-            "changed build rejected for quality integration"
+            errors.Count == 2
+                && errors.Exists(error => error.StartsWith("Quality: NOT APPLIED"))
+                && errors.Exists(error => error.StartsWith("ImpactfulSkills.Crew: NOT APPLIED")),
+            "changed build rejected by each fix that needs it"
         );
         Assert.That(
             !Harmony

@@ -120,6 +120,15 @@ namespace CrossModCompat
                 || ((code.opcode == OpCodes.Stloc || code.opcode == OpCodes.Stloc_S) && Local(code) == index);
         }
 
+        // -1 if it's not a store
+        internal static int StoredIn(CodeInstruction code)
+        {
+            if (code.opcode == OpCodes.Stloc || code.opcode == OpCodes.Stloc_S)
+                return Local(code);
+
+            return Array.IndexOf(shortStores, code.opcode);
+        }
+
         // Only call on long/short forms.
         // Macro opcodes have a null operand and Convert.ToInt32(null) silently gives you 0 instead of throwing.
         // Awesome API.

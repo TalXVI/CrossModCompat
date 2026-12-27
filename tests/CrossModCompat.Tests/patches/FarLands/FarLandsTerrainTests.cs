@@ -662,7 +662,7 @@ public sealed class FarLandsTerrainTests
         string parent = kind switch
         {
             "buildings" => "FarBuildings+<>c__DisplayClass99_1",
-            "farlands" => "FarTerrain+<>c__DisplayClass68_0",
+            "farlands" => "FarTerrain+<>c__DisplayClass69_0",
             _ => "FarForest+<>c__DisplayClass64_1",
         };
 

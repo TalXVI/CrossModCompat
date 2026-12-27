@@ -222,6 +222,34 @@ public sealed class CraftWaitTests
         }
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    [ClientOnly]
+    public void OnlyPaidUpgradesReachReforgedPotential(bool paid)
+    {
+        (_, _, MethodInfo craftPrefix) = RequireClient();
+        InstallCraftWait();
+        var paying = new Harmony(Other);
+        paying.Patch(AccessTools.Method(typeof(Player), "NoCostCheat"), postfix: Hook(nameof(NotFree)));
+        paying.Patch(
+            AccessTools.Method(typeof(ZoneSystem), "GetGlobalKey", [typeof(GlobalKeys)]),
+            prefix: Hook(nameof(No))
+        );
+        paying.Patch(craftPrefix, prefix: Hook(nameof(CountReforged)));
+        Set(typeof(ZoneSystem), "s_instance", FormatterServices.GetUninitializedObject(typeof(ZoneSystem)));
+        AccessTools.Field(typeof(Player), "m_currentStation").SetValue(player, station);
+
+        if (paid)
+            inventory.GetAllItems().Add(new ItemDrop.ItemData { m_stack = 99, m_shared = idol.m_itemData.m_shared });
+
+        Craft.Invoke(gui, [player]);
+        Assert.That(
+            (reforgedCalls, vanillaCalls),
+            Is.EqualTo(paid ? (1, 0) : (0, 1)),
+            "without the idols the game has to turn the upgrade down"
+        );
+    }
+
     [Test]
     [ClientOnly]
     public void KeepsImpactfulSkillsOddsOverrideAheadOfUpgrade()
@@ -687,6 +715,10 @@ public sealed class CraftWaitTests
         Assert.That(Math.Abs(actual - expected) < 0.0001f, $"expected {expected}, got {actual}");
 
     private static bool Skip() => false;
+
+    private static bool No(ref bool __result) => __result = false;
+
+    private static void NotFree(ref bool __result) => __result = false;
 
     private static bool Defer() => !deferred;
 

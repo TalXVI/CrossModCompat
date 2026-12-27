@@ -311,6 +311,73 @@ public sealed class ChestTests
     [Test]
     public void OwnerActiveEditsStillBlockLoadingTest() => OwnerActiveEditsStillBlockLoading();
 
+    // The game only looks for new items once a second
+    [Test]
+    public void ChestOpenedRightAfterSomebodyElseShowsTheirItems()
+    {
+        Container chest = Chest(100);
+        Payload(chest, "wood", 7);
+        load.Invoke(chest, null);
+        Payload(chest, "wood", 10);
+        chest.SetInUse(true);
+        Assert.That(
+            chest.GetInventory().CountItems("wood") == 10 && chest.IsInUse(),
+            $"opened with {chest.GetInventory().CountItems("wood")} wood instead of 10"
+        );
+    }
+
+    // The game only saves a chest by itself when it's yours
+    [Test]
+    [ClientOnly]
+    public void PlansArePaidForFromSomebodyElsesChest()
+    {
+        var plans = Assembly.LoadFrom(
+            Path.Combine(Program.Profile, "BepInEx/plugins/PlanBuild/PlanBuild/PlanBuild.dll")
+        );
+
+        Type piece = plans.GetType("PlanBuild.Plans.PlanPiece", true)!;
+        Type inventory = plans.GetType("PlanBuild.ModCompat.PatcherAzuCraftyBoxes+AzuCraftyBoxesInventory", true)!;
+        ((IDictionary)AccessTools.Field(inventory, "resource_prefab_mapping").GetValue(null))["wood"] = "Wood";
+        Container chest = Chest(200);
+        Payload(chest, "wood", 10);
+        load.Invoke(chest, null);
+
+        ItemDrop wood = Fake<ItemDrop>("wood");
+        wood.m_itemData = Item("wood", 1);
+        Piece original = Fake<Piece>("target");
+        original.m_resources = [new Piece.Requirement { m_amount = 2, m_resItem = wood }];
+
+        object plan = AccessTools
+            .Method(typeof(ChestTests), nameof(Fake))
+            .MakeGenericMethod(piece)
+            .Invoke(null, ["plan"]);
+
+        AccessTools.Field(piece, "originalPiece").SetValue(plan, original);
+        AccessTools.Field(piece, "m_nView").SetValue(plan, View(100));
+
+        var delivery = new Harmony("CrossModCompat.Tests.Plans");
+        PlanChestPatch.Group.Reset();
+
+        try
+        {
+            Hook(delivery, typeof(ZNetView), "InvokeRPC", nameof(Skip), [typeof(string), typeof(object[])]);
+            Hook(delivery, typeof(Piece), "FreeBuildKey", nameof(Skip));
+            PlanChestPatch.Prepare(plans, crafty);
+            PlanChestPatch.Verify();
+            object source = Activator.CreateInstance(inventory, Adapter(chest));
+            Assert.That(AccessTools.Method(piece, "AddAllMaterials").Invoke(plan, [source]), Is.True);
+        }
+        finally
+        {
+            PlanChestPatch.Group.Reset();
+            delivery.UnpatchSelf();
+        }
+
+        var saved = new Inventory("saved", null, 5, 3);
+        saved.Load(new ZPackage(ChestZdo(chest).GetByteArray(ZDOVars.s_items)));
+        Assert.That(saved.CountItems("wood"), Is.EqualTo(8));
+    }
+
     [Test]
     [ClientOnly]
     public void CraftWaitsForOwnerGrantAndCurrentChestDataTest() => CraftWaitsForOwnerGrantAndCurrentChestData();
@@ -341,6 +408,32 @@ public sealed class ChestTests
     [Test]
     [ClientOnly]
     public void IngredientTierDecidesWhichChestGrantsTest() => IngredientTierDecidesWhichChestGrants();
+
+    [Test]
+    [ClientOnly]
+    public void WaitingForAChestNeverSwitchesToAnotherQuality()
+    {
+        Container chest = Chest(200);
+        Payload(chest, "wood", 10);
+        ChestSync(chest);
+        nearby.Add(Adapter(chest));
+        InventoryGui gui = Gui();
+        craft.Invoke(gui, [player]);
+        // Whoever crafts first uses up the plain wood
+        Payload(chest, "wood", 10, quality: 2);
+        Grant(chest, messages[0]);
+        ChestCraftPatch.ReceiveReply(chest, 200L, Fresh((ZPackage)messages.Last().Arguments[0]));
+        craft.Invoke(gui, [player]);
+        Assert.That(
+            ChestCraftPatch.pending == null && outputs == 0 && chest.GetInventory().CountItems("wood") == 10,
+            "the better wood stays in the chest"
+        );
+        craft.Invoke(gui, [player]);
+        Assert.That(
+            outputs == 1 && chest.GetInventory().CountItems("wood") == 5,
+            "the next press uses it, because the panel shows it by then"
+        );
+    }
 
     [Test]
     [ClientOnly]
