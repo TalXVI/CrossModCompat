@@ -40,6 +40,8 @@
 - Fixes an issue where trolls that came for ValheimCommunityPatch's Love Potion could have no stars with StarLevelSystem installed.
 - Fixes an issue where your boat could fall from the sky, land on the beach, or not come along at all with TeleportBoats.
 - Fixes an issue where creatures could appear in a base that isn't loaded yet with ValheimCommunityPatch, because it didn't count the extra range from workbench upgrades or AzuWorkbenchTweaks.
+- Fixes an issue where digging along the line between two zones could leave a step in the ground with ValheimCommunityPatch installed.
+- Fixes an error from ValheimCommunityPatch that could leave the ground unfinished while an area loads.
 - Fixes an issue where you could sink into ground that had just been changed with ValheimPerformanceOptimizations installed.
 - Fixes an issue where your mouse wheel did nothing on AdvancedTerrainModifiers' precision tools with ValheimPerformanceOptimizations installed.
 

@@ -142,6 +142,11 @@ namespace CrossModCompat
                 UnloadedBasePatch.Verify
             );
             Add(
+                () => TerrainSeamPatch.Group,
+                () => TerrainSeamPatch.Prepare(resolve(Mods.Vcp)),
+                TerrainSeamPatch.Verify
+            );
+            Add(
                 () => VpoTerrainBakePatch.Group,
                 () => VpoTerrainBakePatch.Prepare(resolve(Mods.Vpo)),
                 VpoTerrainBakePatch.Verify

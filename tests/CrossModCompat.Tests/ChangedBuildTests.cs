@@ -36,6 +36,7 @@ public sealed class ChangedBuildTests
         ("TeleportBoats.Landing", true, ["TeleportBoats.dll"]),
         ("Terrain.Delivery", false, []),
         ("Terrain.SharedGround", false, ["TerrainTools.dll"]),
+        ("VCP.TerrainSeams", false, ["ValheimCommunityPatch.dll"]),
         ("VCP.UnloadedBases", false, ["ValheimCommunityPatch.dll", "AzuWorkbenchTweaks.dll"]),
         ("VPO.Placement", true, ["ValheimPerformanceOptimizations.dll"]),
         ("VPO.TerrainBaking", false, ["ValheimPerformanceOptimizations.dll"]),
