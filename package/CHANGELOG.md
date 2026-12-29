@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.8
+
+- The links to this mod's GitHub page now use its new address.
+
 ## 1.0.7
 
 - Supports AzuWorkbenchTweaks 1.0.8.

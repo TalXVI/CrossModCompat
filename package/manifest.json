@@ -1,7 +1,7 @@
 {
   "name": "CrossModCompat",
-  "version_number": "1.0.7",
-  "website_url": "https://github.com/TalXVI/CrossModCompat",
+  "version_number": "1.0.8",
+  "website_url": "https://github.com/Txlents/CrossModCompat",
   "description": "Fixes various vanilla/mod bugs and cross-mod incompatibilities.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2351",

@@ -363,4 +363,4 @@ ConditionalConfigSync gives the server control of this setting by default, but a
 
 ## Report a problem
 
-To report a bug in CrossModCompat, open an issue at <https://github.com/TalXVI/CrossModCompat/issues>.
+To report a bug in CrossModCompat, open an issue at <https://github.com/Txlents/CrossModCompat/issues>.
