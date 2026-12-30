@@ -24,6 +24,7 @@ public sealed class MagicRevampOwnerTests
     private static readonly List<(Skills.SkillType, float)> learned = [];
     private static Player caster = null!;
     private static short? sent;
+    private static bool isRemoved;
 
     private readonly SavedStatics statics = new();
     private readonly Harmony fixture = new Harmony(Fixture);
@@ -40,6 +41,7 @@ public sealed class MagicRevampOwnerTests
             Assert.Ignore("MagicRevamp is not installed");
 
         sent = null;
+        isRemoved = false;
         ZDOMan man = Fake<ZDOMan>();
         Set(typeof(ZDOMan), "m_sessionID", man, Me);
         Set(typeof(ZDOMan), "m_clientChangeQueue", man, new HashSet<ZDOID>());
@@ -146,6 +148,19 @@ public sealed class MagicRevampOwnerTests
             Is.Zero,
             "calling somebody else's summon makes it yours"
         );
+    }
+
+    // At the limit the game removes your oldest summon, and that can be the one you just told to follow you
+    [Test]
+    public void SummonCanBeGoneAfterYouCallIt()
+    {
+        InstallSummons();
+        (Humanoid ulv, Tameable tameable) = Summon(Me, Me);
+        ZDO zdo = View(ulv, typeof(Character)).GetZDO();
+        isRemoved = true;
+        tameable.Command(caster);
+        Assert.That(View(ulv, typeof(Character)).GetZDO(), Is.Null);
+        Assert.That(zdo.GetLong(MagicRevampSummonPatch.CasterKey), Is.EqualTo(AliceId));
     }
 
     private void InstallSummons()
@@ -270,10 +285,12 @@ public sealed class MagicRevampOwnerTests
 
     private static bool Skip() => false;
 
-    private static bool Sent(string __0, object[] parameters)
+    private static bool Sent(ZNetView __instance, string __0, object[] parameters)
     {
         if (__0 != "Command")
             sent = ((HitData)parameters[0]).m_toolTier;
+        else if (isRemoved)
+            __instance.ResetZDO();
 
         return false;
     }

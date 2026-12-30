@@ -37,6 +37,7 @@ public sealed class HearthTerrainTests
     );
 
     private static readonly List<string> messages = [];
+    private static readonly List<ZPackage> sent = [];
     private static uint nextId = 95000;
     private static TerrainComp comp = null!;
     private static Heightmap map = null!;
@@ -170,6 +171,7 @@ public sealed class HearthTerrainTests
     public void SetUp()
     {
         messages.Clear();
+        sent.Clear();
         logs = LogScope.Capture(messages.Add, messages.Add, messages.Add);
     }
 
@@ -589,7 +591,14 @@ public sealed class HearthTerrainTests
         return false;
     }
 
-    private static bool Send(string __0) => throw new Exception("Owner fixture unexpectedly sent RPC " + __0);
+    private static bool Send(string __0, object[] __1)
+    {
+        if (record.IsOwner() || __0 != "HearthBelow_Carve")
+            throw new Exception("Fixture unexpectedly sent RPC " + __0);
+
+        sent.Add((ZPackage)__1[0]);
+        return false;
+    }
 
     private static bool Skip() => false;
 
@@ -874,6 +883,67 @@ public sealed class HearthTerrainTests
             Near(Top(), 9.285714f, "the 0.05 m step uses the selected delta in HearthBelow's density formula");
             Reload();
             Near(Top(), 9.285714f, "small precision step replays");
+        });
+    }
+
+    [Test]
+    public void DirectCutRaiseKeepsSmallSelectedStepWhenAnotherPlayerOwnsTheGround()
+    {
+        WithPrecisionRoute(() =>
+        {
+            Reset();
+            Cut();
+            owns = false;
+
+            var modifier = new TerrainOp.Settings
+            {
+                m_raise = true,
+                m_raiseDelta = .05f,
+                m_raiseRadius = float.NegativeInfinity,
+                m_raisePower = 2,
+                m_square = false,
+            };
+
+            Call(comp, "InternalDoOperation", new Vector3(0, 9.25f, 0), Vector3.zero, modifier);
+            Assert.That(sent, Has.Count.EqualTo(1), "the raise goes to the owner");
+            Assert.That(Saved(), Has.Count.EqualTo(1), "nothing is saved before the owner answers");
+
+            owns = true;
+            VoxelWorld.RPC_Carve(comp, 1, new ZPackage(sent[0].GetArray()));
+            Near(Saved().Last().Depth, .05f, "the owner saves the selected step");
+            Near(Top(), 9.285714f, "the owner raises by the selected step");
+            Reload();
+            Near(Top(), 9.285714f, "the owner's small step replays");
+        });
+    }
+
+    [TestCase(.001f, .1f)]
+    [TestCase(-.05f, -.1f)]
+    [TestCase(.5f, .5f)]
+    [TestCase(50f, 8f)]
+    public void ReceivedRaiseStaysWithinLimits(float step, float expected)
+    {
+        WithPrecisionRoute(() =>
+        {
+            Reset();
+            Cut();
+
+            var packet = new ZPackage();
+            packet.Write((byte)0);
+            new CarveOp
+            {
+                Id = ++nextIdAsInt,
+                Type = 5,
+                Shape = 1,
+                Point = new Vector3(0, 9.25f, 0),
+                Radius = 1f,
+                Depth = step,
+                FloorHeight = float.NegativeInfinity,
+            }.Write(packet);
+
+            VoxelWorld.RPC_Carve(comp, 2, new ZPackage(packet.GetArray()));
+            Assert.That(Saved(), Has.Count.EqualTo(2), "the owner saves the raise");
+            Near(Saved().Last().Depth, expected, "step saved by the owner");
         });
     }
 

@@ -226,6 +226,23 @@ public sealed class CraftWaitTests
 
     [Test]
     [ClientOnly]
+    public void GearDroppedMidUpgradeIsNotUpgraded()
+    {
+        (_, _, MethodInfo craftPrefix) = RequireClient();
+        InstallCraftWait();
+        new Harmony(Other).Patch(craftPrefix, prefix: Hook(nameof(CountReforged)));
+        inventory.GetAllItems().Remove(upgrade);
+
+        Craft.Invoke(gui, [player]);
+        Assert.That(
+            (reforgedCalls, vanillaCalls),
+            Is.EqualTo((0, 1)),
+            "the game has to turn it down, even when crafting is free"
+        );
+    }
+
+    [Test]
+    [ClientOnly]
     public void KeepsImpactfulSkillsOddsOverrideAheadOfUpgrade()
     {
         (_, Harmony harmony, MethodInfo craftPrefix) = RequireClient();

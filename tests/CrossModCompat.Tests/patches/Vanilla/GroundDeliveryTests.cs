@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CrossModCompat;
 using HarmonyLib;
@@ -12,6 +13,7 @@ public sealed class GroundDeliveryTests
     private const string Fixture = "CrossModCompat.Tests.GroundDelivery";
     private const long Everybody = 0;
     private const long Server = 42;
+    private const long Me = Server;
     private const long Alice = 43;
     private const long Bob = 44;
     private const long Carol = 45;
@@ -22,9 +24,8 @@ public sealed class GroundDeliveryTests
     // Who got the change
     private static readonly List<long> receivers = [];
     private static readonly Dictionary<ZRpc, long> connections = [];
-    private static ZNetView? onServer;
+    private static ZNetView? loaded;
     private static bool isServer;
-    private static int applied;
 
     private readonly ZdoLab lab = new(Fixture);
     private readonly List<ZNetPeer> players = [];
@@ -36,10 +37,9 @@ public sealed class GroundDeliveryTests
     {
         lab.Hook(AccessTools.Method(typeof(ZNet), "IsServer"), IsServer);
         lab.Hook(AccessTools.Method(typeof(ZDOMan), "ClientChanged"), Skip);
-        lab.Hook(AccessTools.Method(typeof(ZNetScene), "FindInstance", [typeof(ZDO)]), OnServer);
+        lab.Hook(AccessTools.Method(typeof(ZNetScene), "FindInstance", [typeof(ZDO)]), Loaded);
         lab.Hook(AccessTools.Method(typeof(ZNetScene), "InActiveArea", [typeof(Vector3), typeof(Vector3)]), Near);
         lab.Hook(AccessTools.Method(typeof(ZRpc), "Invoke"), Send);
-        lab.Hook(AccessTools.Method(typeof(ZNetView), "HandleRoutedRPC"), Handle);
         lab.Hook(AccessTools.Method(typeof(TerrainComp), "DoOperation"), Apply);
         lab.Hook(AccessTools.Method(typeof(TerrainOp.Settings), "Deserialize"), Read);
     }
@@ -57,9 +57,8 @@ public sealed class GroundDeliveryTests
         receivers.Clear();
         connections.Clear();
         players.Clear();
-        onServer = null;
+        loaded = null;
         isServer = true;
-        applied = 0;
 
         foreach (long player in new[] { Alice, Bob, Carol })
             players.Add(Join(player));
@@ -129,7 +128,7 @@ public sealed class GroundDeliveryTests
 
         receivers.Clear();
         zone.SetOwnerInternal(Server);
-        onServer = Fake<ZNetView>();
+        Load();
         Swing(aimedAt);
         Assert.That(receivers, Is.EqualTo(new[] { Server }), "a server that has the ground loaded gave it away");
     }
@@ -141,27 +140,99 @@ public sealed class GroundDeliveryTests
         Swing(aimedAt: Everybody);
         Assert.That(receivers, Is.EqualTo(new[] { Alice }));
         Assert.That(zone.GetOwner() == Alice);
+
+        receivers.Clear();
+        zone.SetOwnerInternal(0);
+        Load();
+        Swing(aimedAt: Everybody);
+        Assert.That(receivers, Is.EqualTo(new[] { Server }), "a server that has the ground loaded lost the swing");
     }
 
     // What the server passes on can get there before the news that the zone is yours
     [Test]
     public void PlayerTakesTheZoneWithTheChange()
     {
-        isServer = false;
+        PlayAsClient();
+        Load();
         zone.SetOwnerInternal(Bob);
-        ZNetView view = Fake<ZNetView>();
-        Set(view, "m_zdo", zone);
+        Swing(aimedAt: Me);
+        Assert.That(receivers, Is.EqualTo(new[] { Me }), "the swing did nothing");
+        Assert.That(zone.GetOwner() == Me);
+    }
+
+    // The server picks who does it, and that can be you
+    [Test]
+    public void SwingInAZoneWithoutOwnerCountsOnce()
+    {
+        PlayAsClient();
+        Load();
+        zone.SetOwnerInternal(0);
+        router.InvokeRoutedRPC(Everybody, zone.m_uid, "RPC_ApplyOperation", Change());
+        Assert.That(receivers, Is.EqualTo(new[] { Alice, Bob, Carol }), "it counted before the server picked somebody");
+        Assert.That(zone.GetOwner() == 0, "you took the zone before the server picked somebody");
+
+        receivers.Clear();
+        Swing(aimedAt: Me);
+        Assert.That(receivers, Is.EqualTo(new[] { Me }));
+    }
+
+    // A server without this mod sends it to every player
+    [Test]
+    public void PlayerLeavesSwingsForEverybodyAlone()
+    {
+        PlayAsClient();
+        Load();
+        zone.SetOwnerInternal(0);
+        Swing(aimedAt: Everybody);
+        Assert.That(receivers, Is.Empty, "every player nearby does it");
+        Assert.That(zone.GetOwner() == 0);
+    }
+
+    // The server can send it to you right after you went through a portal
+    [Test]
+    public void PlayerWhoLeftDoesNotTakeTheZone()
+    {
+        PlayAsClient();
+        zone.SetOwnerInternal(Bob);
+        Swing(aimedAt: Me);
+        Assert.That(zone.GetOwner() == Bob);
+    }
+
+    private void PlayAsClient()
+    {
+        isServer = false;
+        Set(router, "m_server", false);
+    }
+
+    private void Load()
+    {
+        loaded = Fake<ZNetView>();
+        Set(loaded, "m_zdo", zone);
+        Set(
+            loaded,
+            "m_functions",
+            AccessTools.CreateInstance(AccessTools.Field(typeof(ZNetView), "m_functions").FieldType)
+        );
         TerrainComp ground = Fake<TerrainComp>();
-        Set(ground, "m_nview", view);
+        Set(ground, "m_nview", loaded);
+        loaded.Register(
+            "RPC_ApplyOperation",
+            AccessTools.MethodDelegate<Action<long, ZPackage>>(
+                AccessTools.Method(typeof(TerrainComp), "RPC_ApplyOperation"),
+                ground
+            )
+        );
+    }
+
+    private static ZPackage Change()
+    {
         var change = new ZPackage();
         change.Write(here);
         change.Write(false);
-        change.SetPos(0);
-        AccessTools.Method(typeof(TerrainComp), "RPC_ApplyOperation").Invoke(ground, [Alice, change]);
-        Assert.That(applied == 1 && zone.GetOwner() == Server, "the swing did nothing");
+        return change;
     }
 
-    // Like the server does when it hears from Alice
+    // Something Alice did gets here
     private void Swing(long aimedAt)
     {
         var data = new ZRoutedRpc.RoutedRPCData
@@ -172,6 +243,7 @@ public sealed class GroundDeliveryTests
             m_methodHash = "RPC_ApplyOperation".GetStableHashCode(),
         };
 
+        data.m_parameters.Write(Change());
         var message = new ZPackage();
         data.Serialize(message);
         message.SetPos(0);
@@ -194,9 +266,9 @@ public sealed class GroundDeliveryTests
         return false;
     }
 
-    private static bool OnServer(ref ZNetView? __result)
+    private static bool Loaded(ref ZNetView? __result)
     {
-        __result = onServer;
+        __result = loaded;
         return false;
     }
 
@@ -206,18 +278,9 @@ public sealed class GroundDeliveryTests
         return false;
     }
 
-    // Only the owner does anything with it
-    private static bool Handle(ZRoutedRpc.RoutedRPCData __0)
-    {
-        if (ZDOMan.instance.GetZDO(__0.m_targetZDO).IsOwner())
-            receivers.Add(Server);
-
-        return false;
-    }
-
     private static bool Apply()
     {
-        applied++;
+        receivers.Add(Me);
         return false;
     }
 

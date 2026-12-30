@@ -113,20 +113,26 @@ public sealed class UnloadedBaseTests
         Assert.That(!Protected(5f));
     }
 
-    [Test]
-    public void RangeAndReachFromAzuWorkbenchTweaksCount()
+    [TestCase(60, 20, 64f, TestName = "The build range counts with its upgrade")]
+    [TestCase(20, 100, 100f, TestName = "The larger spawn range counts")]
+    public void RangeAndReachFromAzuWorkbenchTweaksCount(int build, int spawns, float expected)
     {
         if (tweaks == null)
             Assert.Ignore("AzuWorkbenchTweaks is not installed");
 
         var config = new ConfigFile(Path.GetTempFileName(), false);
         Type plugin = tweaks!.GetType("AzuWorkbenchTweaks.AzuWorkbenchTweaksPlugin", true);
-        statics.Replace(plugin, "WorkbenchRange", config.Bind("2 - WorkBench", "WorkBenchRange", 60));
+        statics.Replace(plugin, "WorkbenchRange", config.Bind("2 - WorkBench", "WorkBenchRange", build));
+        statics.Replace(
+            plugin,
+            "WorkbenchEnemySpawnRange",
+            config.Bind("2 - WorkBench", "WorkBenchRange (Playerbase size)", spawns)
+        );
         statics.Replace(plugin, "WorkbenchAttachmentRange", config.Bind("2 - WorkBench", "WorkBench Extension", 12));
         Install(tweaks);
         Place(Bench, home);
         Place(ChoppingBlock, home + new Vector3(11f, 0f, 0f));
-        Assert.That(Protected(63f) && !Protected(65f), "60 m and one upgrade 11 m away");
+        Assert.That((Protected(expected - 1f), Protected(expected + 1f)), Is.EqualTo((true, false)));
     }
 
     private void Install(Assembly? azu)

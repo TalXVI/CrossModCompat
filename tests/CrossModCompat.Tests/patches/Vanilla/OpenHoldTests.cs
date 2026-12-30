@@ -211,20 +211,48 @@ public sealed class OpenHoldTests
         Assert.That(container.IsInUse(), Is.False, "nobody else can ever open it again");
     }
 
+    // Every item is a new one after the update, and other mods' slots take an old one without looking
     [TestCase(true)]
     [TestCase(false)]
     public void DraggingEndsWhenTheItemIsGone(bool splitting)
     {
         Open(wood: 3);
-        ItemDrop.ItemData item = hold.GetItemAt(0, 0);
         Set(window, "m_dragGo", splitting ? null : Fake<GameObject>());
-        Set(window, splitting ? "m_splitItem" : "m_dragItem", item);
+        Set(window, splitting ? "m_splitItem" : "m_dragItem", hold.GetItemAt(0, 0));
         Set(window, splitting ? "m_splitInventory" : "m_dragInventory", hold);
-        Set(window, "m_isSplitDropping", !splitting);
         Receive(Me, ownerRevision: 6, dataRevision: 200, number: 6L, wood: 2);
         Assert.That(Get(window, "m_splitItem"), Is.Null);
         Assert.That(Get(window, "m_dragItem"), Is.Null);
-        Assert.That(Get(window, "m_isSplitDropping"), Is.False);
+    }
+
+    // MultiUserChest picks up the item that's in the same slot now
+    [Test]
+    public void MultiUserChestKeepsWhatYouAreDragging()
+    {
+        Assembly multiUser = Program.LoadOrIgnore("MultiUserChest.dll");
+        MethodInfo load = AccessTools.Method(typeof(Inventory), "Load", [typeof(ZPackage)]);
+
+        MethodInfo select = AccessTools.Method(
+            multiUser.GetType("MultiUserChest.Patches.InventoryGuiPatch", true),
+            "InventorySelectSameItemAfterLoad"
+        );
+
+        var mod = new Harmony(Fixture + ".MultiUserChest");
+        mod.Patch(load, postfix: new HarmonyMethod(select));
+
+        try
+        {
+            Open(wood: 3);
+            Drag(amount: 3);
+            Receive(Me, ownerRevision: 6, dataRevision: 200, number: 6L, wood: 2);
+            Assert.That(Get(window, "m_dragItem"), Is.SameAs(hold.GetItemAt(0, 0)), "it's off your cursor");
+            Assert.That(Get(window, "m_dragInventory"), Is.SameAs(hold));
+            Assert.That(Get(window, "m_dragAmount"), Is.EqualTo(2));
+        }
+        finally
+        {
+            mod.UnpatchSelf();
+        }
     }
 
     private void SetUpWorld()
@@ -300,6 +328,14 @@ public sealed class OpenHoldTests
         Load(wood);
         container.SetInUse(true);
         Assert.That(container.IsInUse());
+    }
+
+    private void Drag(int amount)
+    {
+        Set(window, "m_dragGo", Fake<GameObject>());
+        Set(window, "m_dragItem", hold.GetItemAt(0, 0));
+        Set(window, "m_dragInventory", hold);
+        Set(window, "m_dragAmount", amount);
     }
 
     private void PutInOneMore()

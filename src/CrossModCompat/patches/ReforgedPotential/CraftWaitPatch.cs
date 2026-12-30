@@ -71,13 +71,21 @@ namespace CrossModCompat
                 return false;
 
             // Its copy of DoCrafting lost the ingredient check, so drop your idol mid-upgrade and the upgrade is free.
+            // Drop the gear instead and you get a second, upgraded one.
             // Let the real DoCrafting turn those down.
-            return Unpaid(__instance, __0) || Group.State.Craft(__instance, __0);
+            return Missing(__instance, __0) || Group.State.Craft(__instance, __0);
         }
 
-        private static bool Unpaid(InventoryGui gui, Player player) =>
-            !CraftRequest.Free(player)
-            && CraftRequest.From(gui, player) is { } craft
-            && !player.HaveRequirements(craft.Recipe, false, craft.Quality, craft.Multiplier);
+        private static bool Missing(InventoryGui gui, Player player)
+        {
+            if (CraftRequest.From(gui, player) is not { } craft)
+                return false;
+
+            if (craft.Upgrade != null && !player.GetInventory().ContainsItem(craft.Upgrade))
+                return true;
+
+            return !CraftRequest.Free(player)
+                && !player.HaveRequirements(craft.Recipe, false, craft.Quality, craft.Multiplier);
+        }
     }
 }

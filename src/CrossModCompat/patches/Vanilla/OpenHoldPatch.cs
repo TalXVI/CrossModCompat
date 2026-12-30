@@ -19,17 +19,15 @@ namespace CrossModCompat
             "m_dragInventory"
         );
 
+        private static readonly AccessTools.FieldRef<InventoryGui, ItemDrop.ItemData> draggedItem =
+            Field<ItemDrop.ItemData>("m_dragItem");
+
         private static readonly AccessTools.FieldRef<InventoryGui, Inventory> split = Field<Inventory>(
             "m_splitInventory"
         );
 
-        private static readonly AccessTools.FieldRef<Container, bool> inUse = AccessTools.FieldRefAccess<
-            Container,
-            bool
-        >(Guard.Field(typeof(Container), "m_inUse", typeof(bool), isStatic: false));
-
-        private static readonly int ignored = "MUC_Ignore".GetStableHashCode();
-        private static bool isShared;
+        private static readonly AccessTools.FieldRef<InventoryGui, ItemDrop.ItemData> splitItem =
+            Field<ItemDrop.ItemData>("m_splitItem");
 
         private static readonly Action<InventoryGui, ItemDrop.ItemData?, Inventory?, int> drag =
             AccessTools.MethodDelegate<Action<InventoryGui, ItemDrop.ItemData?, Inventory?, int>>(
@@ -43,11 +41,18 @@ namespace CrossModCompat
                 )
             );
 
-        private static readonly Action<InventoryGui> cancelSplit = Call("OnSplitCancel");
+        private static readonly Action<InventoryGui> cancelSplit = AccessTools.MethodDelegate<Action<InventoryGui>>(
+            Guard.Method(typeof(InventoryGui), "OnSplitCancel", typeof(void))
+        );
 
-        private static readonly Action<InventoryGui, bool> setDropping = AccessTools.MethodDelegate<
-            Action<InventoryGui, bool>
-        >(Guard.Setter(typeof(InventoryGui), "IsSplitDropping", typeof(bool)));
+        // Own handle instead of ContainerAccess, so a renamed one fails this group on install
+        private static readonly AccessTools.FieldRef<Container, bool> inUse = AccessTools.FieldRefAccess<
+            Container,
+            bool
+        >(Guard.Field(typeof(Container), "m_inUse", typeof(bool), isStatic: false));
+
+        private static readonly int ignored = "MUC_Ignore".GetStableHashCode();
+        private static bool isShared;
 
         internal static void Prepare(Assembly? multiUser)
         {
@@ -62,8 +67,12 @@ namespace CrossModCompat
                 Priority.First
             );
 
+            MethodInfo load = Guard.Method(typeof(Container), "Load", typeof(bool));
+
             if (!isShared)
-                Group.Prefix(Guard.Method(typeof(Container), "Load", typeof(bool)), Release);
+                Group.Prefix(load, Release);
+
+            Group.Postfix(load, LetGo);
 
             Group.Prefix(Guard.Method(typeof(InventoryGui), "OnTakeAll", typeof(void)), Reach);
             Group.Prefix(Guard.Method(typeof(InventoryGui), "OnStackAll", typeof(void)), Reach);
@@ -88,20 +97,33 @@ namespace CrossModCompat
                 Guard.Field(typeof(InventoryGui), name, typeof(T), isStatic: false)
             );
 
-        private static Action<InventoryGui> Call(string name) =>
-            AccessTools.MethodDelegate<Action<InventoryGui>>(Guard.Method(typeof(InventoryGui), name, typeof(void)));
-
         // The game checks once a second, but not any more when it's in use
         private static void LookAgain(Container __instance, bool __0)
         {
-            if (Group.Enabled && __0 && !inUse(__instance) && IsYours(__instance))
+            if (Group.Enabled && __0 && !inUse(__instance) && ChestRegistry.Owned(__instance))
                 ContainerAccess.Load(__instance);
         }
 
         private static void Release(Container __instance)
         {
-            if (Group.Enabled && inUse(__instance) && !IsYours(__instance))
+            if (Group.Enabled && inUse(__instance) && !ChestRegistry.Owned(__instance))
                 inUse(__instance) = false;
+        }
+
+        // Loading makes every item new, so what's on your cursor isn't in there any more, even if it looks the same.
+        // The game checks that when you let go, other mods' slots don't. MultiUserChest has picked the new one up by now
+        private static void LetGo(Container __instance)
+        {
+            InventoryGui window = InventoryGui.instance;
+            if (!Group.Enabled || !window)
+                return;
+
+            Inventory loaded = __instance.GetInventory();
+            if (split(window) == loaded && !loaded.ContainsItem(splitItem(window)))
+                cancelSplit(window);
+
+            if (dragged(window) == loaded && !loaded.ContainsItem(draggedItem(window)))
+                drag(window, null, null, 1);
         }
 
         private static bool Click(InventoryGui __instance, InventoryGrid __0, InventoryGrid.Modifier __3)
@@ -122,7 +144,7 @@ namespace CrossModCompat
             if (!Group.Enabled || !open || !ChestRegistry.View(open))
                 return true;
 
-            if (!IsYours(open))
+            if (!ChestRegistry.Owned(open))
                 return IsShared(open);
 
             // It opens a moment before the game marks it
@@ -130,12 +152,6 @@ namespace CrossModCompat
                 ContainerAccess.Load(open);
 
             return true;
-        }
-
-        private static bool IsYours(Container chest)
-        {
-            ZNetView? view = ChestRegistry.View(chest);
-            return view != null && view.IsValid() && view.IsOwner();
         }
 
         // MultiUserChest asks the owner to put them in. Without an owner there's nobody to ask
@@ -162,21 +178,6 @@ namespace CrossModCompat
             // The game still has to see that something changed. That's when it closes the lid and removes empty crates
             if (!used)
                 ContainerAccess.LastRevision(chest) = revision;
-
-            InventoryGui window = InventoryGui.instance;
-            if (!window || opened(window) != chest)
-                return;
-
-            // What you were dragging isn't in there any more, even if it looks the same
-            Inventory loaded = chest.GetInventory();
-            if (split(window) == loaded)
-                cancelSplit(window);
-
-            if (dragged(window) != loaded)
-                return;
-
-            drag(window, null, null, 1);
-            setDropping(window, false);
         }
     }
 }

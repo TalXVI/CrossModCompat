@@ -56,6 +56,7 @@ namespace CrossModCompat
         private static readonly MethodInfo precisionRadius = Injected(nameof(PrecisionRadius));
         private static readonly MethodInfo precisionFlatten = Injected(nameof(PrecisionFlatten));
         private static readonly MethodInfo precisionDelta = Injected(nameof(PrecisionDelta));
+        private static readonly MethodInfo stepDelta = Injected(nameof(StepDelta));
         private static readonly MethodInfo preparePlacement = Injected(nameof(PreparePlacement));
 
         internal sealed class Members
@@ -160,6 +161,15 @@ namespace CrossModCompat
                 flattenAt
             );
 
+            MethodInfo receiveCarve = Guard.Method(
+                world,
+                "RPC_Carve",
+                typeof(void),
+                typeof(TerrainComp),
+                typeof(long),
+                typeof(ZPackage)
+            );
+
             MethodInfo clampRaise = Guard.Method(world, "ClampRaiseDelta", typeof(float), typeof(float));
             Func<float, float> clampDelta = AccessTools.MethodDelegate<Func<float, float>>(clampRaise);
 
@@ -186,6 +196,7 @@ namespace CrossModCompat
             Rewrite(smooth, RewriteSmooth);
             Hearth.Transpiler(voxelRaise, RewriteVoxelRaise);
             Hearth.Transpiler(voxelSmooth, RewriteVoxelSmooth);
+            Hearth.Transpiler(receiveCarve, RewriteReceivedCarve);
             Hearth.Transpiler(hearthAwake, RewritePlacement);
         }
 
@@ -400,6 +411,26 @@ namespace CrossModCompat
                 code => RewriteVoxelFootprint(code, Is(OpCodes.Ldc_I4_4), Is(OpCodes.Ldc_I4_0))
             );
 
+        // Whoever owns the ground clamps the step a second time
+        private static IEnumerable<CodeInstruction> RewriteReceivedCarve(
+            IEnumerable<CodeInstruction> instructions,
+            MethodBase __originalMethod
+        ) =>
+            Transpile(
+                instructions,
+                __originalMethod,
+                code =>
+                {
+                    Members m = Hearth.State;
+                    int site = Site(code, i => code[i].Calls(m.ClampRaise));
+                    if (!Sequence(code, site - 1, Loads(m.OpDepth), Calls(m.ClampRaise), i => i.StoresField(m.OpDepth)))
+                        return false;
+
+                    code[site].operand = stepDelta;
+                    return true;
+                }
+            );
+
         private static bool RewriteVoxelFootprint(
             List<CodeInstruction> code,
             Func<CodeInstruction, bool> kind,
@@ -603,15 +634,13 @@ namespace CrossModCompat
             return m.Flatten(point, radius, square);
         }
 
-        private static float PrecisionDelta(float delta, float radius)
-        {
-            Members m = Hearth.State;
+        private static float PrecisionDelta(float delta, float radius) =>
+            float.IsNegativeInfinity(radius) ? StepDelta(delta) : Hearth.State.ClampDelta(delta);
 
-            if (Ready && float.IsNegativeInfinity(radius) && delta > 0f && delta < .1f)
-                return delta;
-
-            return m.ClampDelta(delta);
-        }
+        // ATM's wheel moves in 0.05 m steps and HearthBelow won't go below 0.1.
+        // Other players send this too, so anything smaller still gets clamped.
+        private static float StepDelta(float delta) =>
+            Ready && delta >= .05f && delta < .1f ? delta : Hearth.State.ClampDelta(delta);
 
         private static void PreparePlacement(TerrainOp.Settings settings, TerrainOp operation)
         {

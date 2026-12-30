@@ -16,7 +16,6 @@ namespace CrossModCompat
         {
             internal required Action<ZRoutedRpc, ZRoutedRpc.RoutedRPCData> Send { get; init; }
             internal required Action<ZRoutedRpc, ZRoutedRpc.RoutedRPCData> Handle { get; init; }
-            internal required AccessTools.FieldRef<TerrainComp, ZNetView> View { get; init; }
         }
 
         internal static void Prepare()
@@ -32,18 +31,10 @@ namespace CrossModCompat
             {
                 Send = AccessTools.MethodDelegate<Action<ZRoutedRpc, ZRoutedRpc.RoutedRPCData>>(send),
                 Handle = AccessTools.MethodDelegate<Action<ZRoutedRpc, ZRoutedRpc.RoutedRPCData>>(handle),
-                View = AccessTools.FieldRefAccess<TerrainComp, ZNetView>(
-                    Guard.Field(typeof(TerrainComp), "m_nview", typeof(ZNetView))
-                ),
             };
 
             Group.Prefix(send, PassOn);
             Group.Prefix(handle, SendAway);
-            Group.Prefix(
-                Guard.Method(typeof(TerrainComp), "RPC_ApplyOperation", typeof(void), typeof(long), typeof(ZPackage)),
-                TakeZone,
-                Priority.First
-            );
         }
 
         internal static void Verify() =>
@@ -69,8 +60,14 @@ namespace CrossModCompat
         // For the server itself
         private static void SendAway(ZRoutedRpc __instance, ZRoutedRpc.RoutedRPCData data)
         {
-            if (data.m_methodHash != change || !Group.Active(out Members? m) || !ZNet.instance.IsServer())
+            if (data.m_methodHash != change || !Group.Active(out Members? m))
                 return;
+
+            if (!ZNet.instance.IsServer())
+            {
+                TakeZone(data);
+                return;
+            }
 
             long target = data.m_targetPeerID;
             long owner = FindOwner(data);
@@ -105,11 +102,15 @@ namespace CrossModCompat
             return peer != null && peer.IsReady() && ZNetScene.InActiveArea(zone.GetPosition(), peer.GetRefPos());
         }
 
-        // The server only sends you these when the zone is yours, but this can get here before you hear that it is
-        private static void TakeZone(TerrainComp __instance)
+        // The server only sends you these when the zone is yours, but this can get here before you hear that it is.
+        // If it's for everybody, leave it. The server still has to pick somebody
+        private static void TakeZone(ZRoutedRpc.RoutedRPCData data)
         {
-            if (Group.Active(out Members? m) && !ZNet.instance.IsServer())
-                m.View(__instance).ClaimOwnership();
+            long me = ZDOMan.GetSessionID();
+            ZDO? zone = ZDOMan.instance.GetZDO(data.m_targetZDO);
+
+            if (data.m_targetPeerID == me && zone != null && IsThere(zone, me))
+                zone.SetOwner(me);
         }
     }
 }

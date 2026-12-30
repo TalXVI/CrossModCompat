@@ -121,7 +121,7 @@ namespace CrossModCompat
             internal readonly ReplayMembers Members;
             internal readonly TerrainComp Comp;
 
-            // Snapshot layout + density once per tool click (null if saved data couldn't be read)
+            // Snapshot layout + density once per tool click (null if HearthBelow has no zone here)
             internal readonly HearthReplayPatch.VoxelGrid? Grid;
             internal readonly float[]? Density;
             internal readonly List<object> Records = [];
@@ -643,18 +643,12 @@ namespace CrossModCompat
         // Sync saved cuts now so the first edit in a zone sees them before HearthBelow's Update poll runs
         private static ToolAction Open(ReplayMembers m, TerrainComp comp)
         {
-            long key = m.ZoneKey(comp.transform.position);
-            if (m.Sync(comp, key))
-            {
-                return new ToolAction(
-                    m,
-                    comp,
-                    m.GetZone(heightmap(comp)) is { } zone ? new HearthReplayPatch.VoxelGrid(m, zone) : null
-                );
-            }
-
-            CompatibilityInstaller.Warning(Unreadable);
-            return new ToolAction(m, comp, null);
+            _ = m.Sync(comp, m.ZoneKey(comp.transform.position));
+            return new ToolAction(
+                m,
+                comp,
+                m.GetZone(heightmap(comp)) is { } zone ? new HearthReplayPatch.VoxelGrid(m, zone) : null
+            );
         }
 
         private static Vector3 VertexPosition(Heightmap map, int x, int z) =>

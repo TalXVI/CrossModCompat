@@ -48,10 +48,8 @@ namespace CrossModCompat
                 ),
             };
 
-            Group.Postfix(
-                Guard.Method(typeof(Tameable), "Command", typeof(void), typeof(Humanoid), typeof(bool)),
-                Sign
-            );
+            // At the summon limit it can be gone right after this
+            Group.Prefix(Guard.Method(typeof(Tameable), "Command", typeof(void), typeof(Humanoid), typeof(bool)), Sign);
 
             Group.Transpiler(
                 Guard.Method(

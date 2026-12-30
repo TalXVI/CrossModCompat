@@ -27,6 +27,7 @@ namespace CrossModCompat
 
             // AzuWorkbenchTweaks changes stations and upgrades as they load, never the prefabs
             internal AccessTools.FieldRef<ConfigEntry<int>>? Range { get; init; }
+            internal AccessTools.FieldRef<ConfigEntry<int>>? SpawnRange { get; init; }
             internal AccessTools.FieldRef<ConfigEntry<int>>? UpgradeReach { get; init; }
         }
 
@@ -69,6 +70,7 @@ namespace CrossModCompat
                     )
                 ),
                 Range = Setting(tweaks, "WorkbenchRange"),
+                SpawnRange = Setting(tweaks, "WorkbenchEnemySpawnRange"),
                 UpgradeReach = Setting(tweaks, "WorkbenchAttachmentRange"),
             };
 
@@ -133,8 +135,13 @@ namespace CrossModCompat
         }
 
         // These two do the same as CraftingStation.GetExtensions and StationExtension.FindExtensions
+        // AzuWorkbenchTweaks starts every station with its spawn range, then GetExtensions puts the build range over it.
+        // Which one a loaded station has depends on whether you've used it, so take the larger one.
         private static float Range(Members m, Station station, int count) =>
-            (m.Range?.Invoke().Value ?? station.Prefab.m_rangeBuild) + count * station.Prefab.m_extraRangePerLevel;
+            Mathf.Max(
+                m.SpawnRange?.Invoke().Value ?? 0f,
+                (m.Range?.Invoke().Value ?? station.Prefab.m_rangeBuild) + count * station.Prefab.m_extraRangePerLevel
+            );
 
         private static int UpgradesNear(Members m, Station station, Vector3 position)
         {
