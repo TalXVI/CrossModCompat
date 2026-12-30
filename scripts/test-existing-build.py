@@ -22,7 +22,6 @@ def mono_library(game):
     names = {
         "win32": ("mono-2.0-bdwgc.dll",),
         "linux": ("libmonobdwgc-2.0.so", "libmono-2.0-bdwgc.so"),
-        "darwin": ("libmonobdwgc-2.0.dylib", "libmono-2.0-bdwgc.dylib"),
     }
     if sys.platform not in names:
         raise RuntimeError("Set CROSSMODCOMPAT_MONO_LIBRARY for this platform.")
@@ -277,10 +276,7 @@ def main():
     if not TEST_EXECUTABLE.is_file():
         raise FileNotFoundError("Build the offline tests with scripts/build-and-test.py first.")
 
-    profile, game = installation_paths()
-    if args.mode == "server" and os.environ.get("DEDICATED_SERVER_PATH"):
-        game = configured_directory("DEDICATED_SERVER_PATH")
-    os.environ.update(child_environment(profile, game))
+    _, game = installation_paths()
     role_filter = "cat != ClientOnly" if args.mode == "server" else "cat != ServerOnly"
     where = f"({role_filter}) && ({args.where})" if args.where else role_filter
     extra_args = ["--noheader", "--noresult", "--workers=0", "--where", where]

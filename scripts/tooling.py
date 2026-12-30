@@ -76,13 +76,3 @@ def managed_path(game):
     if len(existing) != 1:
         raise RuntimeError(f"Expected one client or dedicated-server managed directory under {game}.")
     return existing[0]
-
-
-def reference_assemblies():
-    package_cache = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
-    default = package_cache / "microsoft.netframework.referenceassemblies.net48/1.0.3/build"
-    root = configured_directory("CROSSMODCOMPAT_REFERENCE_ASSEMBLIES_PATH", default)
-
-    if not (root / ".NETFramework/v4.8/mscorlib.dll").is_file():
-        raise FileNotFoundError(f"Missing .NET Framework 4.8 reference assemblies under {root}")
-    return str(root) + os.sep

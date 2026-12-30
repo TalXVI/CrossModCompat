@@ -2,9 +2,6 @@
 **/obj/
 .dotnet-home/
 dist/
-package/BepInEx/
-package/README.md
-package/LICENSE
 *.dll
 *.exe
 *.pdb

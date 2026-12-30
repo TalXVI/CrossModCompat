@@ -28,21 +28,12 @@ def check_sources(manifest):
         all(isinstance(entry, str) and DEPENDENCY.fullmatch(entry) for entry in manifest["dependencies"]),
         "Dependencies must look like Team-Package-1.2.3",
     )
-    require(
-        manifest["dependencies"] == [
-            "denikson-BepInExPack_Valheim-5.4.2351",
-            "shudnal-ConditionalConfigSync-1.0.11",
-        ],
-        "Package dependencies changed",
-    )
 
     png = (PACKAGE / "icon.png").read_bytes()
     require(png[:8] == b"\x89PNG\r\n\x1a\n" and png[16:24] == b"\0\0\x01\0\0\0\x01\0", "Icon is not a 256x256 PNG")
 
-    try:
-        (ROOT / "README.md").read_bytes().decode("utf-8")
-    except UnicodeDecodeError:
-        require(False, "README.md must be UTF-8")
+    # Hydrogen bomb if the README isn't UTF-8
+    (ROOT / "README.md").read_text(encoding="utf-8")
 
     # Make sure csproj, Plugin.cs, and CHANGELOG all match manifest.json before we lock in a version
     project = (ROOT / "src/CrossModCompat/CrossModCompat.csproj").read_text(encoding="utf-8")

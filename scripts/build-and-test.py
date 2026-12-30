@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 from thunderstore import check_sources
-from tooling import ROOT, child_environment, installation_paths, load_local_env, reference_assemblies
+from tooling import ROOT, child_environment, installation_paths, load_local_env
 
 
 def main():
@@ -42,7 +42,6 @@ def main():
     )
 
     project = "tests/CrossModCompat.Tests/CrossModCompat.Tests.csproj"
-    framework = "-p:TargetFrameworkRootPath=" + reference_assemblies()
 
     subprocess.run(
         [
@@ -54,8 +53,6 @@ def main():
             "--no-restore",
             "--nologo",
             "-p:UseSharedCompilation=false",
-            "-nodeReuse:false",
-            framework,
         ],
         cwd=ROOT,
         env=environment,
