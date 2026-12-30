@@ -1,77 +1,61 @@
 # CrossModCompat
 
-Mod packs are prone to breaking. There are tons of mods out there for Valheim, most lists are usually pretty large, and when you have that many mods running chances are some of them are modifying the same things, are not accounting for each other's functionality, or simply have unpatched bugs in the mods themselves. CrossModCompat is here to fix those issues, as long as they're listed on this page.
+CrossModCompat fixes bugs in Valheim and the mods listed below, along with conflicts that happen when those mods are used together. It sticks to bug and compatibility fixes that keep intended gameplay and your existing mod settings working, and there's usually nothing you need to configure.
 
-All of the fixes in this mod will only activate if the mods they are intended for are installed. Otherwise, they do nothing.
-
-## Coming from DeepNorthCompat
-
-CrossModCompat is the successor to DeepNorthCompat under a new name. It has all of the same fixes, and your existing worlds and map pins carry over automatically, so filled pickaxe holes stay filled and pins keep their categories.
-
-- **Remove DeepNorthCompat.** When you switch, take DeepNorthCompat out of your mod pack so you don't end up running both at once.
-- **Settings.** Settings are now read from `BepInEx/config/CrossModCompat.cfg`. If you changed anything in the old `DeepNorthCompat.cfg`, set it again in the new file.
-- **Diagnostics.** The `/dnc_mark` and `/dnc_report` commands are no longer part of this mod. They moved to a separate mod called DiagLayer, which uses `/dl_mark` and `/dl_report` instead.
-
-## What to expect
-
-- **Bug fixes only.** There are no progression, gameplay, or balance changes. It is entirely bug and compatibility fixes.
-- **No setup.** Minimal config, with likely nothing you need to change on your side.
-- **Safe on updates.** All fixes in this mod are based around specific releases of Valheim and each mod that is being patched (listed below). Should Valheim or any of the mods that are being patched be updated, the related fixes in this mod are disabled. This will allow Valheim and/or the mod(s) to run as the original author intended until a new update for CrossModCompat is released to support the new version(s).
-- **Same version everywhere.** All servers and clients must be running the same version of CrossModCompat or clients will not be able to join.
+Fixes only turn on for the mods you have installed, and each fix checks the game or mod files it depends on against the supported versions listed below. If one of those files changes in an update, the related fixes turn themselves off until CrossModCompat updates to support the new version. On a server, the server and all clients have to run the same version of CrossModCompat or clients won't be able to join.
 
 ## What mods are supported
 
-All of the fixes in this mod are based around the exact mod versions listed below, as well as Valheim 1.0.32. If you don't have one of these mods installed, the related fixes do nothing. CrossModCompat supports Windows clients and dedicated servers running either Windows or Linux.
+CrossModCompat supports Valheim 1.0.32 and the mod versions below, on Windows clients and Windows or Linux dedicated servers.
 
 The "Runs on" column only shows where each fix runs. It does not show where CrossModCompat needs to be installed.
 
-| Mod                                          | Version         | Runs on        | What it fixes                                                                                                                                                          |
-| -------------------------------------------- | --------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Valheim                                      | 1.0.32          | Client, server | The Craft and Upgrade tabs only play their click sound once. There are two performance fixes as well. Valheim skips repeated position updates once an object has stopped moving, and menu text only gets checked if it's visible. Animals and boats that another mod brings through a portal with you no longer get left behind. Your changes to the ground don't get lost right after another player leaves. If you open a chest right after someone else closes it, you'll also see what's actually in it. Items don't come back or disappear anymore when a chest or boat goes from one player to another, even if you have it open. |
-| AAA Crafting                                 | 2.1.12 (Hexium) | Client         | If you use AAA Crafting to change your crafting speed, the Forge of Potential will use that speed too. AAA Crafting has a bug where old recipes are still in the Upgrade tab even though you can't see them. If you've been playing for a while you can end up with enough of these to slow down the crafting menu. CrossModCompat removes them when the list refreshes. |
-| AdvancedTerrainModifiers                     | 1.6.2           | Client, server | Precision raising and smoothing now account for ground you've carved out with HearthBelow. If you use Heightmap Unlimited JvL, precision raising will also respect its height limits. Players who dig or build up the ground next to each other no longer undo each other's work. Your mouse wheel also works on the precision tools again if you have ValheimPerformanceOptimizations installed. |
-| AirAnimals                                   | 0.3.2           | Client, server | If you set a creature to drop 1 to 3 items, it can now drop any amount in that range. Previously it would always drop 1. |
-| AzuCraftyBoxes                               | 1.8.28 (Hexium) | Client, server | You can craft from a chest that another player owns. If you also have ImpactfulSkills installed, it will account for the quality of the ingredients in your chests. With PlanBuild, plans use up the materials from any chest. |
-| AzuExtendedPlayerInventory                   | 2.6.6 (Hexium)  | Client         | Your character preview no longer starts over every time a nearby player or creature changes equipment. |
-| AzuWorkbenchTweaks                           | 1.0.8 (Hexium)  | Client, server | With ValheimCommunityPatch installed, the workbench range you set also keeps creatures out of a base that isn't loaded yet. |
-| Backpacks                                    | 1.3.10 (Hexium) | Client         | MagicRevamp uses Backpacks for its spellbook. The fixes that deal with items in your spellbook need this version of Backpacks installed. |
-| BetterMap                                    | 1.1.1           | Client, server | Fixes errors when you reload a world, pins losing their categories, and issues with portal and vehicle pins. If you use CartographySkill, your skill level will also determine how much of the map you reveal. |
-| CartographySkill                             | 3.2.0           | Client         | Your Cartography skill still determines how much of the map you reveal if you have BetterMap installed. |
-| FarLands                                     | 1.7.6           | Client         | Distant terrain respects the height limits from Heightmap Unlimited JvL, and distant buildings show up as intended with ValheimPerformanceOptimizations. Grass also follows ground you've carved out with HearthBelow instead of floating. When you leave a dungeon, the distant land comes back. |
-| HearthBelow                                  | 0.7.1 (Hexium)  | Client, server | Fixes an issue where you could dig a hole with a pickaxe, fill it back in with the Hoe, and come back to find the hole there again the next time the area loads. Grass will also follow the ground you've dug out if you have FarLands or SteadyFrame installed. It also ends up on top of the ground after you raise or lower it near a hole. |
-| Heightmap Unlimited JvL                      | 2.0.2           | Client, server | The height limits you set in Heightmap Unlimited JvL now apply to precision raising in AdvancedTerrainModifiers as well as the terrain FarLands shows in the distance. |
-| ImpactfulSkills                              | 0.29.0          | Client, server | Fixes crafting quality with AzuCraftyBoxes, cart weight with UsefulPaths, and planter growth with OdinArchitect. If you also use ReforgedPotential then the Forge of Potential will also show the correct upgrade chances. On a boat, everyone's Voyager skill counts, and whoever is steering gets the main bonus. |
-| MagicRevamp                                  | 1.5.1           | Client         | Fixes an issue with items going missing or being duplicated when you add scrolls to your spellbook or take them out. Cycling through spells will now show the correct spell in the preview, casting uses the amount of eitr it should, and the crosshair works again. A failed teleport will no longer mark the return home portal to be removed. With My Little UI installed, the ammo count also tells you how many scrolls are left for the spell you have selected. The key for the next spell no longer opens the quick menu, and the name of your spell shows up again after you rejoin. In multiplayer, woodcutting and mining spells work the same on trees and rocks near other players, and you can always send your own summons away. |
-| MultiUserChest                               | 0.6.2           | Client, server | Fixes an issue where a chest could stop showing items being added or removed if it changed owners while you had it open. Items you put into a chest on a dedicated server, or eat straight out of a chest, no longer disappear when someone else is using that chest too. |
-| My Little UI                                 | 1.2.35          | Client         | Fixes the ammo count being redrawn even when the number stays the same. For MagicRevamp staffs, the number shown is how many scrolls you have left in your spellbook for the selected spell. It also fixes an error when the sapling you're looking at disappears. |
-| Network                                      | 1.1.1           | Server         | If you also have Zen.ModLib installed, your dedicated server will only use Network's `Adaptive ZDO Scheduler` to send world updates. Otherwise, Zen.ModLib makes the server look for them a second time whenever it lags. |
-| NoBuildDust                                  | 1.0.7 (Hexium)  | Client         | Fixes an issue where placing pieces from PlantEverything would still kick up dust after you joined a server. |
-| NoCultivatorDust                             | 1.0.7 (Hexium)  | Client         | Fixes an issue where placing pieces from PlantEverything would still kick up dust after you joined a server. |
-| NoSmokeStayLit                               | 2.4.4           | Client, server | Changing the mode of a fire now works even if the server or another player owns the fire. It also fixes errors from fires while you leave a world. |
-| OdinArchitect                                | 1.9.6           | Client, server | With ImpactfulSkills installed, plants in planters no longer keep the farming skill's heat and cold protection after it is turned off. Its elevators no longer cause an error when what you're looking at disappears. |
-| OdinShip                                     | 0.8.8           | Client, server | Fixes several issues with rowing canoes, ships that have been renamed or changed their look, ammo for the WarShip, ship hotkeys, and feeding the FishPress. You can also place the Decorative Ship Construction build piece inside a HearthBelow cave without it removing the ceiling above the piece. |
-| PlanBuild                                    | 0.20.0          | Client         | With AzuCraftyBoxes installed, plans no longer get free materials from chests that another player or the server owns. |
-| PlantEasily                                  | 2.3.1           | Client         | If a plant requires several ingredients, the planting grid will only show that you can plant it if you have enough of each one. It also won't let you plant the whole grid for free anymore after you pick something up. |
-| PlantEverything                              | 1.21.4          | Client         | NoBuildDust and NoCultivatorDust both remove placement dust, but PlantEverything can bring it back when you join a server. The dust will now stay off for those pieces too. |
-| Quick Stack - Store - Sort - Trash - Restock | 1.4.16          | Client, server | When you quick stack or restock, the mod checks what's in each nearby chest first. If one of those chests has just changed owners, quick stack and restock won't skip items that should have been moved. |
-| QuickTeleport                                | 2.0.9           | Client         | Fixes an endless loading screen when you go to a portal that faces a slope. |
-| ReforgedPotential                            | 2.0.13          | Client         | The Forge of Potential can take the item you're trying to upgrade before it even gets the ingredients from your chest. The upgrade now waits until the forge has what it needs. If you use ImpactfulSkills, you won't see two different sets of upgrade chances anymore. You also can't get an upgrade for free by dropping your idol while it's running. |
-| RuneMagic                                    | 1.5.1           | Client, server | Using a water-walking rune can cause boats and other things near the ice to disappear. CrossModCompat fixes the ice, as well as a memory leak from expired runes and an issue where RuneMagic reads a piece's name repeatedly. With HearthBelow installed, you can also use the Foundation Rune to fill in pickaxe holes. Portals next to another player's ice finish loading. |
-| SeaAnimals                                   | 0.3.9           | Client, server | Creatures can now drop the full range of items you set in the config. Previously, a drop set to 1 to 3 would always give you 1. |
-| StarLevelSystem                              | 1.38.0          | Client, server | The extra creatures it adds stay out of your base. If you use ValheimCommunityPatch, trolls that come for the Love Potion have at least one star. |
-| SteadyFrame                                  | 1.3.10          | Client         | If you dig out the ground with HearthBelow, you won't have grass floating where the ground used to be. If you use ValheimPerformanceOptimizations, building pieces will keep their support while the pieces they depend on are still loading. |
-| TeleportBoats                                | 0.1.9           | Client         | Your boat lands on the water when it goes through a portal with you, no matter how long you've been playing. |
-| TeleportEverything                           | 3.0.20          | Client         | Your gameplay hotkeys no longer activate while you have the TeleportEverything settings open. |
-| UsefulPaths                                  | 1.1.1           | Client, server | Nearby players and creatures no longer interfere with your path effects. If you use ImpactfulSkills, your Hauling skill still reduces cart weight while you're on a path. |
-| Valheim Visuals                              | 1.5.1           | Client         | Fixes how normal maps are displayed when ValheimPerformanceOptimizations is installed. |
-| ValheimCommunityPatch                        | 0.52.2          | Client, server | The Craft and Upgrade tabs keep their click sound cooldown and controller vibration. Workbench upgrades and the range you set in AzuWorkbenchTweaks keep creatures out of a base that isn't loaded yet, its Love Potion works with StarLevelSystem, and digging doesn't leave a step in the ground. |
-| ValheimPerformanceOptimizations              | 2.5.3           | Client, server | After you raise or lower the ground, the grass will grow at the new height. Buildings will now show up at the distance they should with FarLands installed. If you're using SteadyFrame, pieces of a building could lose support while the building was still loading. This mod fixes that as well as an issue where Valheim Visuals would only apply your normal map settings to some of the materials. Zen.ModLib's attack animation fix will work with ValheimPerformanceOptimizations as well, and ValPerfMonitor no longer breaks the game when it measures ValheimPerformanceOptimizations. You can use your mouse wheel on the precision tools from AdvancedTerrainModifiers again, and you won't sink into ground that has just been changed. |
-| ValheimTune                                  | 0.7.10          | Client         | ValheimTune is intended for dedicated servers. If you include it in a mod pack that your players also use, CrossModCompat will disable it on Windows clients and leave it enabled on the server. |
-| ValPerfMonitor                               | 1.0.4, 1.6.1    | Client, server | With ValheimPerformanceOptimizations installed, your character no longer gets stuck respawning when you leave a world and then join back while ValPerfMonitor is installed. |
-| Zen.ModLib                                   | 1.15.3          | Client, server | Fixes attack animations when you have ValheimPerformanceOptimizations installed. Zen.ModLib also won't make a dedicated server look for world updates a second time when it lags while Network's `Adaptive ZDO Scheduler` is on. |
+| Mod | Version | Runs on |
+| --- | --- | --- |
+| AAA Crafting | 2.1.12 (Hexium) | Client |
+| AdvancedTerrainModifiers | 1.6.2 | Client, server |
+| AirAnimals | 0.3.2 | Client, server |
+| AzuCraftyBoxes | 1.8.28 (Hexium) | Client, server |
+| AzuExtendedPlayerInventory | 2.6.6 (Hexium) | Client |
+| AzuWorkbenchTweaks | 1.0.8 (Hexium) | Client, server |
+| Backpacks | 1.3.10 (Hexium) | Client |
+| BetterMap | 1.1.1 | Client, server |
+| CartographySkill | 3.2.0 | Client |
+| FarLands | 1.7.6 | Client |
+| HearthBelow | 0.7.1 (Hexium) | Client, server |
+| Heightmap Unlimited JvL | 2.0.2 | Client, server |
+| ImpactfulSkills | 0.29.0 | Client, server |
+| MagicRevamp | 1.5.1 | Client |
+| MultiUserChest | 0.6.2 | Client, server |
+| My Little UI | 1.2.35 | Client |
+| Network | 1.1.1 | Server |
+| NoBuildDust | 1.0.7 (Hexium) | Client |
+| NoCultivatorDust | 1.0.7 (Hexium) | Client |
+| NoSmokeStayLit | 2.4.4 | Client, server |
+| OdinArchitect | 1.9.6 | Client, server |
+| OdinShip | 0.8.8 | Client, server |
+| PlanBuild | 0.20.0 | Client |
+| PlantEasily | 2.3.1 | Client |
+| PlantEverything | 1.21.4 | Client |
+| Quick Stack - Store - Sort - Trash - Restock | 1.4.16 | Client, server |
+| QuickTeleport | 2.0.9 | Client |
+| ReforgedPotential | 2.0.13 | Client |
+| RuneMagic | 1.5.1 | Client, server |
+| SeaAnimals | 0.3.9 | Client, server |
+| StarLevelSystem | 1.38.0 | Client, server |
+| SteadyFrame | 1.3.10 | Client |
+| TeleportBoats | 0.1.9 | Client |
+| TeleportEverything | 3.0.20 | Client |
+| UsefulPaths | 1.1.1 | Client, server |
+| Valheim Visuals | 1.5.1 | Client |
+| ValheimCommunityPatch | 0.52.2 | Client, server |
+| ValheimPerformanceOptimizations | 2.5.3 | Client, server |
+| ValheimTune | 0.7.10 | Client |
+| ValPerfMonitor | 1.0.4, 1.6.1 | Client, server |
+| Zen.ModLib | 1.15.3 | Client, server |
 
-- **Hexium versions.** If a version has "(Hexium)" next to it, you will need to get that version from Hexium. The one on Thunderstore is an older version of the mod.
-- **Exact files only.** Each fix checks the published DLL for the mod instead of only checking its version number. If a DLL has been modified or repackaged while still using the same version number, the related fixes in this mod will be disabled.
+- **Hexium versions.** Versions marked "(Hexium)" are the builds from Hexium that CrossModCompat supports.
+- **Exact files only.** Each fix checks the published DLL itself rather than only its version number. A different build of the same version can still have a different DLL, and if it does, the related fixes stay off.
 
 ## Install
 
@@ -94,266 +78,774 @@ Drops.SeaAnimals: SeaAnimals absent; inactive.
 | Status | Description |
 | ------ | ----------- |
 | `APPLIED` | The fix is turned on. |
-| `inactive` | Either the mod it's fixing is not installed or it's running on a server and this fix is meant to not be turned on for servers (this is not an error) |
+| `inactive` | The fix doesn't apply to your setup (for example, the mod isn't installed, a client-only fix is on a dedicated server, a server-only fix is on a client, or another mod or setting makes it unnecessary). This isn't an error. |
 | `NOT APPLIED` | The fix is turned off, the reason why will be in the same line. |
-| `NO LONGER APPLIED` | The fix turned itself off after startup due to another mod modifying the code it depends on. |
+| `NO LONGER APPLIED` | The fix turned itself off after startup because another mod changed something it depends on, or because a fix it depends on stopped running. |
 
 ## Fixes
 
-Fixes for Vanilla Valheim are listed first, followed by fixes for each mod in alphabetical order. Any heading that has multiple mods joined together with a `+` contains cross-mod fixes.
+Fixes for Vanilla Valheim are listed first, followed by each mod in alphabetical order. Click on a mod to see its fixes. Cross-mod fixes show up under each mod involved (grouped by the other mod), so you don't have to jump around the page. Four background performance tweaks sit in the **Performance** dropdown at the bottom. If you make mods yourself, each entry ends with a link to a page that covers what's being patched and why.
 
-### Vanilla Valheim
+<details>
+<summary><b>Vanilla Valheim</b>: shared chests and boats, portals, ground edits in multiplayer and the tab click sound</summary>
 
-These fixes do not require any other mods. The ones for animals, boats, sharing chests, and the ground also run on the server, the others only run on clients.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Clicking the Craft or Upgrade tab in a crafting menu causes the click sound to play twice. | The sound only plays once, while still keeping the vanilla button's sound cooldown and controller vibration. If ValheimCommunityPatch is also installed, CrossModCompat handles these two tabs instead of ValheimCommunityPatch so that both are kept. |
+| Some mods let you bring tamed animals, boats or carts through a portal with you. If an older update for them is still on its way, Valheim gives them back to their previous owner and they get left behind. The server can also give them to another player while you're still on the loading screen. | Stale updates and automatic reassignments don't pull them away while you travel, so they come through with you unless another player takes or uses them first. |
+| Valheim only checks a chest for new items once a second, and stops checking while you have it open. If you open a chest right after another player changes something in it, you can still see what used to be in it, and moving an item saves that old copy over theirs. | The chest updates as soon as your game receives a change, whether you already have it open or not. This also covers mods that take items out of closed chests, such as building with materials from nearby chests. |
+| Whenever a chest or boat hold changes, your game sends a full copy of its contents to the server. If two players change the same chest or boat around the same time before each other's updates arrive, the older copy can overwrite the newer one and delete or duplicate items. | The server tracks changes to chests and boat holds and rejects out-of-date copies from other players, preventing older updates from overwriting newer ones. |
+| If another player or the server takes ownership of a chest or a boat while you have it open, its window closes but your inventory stays open. If you Ctrl-click an item at that point, the item leaves your inventory without ever being saved in the chest, so it disappears. | Invalid moves after you lose access are blocked so the item stays in your inventory (valid transfers through MultiUserChest still work when another player or the server owns the chest). |
+| Valheim has one player's game save every change that's made to the ground around that player. If that player walks out of the area, logs out or goes through a portal, your changes can still be sent to them for a moment, so nothing happens when you use your pickaxe, Hoe or Cultivator. | Your changes are routed to a peer that still has the area in range, or to the server itself when it has the area loaded. |
 
-- **Craft and Upgrade tab sound.** Clicking the Craft or Upgrade tab in a crafting menu causes the click sound to play twice. This mod fixes the sound so that it only plays once, while still keeping the vanilla button's sound cooldown and controller vibration. ValheimCommunityPatch also fixes this same issue, but removes the controller vibration and cooldown reset from these two tabs. If ValheimCommunityPatch is installed, this mod will handle these two tabs instead so that both the vanilla controller vibration and cooldown reset are kept.
-- **Idle network sync.** Valheim constantly updates the position and rotation of an object that is being controlled by another player or the server, even if the object has not moved. This mod fixes this so that the updates are skipped while nothing has changed. Normal syncing will resume whenever new network data arrives, the object moves, or its physics wakes back up.
-- **UI text refresh.** Whenever UI text is refreshed, Valheim collects every label under the panel, including the hidden ones, before discarding all of the hidden ones. This mod changes this so that only the visible labels are collected, allowing the same labels to be refreshed with less work.
-- **Animals and boats at portals.** Some mods let you bring animals or a boat through a portal. For that, your game has to own them first. If an older update is still on its way, Valheim gives them back to their old owner, and they stay behind. The server can also give them to another player while you're still on the loading screen. This mod fixes this so that they stay yours until you arrive, unless someone else uses them before that.
-- **Opening a chest someone just closed.** Valheim checks for changes in a chest once a second, and it stops checking when you open it. If you open a chest right after another player closed it, you can see the items from before they changed anything. The first item you move then saves that old list, which can delete items or give you a second copy of them. The same thing can happen when another mod takes items out of a closed chest, like when you're building with materials from nearby chests. This mod loads the latest contents as soon as your game hears about them.
-- **Sharing a chest or a boat.** Whenever you change something in a chest or on a boat, your game sends the whole list of what's in it. If someone else changed it and your game hasn't heard about that yet, your old list replaces theirs, which can delete items or give one of you a second copy. This mod keeps track of which list each change was made to, so an old one can't replace a newer one. If someone changes a chest while you have it open, you'll also see that right away.
-- **Losing a chest you have open.** If the server or another player takes over a chest or a boat while you have it open, its window goes away but your inventory stays open. When you Ctrl-click an item then, it still leaves your inventory, but it never gets saved in the chest and is gone. This mod fixes this so that the item stays in your inventory.
-- **Digging after someone leaves.** Valheim lets one player's game save every change to the ground around it. If that player leaves the world or goes through a portal, your changes can still go to them for a moment, and nothing happens when you swing your pickaxe or use your Hoe. This mod sends those changes to someone who's still there.
+[What's patched in Valheim](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/Valheim.md)
 
-### AAA Crafting
+</details>
 
-- **Forge of Potential speed.** AAA Crafting lets you change how long crafting takes, but the Forge of Potential still uses its own upgrade time even if you have `Override Crafting Speed` turned on. This mod makes the forge use AAA Crafting's `Crafting Speed` for upgrades too. Your crafting skill still speeds up the upgrade. To keep the forge's usual upgrade time, just turn off `Forge of Potential speed` under Settings.
-- **Upgrade tab slowdown.** Every time the Upgrade tab refreshes, AAA Crafting hides the recipes that are no longer on the page. They're still in the menu though, and if you've been playing for a while you can end up with thousands of them slowing it down. This mod removes the old entries when the list refreshes, while still keeping the recipe you had selected. Changing pages, filtering recipes, and using your favorites all work the same as before.
+<details>
+<summary><b>AAA Crafting</b>: Forge of Potential upgrade speed, a slow crafting menu and ingredient quality with ImpactfulSkills</summary>
 
-### AdvancedTerrainModifiers
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| AAA Crafting lets you change how long crafting takes, but the Forge of Potential still uses its own upgrade time even if you have `Override Crafting Speed` turned on. | The forge uses AAA Crafting's `Crafting Speed` for upgrades too, and any crafting skill speed bonus still applies. Turn off `Forge of Potential speed` under Settings to keep the forge's usual time. |
+| Every time the Upgrade tab refreshes, AAA Crafting hides the recipes that are no longer on the page. They're still in the menu though, and if you've been playing for a while you can end up with thousands of them slowing it down. | The old entries are removed when the list refreshes, while still keeping the recipe you had selected. Changing pages, filtering recipes and using your favorites all work the same as before. |
 
-- **Working on the ground together.** Valheim lets the owner of an area save everyone's changes to the ground, so nothing gets lost. AdvancedTerrainModifiers makes you the owner each time you use a tool instead. If two of you work next to each other, you both save your own version of the ground, and one of you loses what you did. This mod leaves the area with its owner and sends along the radius, sharpness, and height you picked for your tool.
+**With ImpactfulSkills**
 
-### AdvancedTerrainModifiers + HearthBelow
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ImpactfulSkills only checks your own inventory when it determines ingredient quality for a craft, while AzuCraftyBoxes can pull different-quality ingredients from nearby chests. Both the crafting menu preview and the finished item can get the wrong bonus, and crafting can spend higher-quality ingredients than it should. | ImpactfulSkills checks the chests you can craft from as well, so the bonus shown in the menu and the one applied to the item both match the actual ingredients used. If another player changes those ingredients while your game is waiting for the chest so the quality would change or there aren't enough left, the craft is cancelled before taking anything, and if a craft fails before it finishes taking ingredients, anything already reserved is put back. With AAA Crafting installed, the preview stays on a single craft even if you hold Valheim's multi-craft key, matching AAA Crafting's one-at-a-time queue. |
 
-- **Precision tools inside pickaxe holes.** If you use a precision tool inside a hole you've dug with HearthBelow, HearthBelow takes over and changes your brush from a 1-meter square to a half-meter circle. If you're raising the ground it will raise it by at least 0.1 m even if you set it to less than that. Setting it to 0 will actually flatten the ground. This mod keeps the square brush from AdvancedTerrainModifiers and lets you raise the ground by the amount you set, including leaving the ground where it is if you have it set to 0.
+[What's patched in AAA Crafting](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/AAA-Crafting.md)
 
-If you're using precision raising or smoothing over a hole you've dug, the fixes for those are listed under HearthBelow.
+</details>
 
-### AdvancedTerrainModifiers + Heightmap Unlimited JvL
+<details>
+<summary><b>AdvancedTerrainModifiers</b>: working on the ground together, precision tools with HearthBelow or Heightmap Unlimited JvL and overlays with ValheimPerformanceOptimizations</summary>
 
-- **Height limits for precision raising.** If you change your height limits in Heightmap Unlimited JvL, the precision tool in AdvancedTerrainModifiers will still stop at the vanilla limits when you raise the ground. The tool will now use the height limits from Heightmap Unlimited JvL too. If HearthBelow takes over the edit, the ground can only be raised as far as HearthBelow allows. AdvancedHeightMap already handles the limits for this tool, so if you have that mod installed this fix does nothing.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Valheim has the owner of an area save everyone's changes to the ground so that nothing gets lost. AdvancedTerrainModifiers makes you the owner each time you edit the ground instead, even with vanilla tools. If you and another player are working next to each other, you both save your own copy of the ground, and one of you loses your work. | The area stays with its owner, while still using the radius, sharpness and height you set for your tool. |
 
-### AirAnimals
+**With HearthBelow**
 
-- **Creature drop ranges.** AirAnimals uses the minimum number of items you've set for a creature drop as the maximum as well. If you set a creature to drop 1 to 3 items, it will always drop 1. This mod fixes this so that both numbers are used and the creature can drop 1, 2, or 3 items as intended.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If you use precision raising or smoothing inside a hole you've dug with HearthBelow, HearthBelow takes over and changes your brush from a 2-meter square (1 m radius) to a 1-meter circle (0.5 m radius). If you're raising the ground it will raise it by at least 0.1 m even if you set it to less than that. Setting it to 0 will actually flatten the ground. | You keep the 2-meter square brush from AdvancedTerrainModifiers and can raise the ground by the amount you set, including leaving the ground where it is if you have it set to 0. |
+| Using precision raising or smoothing from AdvancedTerrainModifiers on the surface over a HearthBelow hole leaves the hole open, because HearthBelow reapplies the original saved hole over the updated ground. | Precision raising and smoothing also fill in the hole underneath and save the fill, so it fills in and stays filled. |
 
-### AzuCraftyBoxes
+**With Heightmap Unlimited JvL**
 
-- **Crafting from a chest owned by another player or the server.** Whenever you craft something using ingredients from a chest that another player or the server owns, AzuCraftyBoxes removes the ingredients and saves your copy of that chest. If another player had just put an item in that chest, saving your older copy can cause that item to disappear. This makes your game ask for ownership of the chest first. AzuCraftyBoxes will only take the ingredients once your game owns the chest and has the latest copy of its contents. If the request is denied or times out after 8 seconds, the craft is cancelled before any ingredients are used and a message explains why.
-- **Vanilla chests.** This fix only applies to crafting and upgrading with ingredients from vanilla chests, even when crafting several items at once. AzuCraftyBoxes will still handle backpacks, drawers, building, and automatic feeding the same way it did before.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Even with Heightmap Unlimited JvL raising the height limits (200 m by default), the precision raise tool in AdvancedTerrainModifiers still stops at the vanilla 8 m limit. | The tool uses the height limits from Heightmap Unlimited JvL too, though if HearthBelow takes over the edit it can only raise as far as HearthBelow allows. If AdvancedHeightMap is installed, it already handles these limits so the fix stays off. |
 
-### AzuCraftyBoxes + ImpactfulSkills
+**With ValheimPerformanceOptimizations**
 
-- **Ingredient quality when crafting from chests.** ImpactfulSkills only checks the ingredients in your inventory when it determines their quality for a craft. This can cause the crafting menu to show the wrong bonus, since the ingredients AzuCraftyBoxes takes from a chest can be a different quality than the ones in your inventory. This mod makes ImpactfulSkills check the chests you can craft from as well, so that the bonus shown in the menu and the one applied to the item both use the quality of the actual ingredients. If another player uses up those ingredients while your game is still waiting for the chest, the craft is cancelled so that you don't lose better ones. If the craft fails, this mod puts the ingredients back and restores your inventory to the way it was before you started crafting.
-- **AAA Crafting quality preview.** Holding the modifier key in AAA Crafting allows you to craft several items at once. The quality shown in the crafting menu still applies to a single craft.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| While you're holding a build tool, ValheimPerformanceOptimizations turns the piece you're about to place off and back on again every frame, so anything that relies on the piece staying on never gets to run. With AdvancedTerrainModifiers, for example, precision tool overlays don't show up, and with the precision raise tool your mouse wheel does nothing and you can't see how high the ground will go. | The piece stays on. |
 
-### AzuCraftyBoxes + PlanBuild
+[What's patched in AdvancedTerrainModifiers](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/AdvancedTerrainModifiers.md)
 
-- **Free materials from chests.** When you add materials to a plan, PlanBuild can take them from the chests AzuCraftyBoxes finds nearby. It doesn't save the chest afterwards though, and Valheim only does that by itself if your game owns the chest. If another player or the server owns it, the materials would show up in the chest again and you'd get them for free. This mod saves the chest so that the materials are used up.
+</details>
 
-### AzuExtendedPlayerInventory
+<details>
+<summary><b>AirAnimals</b>: creature drop ranges</summary>
 
-- **Inventory character preview.** Whenever another player or creature nearby equips or removes an item, the animation on your character preview starts over. This mod makes the preview ignore equipment changes on other players and creatures. Changing your own equipment will still update the preview, including the stance for the weapon you are holding.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| AirAnimals uses the minimum number of items you've set for a custom creature drop as the maximum as well. If you set a drop range like 1-3, it only ever reads 1. | Both numbers are read, so the creature uses the full drop range you set. |
 
-### BetterMap
+[What's patched in AirAnimals](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/AirAnimals.md)
 
-- **Logging back into a world.** BetterMap keeps some of your map data after you log out, which can cause errors if you open a world again without closing Valheim first. Anything you discover just before your character saves can be missing the next time you play. BetterMap will now save those discoveries before Valheim saves your character, then clear out the map data when you log out. If you cancel and keep playing, BetterMap keeps your map data too.
-- **Map pin categories.** BetterMap saves the number of the slot a pin's category is in. The categories can end up in different slots the next time you play, so a pin you saved for foraging can show up on your map as a dungeon. This mod saves the category itself so the pin shows up correctly when you load the world again or share it at a cartography table. For older pins, this mod checks the name on the pin against BetterMap's record of what you discovered there. It only changes the category if there's a single match.
-- **Renaming a portal.** When you change the name of a portal, BetterMap looks for the nearest matching pin, removes it, and puts a new one on your map. If another player changes the name, you can still see the old name on your map. BetterMap will now rename the pin for that portal whenever either of you changes it. Since it's still the same pin, it keeps its author, owner, and check mark.
-- **Destroying a portal.** If BetterMap added a pin for a portal, destroying that portal will now remove the pin from your map too. That includes portal pins you copied from a cartography table, even if you also have a pin of your own in the same spot. You'll still have the one you placed yourself.
-- **Sharing portal pins.** If you get a portal pin from a cartography table and then visit that portal yourself, BetterMap will now see that you already have a pin for it and skip adding another one. If you read the table again later and lose the shared pin, BetterMap will add one of your own the next time you visit the portal. If you removed the automatic pin yourself, BetterMap won't put it back.
-- **Vehicles on the map.** BetterMap pins where a vehicle is and which way it's facing once a player goes near it. If you're not with it, and another player takes the vehicle somewhere, the map doesn't redraw so the pin will still be sitting where you last saw it. This patch redraws the map whenever the vehicle moves or turns so you can actually track and see its location live.
+</details>
 
-### BetterMap + CartographySkill
+<details>
+<summary><b>AzuCraftyBoxes</b>: crafting from shared chests, ingredient quality with ImpactfulSkills and materials with PlanBuild</summary>
 
-- **Revealing the map as you explore.** If you have BetterMap installed with CartographySkill, increasing your skill won't reveal any more of the map around you. BetterMap has its own setting for how much of the map you reveal, and it overrides the distance CartographySkill gives you. With this fix, how much you reveal depends on your CartographySkill level and settings again.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Whenever you craft something using ingredients from a chest that another player or the server owns, AzuCraftyBoxes removes the ingredients and saves your copy of that chest. If another player had just put an item in that chest, saving your older copy can cause that item to disappear. | Your game asks for ownership of the chest first, and AzuCraftyBoxes will only take the ingredients once your game owns the chest and has the latest copy of its contents. If the request is denied or times out after 8 seconds, the craft is cancelled before any ingredients are used and a message explains why. |
 
-### FarLands
+- **Chests, carts and boat holds.** This fix applies to crafting and upgrading with ingredients from regular chests (including modded chests built on Valheim's container system), carts and boat holds, even when crafting several items at once. AzuCraftyBoxes still handles backpacks, drawers, building and manually loading fuel, ore, food or ammo into stations the same way it did before.
 
-- **Distant land after a dungeon.** FarLands gets rid of distant land it no longer needs, but Valheim still tries to update it when you enter or leave a dungeon. That causes an error, and the rest of the distant land can stay hidden after you come back out. This mod fixes this so that Valheim forgets about the land FarLands got rid of.
+**With ImpactfulSkills**
 
-### FarLands + Heightmap Unlimited JvL
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ImpactfulSkills only checks your own inventory when it determines ingredient quality for a craft, while AzuCraftyBoxes can pull different-quality ingredients from nearby chests. Both the crafting menu preview and the finished item can get the wrong bonus, and crafting can spend higher-quality ingredients than it should. | ImpactfulSkills checks the chests you can craft from as well, so the bonus shown in the menu and the one applied to the item both match the actual ingredients used. If another player changes those ingredients while your game is waiting for the chest so the quality would change or there aren't enough left, the craft is cancelled before taking anything, and if a craft fails before it finishes taking ingredients, anything already reserved is put back. With AAA Crafting installed, the preview stays on a single craft even if you hold Valheim's multi-craft key, matching AAA Crafting's one-at-a-time queue. |
 
-- **Raised and lowered ground in the distance.** FarLands uses the vanilla limit of 8 m when it builds the terrain you see in the distance. If you raise or lower the ground past that limit with Heightmap Unlimited JvL, you can see the ground change height as you get closer. This affects buildings and trees on that ground too. FarLands will now use your limits from Heightmap Unlimited JvL when it builds the distant terrain.
-- **Changing the height limits for a world.** FarLands saves the distant terrain, buildings, and forests for the next time you open that world. If you change how far you can raise or lower the ground, FarLands will now keep the scenery for those limits in its own copy. Reopen the world after changing the limits so FarLands can rebuild the scenery.
-- **FarLands without Heightmap Unlimited JvL.** If you're using FarLands without a mod that changes the height limits, this fix uses the same 8 m limit as vanilla. FarLands will build a new copy of the distant scenery the first time you open each world with this mod installed, but everything will look the same as before.
+**With PlanBuild**
 
-### FarLands + ValheimPerformanceOptimizations
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When you add materials to a plan, PlanBuild can take them from the chests AzuCraftyBoxes finds nearby. PlanBuild doesn't save the chest afterwards though, so if another player or the server owns the chest, the materials show up in it again and you get them for free. | The chest is saved and the materials are used up. |
 
-- **Buildings in the distance.** ValheimPerformanceOptimizations draws groups of building pieces together. When FarLands hides a building to show its distant version, ValheimPerformanceOptimizations keeps drawing the pieces in that group. This mod makes sure the pieces stay hidden until you get close to the building again, even if ValheimPerformanceOptimizations adds them to a group after FarLands has already hidden them.
-- **Building detail at a distance.** As you move away from a building, Valheim swaps the building pieces out for less detailed versions. FarLands lets you change the distance at which this happens, but if ValheimPerformanceOptimizations groups several pieces together they'll still switch at the old distance. The grouped pieces will now use the distance you set in FarLands as well.
-- **Building piece types.** FarLands can get the type of a building piece wrong if you have ValheimPerformanceOptimizations installed. When ValheimPerformanceOptimizations draws a building piece it uses copies of the original materials, so those copies are what FarLands ends up checking. This mod makes FarLands use the original materials instead of the copies when it determines the type.
+[What's patched in AzuCraftyBoxes](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/AzuCraftyBoxes.md)
 
-### HearthBelow
+</details>
 
-- **Filling in pickaxe holes.** Using the Hoe to level, raise, or smooth the ground over a HearthBelow hole makes it look like the hole has been filled in, but HearthBelow only saves the original hole. This causes the hole to come back the next time the terrain loads. This mod fixes this so that HearthBelow also saves the part you filled in. The same fix applies to precision raising and smoothing from AdvancedTerrainModifiers and the Foundation Rune from RuneMagic.
-- **Dig limit.** Filling in a hole counts toward HearthBelow's dig limit for that zone. If you've already reached the limit, you will not be able to fill in any more of the hole.
-- **Removing this mod.** HearthBelow keeps a copy of the original hole even after you fill it in. If a player or server loads the world without CrossModCompat installed, the original hole will appear again.
+<details>
+<summary><b>AzuExtendedPlayerInventory</b>: character preview</summary>
 
-- **Grass near a hole.** After you raise or lower the ground close to a hole, HearthBelow takes a moment to rebuild it, but Valheim puts the grass back right away. The grass can end up buried or floating. This mod makes the grass wait until HearthBelow is done.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Whenever a nearby creature spawns or picks an attack, or when you swap your own gear, AzuExtendedPlayerInventory restarts the animation on your character preview. | The preview ignores equipment changes on other characters and creatures. Changing your own equipment still updates the preview without restarting its animation, including the stance for the weapon you are holding. |
 
-### HearthBelow + FarLands / SteadyFrame
+[What's patched in AzuExtendedPlayerInventory](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/AzuExtendedPlayerInventory.md)
 
-- **Grass over pickaxe holes.** When GPU grass is enabled in FarLands or SteadyFrame, digging a hole with HearthBelow can leave the grass floating at the original ground height. This mod fixes this so that GPU grass uses the ground height from HearthBelow when cultivating grass over the hole. GPU grass drawing and your grass distance setting still work.
+</details>
 
-### ImpactfulSkills
+<details>
+<summary><b>AzuWorkbenchTweaks</b>: creatures in an unloaded base with ValheimCommunityPatch</summary>
 
-- **Voyager skill on a boat.** ImpactfulSkills can only see your own skills, so it treats everyone else on your boat as if they had no Voyager skill. It also uses the skill of the player who owns the boat, even if someone else is steering. This mod fixes this so that the player who is steering gives the boat the main bonus, and everyone else on board adds the bonus for skilled friends.
+**With ValheimCommunityPatch**
 
-### ImpactfulSkills + OdinArchitect
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ValheimCommunityPatch keeps creatures from appearing in your base before it has loaded, but it doesn't count the extra range from upgrades on workbenches and other base-protecting crafting stations, or the range from AzuWorkbenchTweaks. This means you can come home to wolves inside your walls. | ValheimCommunityPatch counts that range as well. |
 
-- **Plant growth limits.** ImpactfulSkills can let plants grow in any biome and ignore heat and cold. With OdinArchitect installed, plants in its planters can keep those benefits after the farming bonus is turned off. This mod fixes this so that the plants follow their usual growth limits again.
+[What's patched in ValheimCommunityPatch](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/ValheimCommunityPatch.md)
 
-### ImpactfulSkills + ReforgedPotential
+</details>
 
-- **Upgrade chances at the Forge of Potential.** ReforgedPotential shows you the upgrade chances you set in its config, even when your Forging skill changes them. This leaves you with two different sets of chances for the same upgrade. This mod fixes this so that you only see the chances the forge actually uses. You'll still see how many materials you get back if the item breaks and whether you get your idols back.
+<details>
+<summary><b>BetterMap</b>: pins, portals, vehicles, logging back in and revealing the map with CartographySkill</summary>
 
-### ImpactfulSkills + UsefulPaths
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| BetterMap keeps some of your map data after you log out, which can cause errors if you open a world again without closing Valheim first. Recent changes to BetterMap's automatic pin discovery record can also be missed when your character saves. | BetterMap saves that discovery record before Valheim saves your character, then clears out its session data when you log out. If you cancel and keep playing, BetterMap keeps its data too. |
+| BetterMap saves the number of the slot a pin's category is in. The categories can end up in different slots the next time you play, so a pin you saved for foraging can show up on your map as a dungeon. | The category itself is saved, so the pin shows up correctly when you load the world again or share it at a cartography table. For older pins saved before this, the name on the pin is checked against BetterMap's record of what you discovered there, and the category only changes if there's a single match. |
+| When you change the name of a portal, BetterMap looks for the nearest matching pin, removes it and puts a new one on your map. If another player changes the name, you can still see the old name on your map. | BetterMap renames its automatic pin for that portal whenever either of you changes it once you're within auto-pin range (or the next time you visit it). Since it's still the same pin, it keeps its author, owner and check mark. |
+| If you copied an automatic BetterMap portal pin from a cartography table instead of discovering the portal yourself, destroying that portal leaves the pin on your map. If you also placed your own portal pin in the same spot, BetterMap can remove yours instead of its automatic one. | Destroying the portal removes BetterMap's automatic pin even when it came from a cartography table, while leaving any pin you placed yourself alone. |
+| If you get an automatic BetterMap pin (such as a portal, ore or dungeon pin) from a cartography table and then visit that spot yourself, BetterMap adds another one on top of it. | BetterMap sees that you already have a pin for it and skips adding another one. If you read the table again later and lose the shared pin, BetterMap will add one of your own the next time you visit the spot. If you removed the automatic pin yourself, BetterMap won't put it back. |
+| BetterMap tracks nearby vehicles within its vehicle radius, along with distant boats or carts you built or have steered or pulled, rotating their icons to show which way they face. When a distant vehicle moves, or a nearby vehicle turns in place without moving, the map doesn't redraw so its pin keeps showing the old position or direction. | Nearby vehicles update on the map as they move or turn, and distant vehicle pins redraw whenever BetterMap receives their updated position or heading. |
 
-- **Hauling skill on paths.** Pulling a cart onto a path causes UsefulPaths to change the weight of the cart, removing the weight reduction from your Hauling skill. This mod changes this so that UsefulPaths sets the cart weight first, allowing ImpactfulSkills to apply your Hauling skill to the new weight.
+**With CartographySkill**
 
-### MagicRevamp
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If you have BetterMap installed with CartographySkill, increasing your skill won't reveal any more of the map around you. BetterMap has its own setting for how much of the map you reveal, and it overrides the distance CartographySkill gives you. | How much you reveal depends on your CartographySkill level and settings again. |
 
-If you only have MagicRevamp installed, the crosshair and return-home portal fixes will still run. MagicRevamp uses Backpacks to store the items in your spellbook, so for the rest of these fixes you'll also need Backpacks 1.3.10. The fixes for the quick menu, the spell name, woodcutting and mining spells, and summons don't need it either.
+[What's patched in BetterMap](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/BetterMap.md)
 
-- **Removing scrolls from your spellbook.** When MagicRevamp takes a scroll from your spellbook, it can take that scroll twice, or remove a whole stack of other items from your inventory or a chest. MagicRevamp will now only take the scrolls it needs from your spellbook, and it won't take the same one a second time. It will also only check your own inventory when it looks for the book.
-- **Putting crafted scrolls in your spellbook.** When you craft a scroll, MagicRevamp moves it from your inventory to your spellbook. Moving the scroll this way can sometimes give you a second copy of the scroll, cause it to lose its item data, or cause the move to fail with an error. This mod fixes this so that the scroll you crafted is moved to your spellbook with all of its item data. If your spellbook is full, the scroll will stay in your inventory.
-- **Eitr cost when casting a spell.** MagicRevamp uses the base eitr cost of your staff when you cast a spell. If you switch to a spell that costs less or more than that, you're still paying the same amount each time you cast it. Your staff will now use the eitr cost of whichever spell you have selected.
-- **Switching spells.** When you cycle through your spells, MagicRevamp can pick a scroll you have on your hotbar. The next spell you see in the preview can also be different from the one you get when you switch. This mod skips over your hotbar scrolls and puts the spells in the preview in the same order you get them in when you switch.
-- **Quick menu.** The key for the next spell is `G` by default, and Valheim uses the same key for its quick menu. Each time you switch spells, that menu opens too. With this fix, the menu stays closed while you're holding a spell staff. If you use a different key for either one, both work the same as before.
-- **Spell name after joining again.** If you leave a world and join again without restarting Valheim, the name of your selected spell is missing until you switch to another one. MagicRevamp will now show it right away.
-- **Woodcutting and mining spells in multiplayer.** Valheim lets one player's game look after each tree and rock. If that isn't yours, your spells hit it as if they had the lowest tool tier, so they do less damage or none at all, and you don't get any better at Wood Cutting or Pickaxes. They can also hurt creatures, which they aren't supposed to do. With this fix, your spells do the same no matter whose game looks after the target.
-- **Sending summons away.** After you leave a summon behind and come back, another player's game may be looking after it. MagicRevamp then won't let you send it away anymore, and the other player can send it away instead. This mod fixes this so that a summon always listens to the player who summoned it.
-- **Crosshair color.** MagicRevamp sets the color of your crosshair even when Valheim is already changing it. This mod lets Valheim change the color of your crosshair the same way it normally would, while still showing the spell overlay from MagicRevamp.
-- **Return-home portal.** If you try to teleport home and the game denies the teleport, MagicRevamp still marks the portal to be removed as if you had gone through it. MagicRevamp will now only mark the portal for removal once the game accepts the teleport.
-- **Spell count with My Little UI.** When you have a spell staff equipped, My Little UI looks in your inventory to see how many of the selected spell you have left. It misses the ones you're carrying in your spellbook. If the spell you selected is in your spellbook, My Little UI will now get the count from there.
+</details>
 
-### MultiUserChest
+<details>
+<summary><b>CartographySkill</b>: revealing the map with BetterMap</summary>
 
-- **Chest contents in multiplayer.** If another player or the server takes ownership of a chest you have open, your game can leave the chest marked as in use. While the chest is marked as in use, you can still see an item another player has already taken out. This mod clears the mark when MultiUserChest is about to update the open chest so you can see what's in it now. Closing the chest will clear it too, even if you don't have MultiUserChest installed.
-- **Putting items into a shared chest.** When you put an item into a certain slot of a chest that the server owns, the chest shows the item but a dedicated server never saves it. The item is gone the next time the chest loads. This mod fixes this so that it gets saved right away.
-- **Eating from a shared chest.** If you eat something straight out of a chest while someone else puts another item in that slot, the other item gets taken out instead and disappears. The same happens if you're already too full to eat. This mod puts the item into your inventory, or drops it next to you if there's no room.
+**With BetterMap**
 
-### My Little UI
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If you have BetterMap installed with CartographySkill, increasing your skill won't reveal any more of the map around you. BetterMap has its own setting for how much of the map you reveal, and it overrides the distance CartographySkill gives you. | How much you reveal depends on your CartographySkill level and settings again. |
 
-- **Ammo count on the hotbar.** Whenever the hotbar updates, My Little UI draws the number showing how much ammo you have left, even if you haven't used or picked up any ammo. This mod lets My Little UI skip that part of the update when it would just draw the same number again. Bait still uses My Little UI's usual count.
-- **Time left to grow.** If the sapling you're looking at grows up or gets destroyed at that moment, My Little UI still tries to show how long it has left, which causes an error. This mod skips the text when the sapling is gone.
+[What's patched in BetterMap](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/BetterMap.md)
 
-If you're using a spell staff from MagicRevamp, the fix for how My Little UI counts your spells is listed under MagicRevamp.
+</details>
 
-### Network + Zen.ModLib
+<details>
+<summary><b>FarLands</b>: distant terrain, buildings and scenery, height limits and grass over HearthBelow holes</summary>
 
-- **Sending world updates on a dedicated server.** Network's `Adaptive ZDO Scheduler` and Zen.ModLib's `SendToPeers Sync` setting both change how the server sends world updates to players, and they're on by default. As long as the server runs smoothly, only Network's version sends anything. When the server lags and a frame takes longer than 50 ms, Zen.ModLib makes the server look for updates a second time, which is extra work at the worst moment. This mod fixes this so that Zen.ModLib's version doesn't run while Network's scheduler is on. If you turn `Adaptive ZDO Scheduler` off in Network's config, Zen.ModLib's version will start working again without having to restart the server.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| FarLands removes the distant terrain it no longer needs, but Valheim still tries to update that terrain when you enter or leave a dungeon. This causes an error, and the rest of the distant terrain can stay hidden after you come back out. | Valheim no longer tries to update terrain that FarLands has removed, so the distant terrain shows up again. |
 
-### NoSmokeStayLit
+- **FarLands without Heightmap Unlimited JvL.** Without a mod that changes height limits, distant terrain uses Valheim's usual 8 m limits (which can change how older out-of-range terrain edits look in the distance). FarLands may rebuild its distant scenery cache the first time you open a world with CrossModCompat installed.
 
-- **Changing fireplace modes.** If you try to change the mode on a fireplace that another player or the server owns, nothing happens. This mod makes your game take ownership of the fireplace first, the same way NoSmokeStayLit already does when you change the mode on a smelter.
-- **Leaving a world.** Fires that are still burning while you leave a world, or while the server shuts down, cause errors because NoSmokeStayLit asks for the weather when it's already gone. This mod makes NoSmokeStayLit skip those fires.
+**With HearthBelow**
 
-### OdinArchitect
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When GPU grass is enabled in FarLands or SteadyFrame, digging a hole with HearthBelow can leave the grass floating at the original ground height. | GPU grass uses the ground height from HearthBelow when it puts grass over the hole. GPU grass drawing and your grass distance setting still work. |
 
-- **Elevators.** If what you're looking at disappears while you're near an elevator, for example an item you just picked up, the elevator causes an error. This mod makes the elevator wait until you're looking at something else.
+**With Heightmap Unlimited JvL**
 
-### OdinShip
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| FarLands doesn't read the height limits from Heightmap Unlimited JvL when it builds distant terrain. Ground edits pushed past 8 m by smoothing still stop at 8 m in the distance, and edits outside your configured limits aren't clamped to them, so terrain and the trees on it can change height as you get closer. | FarLands uses your Heightmap Unlimited JvL limits when building distant terrain. If you change them, it rebuilds its cached scenery the next time you open the world. |
 
-- **Canoe rowing in multiplayer.** When you row a canoe, OdinShip does not check who owns it, so any other player or server that has the canoe loaded will also try to move their copy of it. This mod fixes this so that only the player or server that owns the canoe applies the rowing force. The force will also use Valheim's own ship physics step instead of Unity's default fixed timestep.
-- **Ship nameplates.** If a ship has a nameplate and is renamed, only the player who owns the ship will see the nameplate updated, all others that come near the ship will see the old name of the ship. This mod makes it so that whenever a ship is renamed, everyone near the ship will see the new name of the ship.
-- **Ship looks.** When someone changes a ship's figurehead, sail, shields, or hull, other players can still see the old look. This happens when the message about the change arrives before the change itself. This mod makes the ship update once the new look has arrived.
-- **WarShip turret ammo.** If you have the turret set to return its ammo, destroying the turret on its own will give you the ammo back. If you destroy the WarShip with the turret still attached, you lose the ammo. This mod fixes this so that destroying the ship returns the same ammo as destroying the turret.
-- **Ship and turret controls.** It was possible to trigger ship customization and turret mode while typing in a text box by pressing G, H, J, K, L and T keys. Now the game will ignore these keys when typing, or when you have the map, radial menu or text viewer open. G also opens Valheim's quick menu, and pressing it on a ship will still work. T no longer opens the emote menu while you look at a ship's cannon, so it only changes the cannon's mode.
-- **Feeding a FishPress by hand.** If another player or the server took ownership of a FishPress while you were adding a fish to it manually, OdinShip would remove a fish from your inventory, even though the fish wasn't added to the press. Before taking the fish, this mod now checks that the FishPress's current owner can handle the request, and returns the fish once you have room if it gets rejected. Unconfirmed deliveries aren't refunded automatically, and any pending refund is lost if you log out or restart.
-- **Decorative Ship Construction.** By placing this item on ground that was already raised (for example, 5 meters), it would raise the ground again by the same amount. Also, by placing this in a cave it was possible to lower the ground above you and remove the roof of the cave. With this mod, placing this Decorative Ship Construction item will no longer change the ground, and its supports are now solid so you can't walk through them or miss them with the hammer. Previously placed pieces will be corrected the next time the area loads.
+- **Changing the height limits for a world.** FarLands saves the distant terrain, buildings and forests for the next time you open that world. If you change how far you can raise or lower the ground, reopen the world so FarLands can rebuild them with the new limits.
 
-### PlantEasily
+**With ValheimPerformanceOptimizations**
 
-- **Planting grid cost.** If the item you were planting required more than one ingredient, the plant grid only checked the quantity of the first ingredient. Now the grid will check all of the ingredients and highlight the places where you can't afford to plant.
-- **Planting for free.** If something in your inventory changed while you held the cultivator still, for example because you picked up a branch, the grid showed every place as plantable until you moved it. If you planted right then, you got the whole grid, even if you only had seeds for 2 plants, and also in places where nothing can grow. Now the grid checks every place again when your inventory changes.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ValheimPerformanceOptimizations draws groups of building pieces together. When FarLands hides a building to show its distant version, ValheimPerformanceOptimizations keeps drawing the pieces in that group. | The pieces stay hidden until you get close to the building again, even if ValheimPerformanceOptimizations adds them to a group after FarLands has already hidden them. |
+| FarLands keeps loaded building pieces, trees and rocks from disappearing early before its distant scenery takes over. When ValheimPerformanceOptimizations draws them in batches, it keeps the old cull distance, so they still disappear early as you move away. | ValheimPerformanceOptimizations updates its cull distances when FarLands changes them, so batched pieces, trees and rocks stay visible until FarLands takes over. |
+| ValheimPerformanceOptimizations draws building pieces, rocks, trees and plants using copies of their materials. FarLands checks the original materials to recognize distant rocks, trees, leviathans, sea ice and understorey and to build distant building materials, so those objects can be missed, misclassified or look wrong in the distance. | FarLands checks the original materials instead of ValheimPerformanceOptimizations' copies, so distant buildings, rocks, trees, leviathans, sea ice and understorey are recognized and drawn properly. |
 
-### PlantEverything + NoBuildDust / NoCultivatorDust
+[What's patched in FarLands](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/FarLands.md)
 
-- **Placement dust.** PlantEverything rebuilds its bushes, pickables, and decorative pieces after you join a server, which brings back the dust that NoBuildDust or NoCultivatorDust removed. This mod removes the dust each time PlantEverything rebuilds those pieces, while still keeping the sound that plays when you place them.
+</details>
 
-### Quick Stack - Store - Sort - Trash - Restock
+<details>
+<summary><b>HearthBelow</b>: filling holes, grass, precision tools, runes and OdinShip cave roofs</summary>
 
-- **Nearby chest contents.** If ownership of a nearby chest has recently changed, your game can still be using an old copy of what's in that chest when you quick stack or restock. Whenever you quick stack or restock, this mod first reloads each chest within Quick Stack's configured range.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Using the Hoe on the surface to level, raise or smooth the ground over a HearthBelow hole leaves the hole open, because HearthBelow reapplies the original saved hole over the updated ground. | Surface Hoe edits also fill in the hole underneath and save the fill, so the hole fills in and stays filled. |
+| After you edit the ground in an area where someone has dug with HearthBelow, HearthBelow takes a moment to rebuild it, but Valheim puts the grass back right away. This can leave the grass buried or floating. | The grass waits until HearthBelow has finished. |
 
-### QuickTeleport
+**With AdvancedTerrainModifiers**
 
-- **Portals that face a slope.** If there's no floor in front of a portal, Valheim waits 15 seconds and then puts you on top of the ground. QuickTeleport keeps resetting that timer, so you never leave the loading screen. This mod fixes this so that you get out after 15 seconds.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If you use precision raising or smoothing inside a hole you've dug with HearthBelow, HearthBelow takes over and changes your brush from a 2-meter square (1 m radius) to a 1-meter circle (0.5 m radius). If you're raising the ground it will raise it by at least 0.1 m even if you set it to less than that. Setting it to 0 will actually flatten the ground. | You keep the 2-meter square brush from AdvancedTerrainModifiers and can raise the ground by the amount you set, including leaving the ground where it is if you have it set to 0. |
+| Using precision raising or smoothing from AdvancedTerrainModifiers on the surface over a HearthBelow hole leaves the hole open, because HearthBelow reapplies the original saved hole over the updated ground. | Precision raising and smoothing also fill in the hole underneath and save the fill, so it fills in and stays filled. |
 
-### ReforgedPotential
+**With FarLands or SteadyFrame**
 
-- **Forge of Potential upgrades.** When you upgrade an item at the Forge of Potential, ReforgedPotential removes the item and runs the upgrade even if another mod has cancelled the craft or is still collecting ingredients from a chest. This mod changes the timing of when ReforgedPotential takes the item so that it waits until the craft actually goes through instead of running while it's cancelled or waiting. The rules and chances are the same as before this patch is applied.
-- **Free upgrades.** ReforgedPotential doesn't check if you still have the ingredients when an upgrade finishes. If you drop your idol while the upgrade is running, you get the upgrade for free. This mod cancels the upgrade if something is missing.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When GPU grass is enabled in FarLands or SteadyFrame, digging a hole with HearthBelow can leave the grass floating at the original ground height. | GPU grass uses the ground height from HearthBelow when it puts grass over the hole. GPU grass drawing and your grass distance setting still work. |
 
-### RuneMagic
+**With OdinShip**
 
-- **Water-walking ice.** Using the water-walking rune can cause nearby boats, carts, creatures, tames, and loose items to disappear. Whenever the rune places ice under your feet, it starts the ice at a size of zero. This breaks the ice's collider and can affect the physics of anything nearby. Instead of starting at zero, this mod modifies the starting size of the ice to be 0.1% of its full size so the collider stays valid and doesn't break the physics around it. It still grows and decays as it normally would. Be aware this mod won't help you if you've already lost something to this bug.
-- **Portals next to ice.** If you and another player freeze the same spot at the same time, RuneMagic tries to remove one of the two pieces. It can't remove a piece that belongs to someone else, so it tries again and again, and a portal next to it never finishes loading. This mod removes the same piece for everyone.
-- **Rune sprite materials.** When an Ocean Currents or Decumberance rune sprite fades away, RuneMagic leaves its material in memory. If you're sailing with Ocean Currents, that adds up to about a thousand materials every second. If you also have Valheim Visuals installed, the game stalls while it checks all of those materials, and the longer you play the longer those stalls get. This mod frees the material when its sprite fades away.
-- **Rune lookups.** Whenever RuneMagic checks which rune a piece is, it reads the name of that piece again for every rune it checks. This mod changes this so that RuneMagic only has to read the name once.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Placing the Decorative Ship Construction piece on ground that was already raised (for example, 5 meters) raises the ground again by the same amount, and placing it in a HearthBelow cave can lower the ground above you and remove the roof of the cave. Its wooden supports also have no collision, so you walk right through them and can't hit them with the hammer. | Placing the piece no longer changes the ground, and its supports are now solid so you can't walk through them or miss them with the hammer. Previously placed pieces will be corrected the next time the area loads. |
 
-If you're using the Foundation Rune over an area you've dug out with a HearthBelow pickaxe, the fix for that is listed under HearthBelow.
+**With RuneMagic**
 
-### SeaAnimals
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Using the Foundation Rune from RuneMagic over a HearthBelow hole leaves the hole open, because HearthBelow reapplies the original saved hole over the updated ground. | The Foundation Rune also fills in the hole underneath and saves the fill, so it fills in and stays filled. |
 
-- **Creature drop rate ranges.** Fixes a bug where if you set the drop rate of an item from a creature to be a range (e.g. 1-3), it would read the maximum drop amount from the first number in the range, causing it to always drop the minimum amount. CrossModCompat makes SeaAnimals actually read the second number.
+- **Dig limit.** Filling in a hole uses some of HearthBelow's dig limit for that zone (one record per filled column). If there isn't enough room left for a fill step, that step won't fill in.
+- **Removing CrossModCompat.** HearthBelow keeps a copy of the original hole even after you fill it in. If a player or server loads the world without CrossModCompat installed, the original hole will appear again.
 
-### StarLevelSystem
+[What's patched in HearthBelow](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/HearthBelow.md)
 
-- **Extra creatures in your base.** StarLevelSystem can add a second creature next to one that just appeared. Valheim never lets wild creatures appear inside a base, but StarLevelSystem doesn't check that for the second one. This mod keeps it out of your base, unless the first one appeared in there too. Tamed animals can still get a second one at home.
+</details>
 
-### StarLevelSystem + ValheimCommunityPatch
+<details>
+<summary><b>Heightmap Unlimited JvL</b>: height limits in AdvancedTerrainModifiers and FarLands</summary>
 
-- **Love Potion.** The trolls that a Love Potion attracts are supposed to have at least one star. ValheimCommunityPatch takes care of that, but StarLevelSystem picks its own level for each troll afterwards. This mod makes sure those trolls get at least one star.
+**With AdvancedTerrainModifiers**
 
-### SteadyFrame + ValheimPerformanceOptimizations
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Even with Heightmap Unlimited JvL raising the height limits (200 m by default), the precision raise tool in AdvancedTerrainModifiers still stops at the vanilla 8 m limit. | The tool uses the height limits from Heightmap Unlimited JvL too, though if HearthBelow takes over the edit it can only raise as far as HearthBelow allows. If AdvancedHeightMap is installed, it already handles these limits so the fix stays off. |
 
-- **Structure support hold.** SteadyFrame holds structural support while nearby pieces load. When ValheimPerformanceOptimizations manages object loading, SteadyFrame can end the hold while pieces are still loading. CrossModCompat makes SteadyFrame wait for those pieces too.
+**With FarLands**
 
-### TeleportBoats
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| FarLands doesn't read the height limits from Heightmap Unlimited JvL when it builds distant terrain. Ground edits pushed past 8 m by smoothing still stop at 8 m in the distance, and edits outside your configured limits aren't clamped to them, so terrain and the trees on it can change height as you get closer. | FarLands uses your Heightmap Unlimited JvL limits when building distant terrain. If you change them, it rebuilds its cached scenery the next time you open the world. |
 
-- **Landing on the water.** TeleportBoats gets the height of the waves wrong, and it's off by more the longer you've been playing. Your boat can fall from the sky, end up on the beach, or not come along at all. This mod makes TeleportBoats use the actual height of the water.
+- **Changing the height limits for a world.** FarLands saves the distant terrain, buildings and forests for the next time you open that world. If you change how far you can raise or lower the ground, reopen the world so FarLands can rebuild them with the new limits.
 
-### TeleportEverything
+What's patched in [AdvancedTerrainModifiers](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/AdvancedTerrainModifiers.md) and [FarLands](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/FarLands.md)
 
-- **Configuration panel input.** TeleportEverything blocks gameplay input while its configuration panel is open, but some gameplay hotkeys, such as OdinShip's ship keys, still fire. CrossModCompat blocks them too.
+</details>
 
-### UsefulPaths
+<details>
+<summary><b>ImpactfulSkills</b>: Voyager on boats, and ingredient quality, planter growth, forge chances and hauling with other mods</summary>
 
-- **Path effects.** All characters share one update timer, so nearby creatures or players can stop a path effect from attaching to or clearing from a player or an enabled tame. CrossModCompat gives each character its own timer.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ImpactfulSkills can only see your own skills, so it treats everyone else on your boat as if they had no Voyager skill. It also uses the boat owner's skill for sailing speed, wind angle and paddling, even if another player is steering. | The player who is steering gives the boat its sailing speed, wind-angle and paddling bonuses, and everyone else on board adds the optional sailing bonus for skilled friends. |
 
-### Valheim Visuals + ValheimPerformanceOptimizations
+**With AzuCraftyBoxes**
 
-- **Normal maps.** Valheim Visuals' normal-map boost misses the material copies that ValheimPerformanceOptimizations renders with. CrossModCompat gives each copy the right normal-map baseline, so the boost and its removal reach the copy too.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ImpactfulSkills only checks your own inventory when it determines ingredient quality for a craft, while AzuCraftyBoxes can pull different-quality ingredients from nearby chests. Both the crafting menu preview and the finished item can get the wrong bonus, and crafting can spend higher-quality ingredients than it should. | ImpactfulSkills checks the chests you can craft from as well, so the bonus shown in the menu and the one applied to the item both match the actual ingredients used. If another player changes those ingredients while your game is waiting for the chest so the quality would change or there aren't enough left, the craft is cancelled before taking anything, and if a craft fails before it finishes taking ingredients, anything already reserved is put back. With AAA Crafting installed, the preview stays on a single craft even if you hold Valheim's multi-craft key, matching AAA Crafting's one-at-a-time queue. |
 
-### ValheimCommunityPatch
+**With OdinArchitect**
 
-- **Creatures in a base that isn't loaded.** ValheimCommunityPatch keeps creatures from appearing in your base before it has loaded, but it doesn't count the extra range from workbench upgrades or from AzuWorkbenchTweaks. You can come home to wolves inside your walls. This mod adds that range.
-- **Steps in the ground.** Digging along the line where two zones meet can leave a step in the ground when ValheimCommunityPatch's `Fix Terrain Height Seams` is turned on. It can also throw an error while an area loads, which leaves the ground there unfinished. This mod fixes both.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ImpactfulSkills can let plants grow in any biome and ignore heat and cold. With OdinArchitect installed, plants in its planters can keep those unrestricted limits for as long as they're loaded, even after ImpactfulSkills' farming bonus and OdinArchitect's planter exemptions are turned off (or the planter is removed). | Each plant restores its real growth limits after checking health, so it only ignores biome or weather when ImpactfulSkills or OdinArchitect's own planter settings currently allow it. |
 
-### ValheimPerformanceOptimizations
+**With ReforgedPotential**
 
-- **Grass after terrain edits.** Editing terrain while ValheimPerformanceOptimizations has `Threaded terrain collision baking enabled` turned on causes the grass to float or sink, because it rebuilds against the old ground height even if a nearby terrain collider has not finished updating. This mod fixes this so that the grass waits until every collider in range has finished updating before it rebuilds.
-- **Sinking into the ground.** With the same setting on, ground that changes twice in one frame can keep its old collision. You then sink into the ground or stand above it until someone changes it again. This mod fixes this so that the last change is the one that counts.
-- **Placing pieces.** While you're holding a build tool, the piece you're about to place gets switched off and on again every frame. Anything that needs the piece to stay on never gets to run. With AdvancedTerrainModifiers, for example, your mouse wheel does nothing when you hold a precision tool, and you can't see how high the ground will go. This mod fixes this so that the piece stays on.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Both mods show their own upgrade chances at the Forge of Potential, leaving you with two different sets of chances for the same upgrade (ReforgedPotential's config odds even when Forging overrides them, or ImpactfulSkills' Forging odds even when ReforgedPotential's `Use Custom Chances` overrides them). | You only see the chances the forge actually uses, without a downgrade chance when the item can't lose a level. You'll still see how many materials you get back if the item breaks, whether levels can drop and whether you get your idols back. |
 
-### ValheimPerformanceOptimizations + ValPerfMonitor
+**With UsefulPaths**
 
-- **Joining a world again.** If `Record on launch` is turned on, ValPerfMonitor starts measuring your mods a few seconds after you spawn. Measuring ValheimPerformanceOptimizations breaks the way the game saves text on anything new, like a sign, a portal, or your own character. If you leave a world and join again without restarting Valheim, your character keeps respawning over and over. This mod fixes this so that ValPerfMonitor skips the few parts it can't measure safely. Everything else is still measured.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When you pull a cart onto a path or other surface UsefulPaths changes (such as floors, mud or snow), UsefulPaths clamps the cart's weight back up to its empty base weight, wiping out any part of your Hauling skill's weight reduction that brought it below that. | UsefulPaths applies its surface modifier and base-weight floor first, and then ImpactfulSkills applies your Hauling skill reduction on top of that. |
 
-### ValheimPerformanceOptimizations + Zen.ModLib
+[What's patched in ImpactfulSkills](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/ImpactfulSkills.md)
 
-- **Animation state after attacks.** Zen.ModLib's attack animation fix delays some animation changes, but ValheimPerformanceOptimizations treats those delayed changes as repeats and drops them before they reach the animator. This mod fixes this so that Zen.ModLib's fix runs first, allowing the delayed changes to reach the animator.
+</details>
 
-### ValheimTune
+<details>
+<summary><b>MagicRevamp</b>: spellbook items, eitr, switching spells, spells in multiplayer, portals and My Little UI spell counts</summary>
 
-- **Patches on clients.** ValheimTune is a dedicated server mod, but its patches also run on any client that has it installed. This mod turns off ValheimTune's component and patches on Windows clients after ValheimTune's configuration loads, while still keeping ValheimTune's patches on a dedicated server. If a player is hosting from the game client, this mod will turn ValheimTune off for that player as well.
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| While you're holding a spell staff with a spellbook equipped, taking half or more of a stack from your inventory or a chest can delete the rest of the stack, and taking scrolls directly out of your spellbook can subtract them twice. | MagicRevamp only falls back to your spellbook when checking or removing spell ammo in your own inventory, and it won't take a scroll a second time. |
+| When you craft a scroll, MagicRevamp moves it to your spellbook by making a fresh copy, which strips its per-item data and can sometimes leave you with a second copy in your inventory. It can also cause an error if adding an item to your inventory fails while you have a spellbook equipped. | The scroll you crafted is moved to your spellbook with all of its item data intact, and any scrolls that don't fit stay in your inventory. |
+| MagicRevamp uses the base eitr cost of your staff when you cast a spell, so switching to a cheaper or more expensive spell still uses the same base cost. | Your staff uses the base eitr cost of whichever spell you have selected (your skill reduction still applies). |
+| When you cycle through your spells, MagicRevamp can pick a scroll you have on your hotbar. The next spell you see in the preview can also be different from the one you get when you switch. | Your hotbar scrolls are skipped, and the spells in the preview are in the same order you get them in when you switch. |
+| MagicRevamp's key for the next spell is G by default, which is the same key Valheim uses to open its radial menu. Each time you switch spells, the radial menu opens too. | When both actions share the same key and you have a spell staff ready with spells, switching spells no longer opens the radial menu. Separate bindings still work normally. |
+| If you leave a world and join again without restarting Valheim, the name of your selected spell can be missing until you switch to another one. | MagicRevamp shows it right away. |
+| Every tree, rock and creature is owned by one player's game. If your game doesn't own the tree or rock you hit, woodcutting and mining spells hit it with your staff's own tool tier instead of the scroll's, so tougher ones take no damage at all and you don't gain any Wood Cutting or Pickaxes skill. On creatures your game doesn't own, these spells can also hurt them, which they aren't supposed to do. | Woodcutting and mining spells do the same thing no matter who owns the target. |
+| If you leave a summon behind and come back to it, another player's game can own it by then. MagicRevamp won't let you send the summon away anymore, and lets the other player send it away instead. | New summons remember who summoned them, so you can still send yours away, and other players running CrossModCompat won't get the prompt to send it away either, even after another player's game takes ownership. |
+| MagicRevamp sets the color of your crosshair even when Valheim is already changing it. | Valheim changes the color of your crosshair the same way it normally would, while still showing the spell overlay from MagicRevamp. |
+| If you try to use a return-home portal while Valheim turns the teleport down (for example, you're already teleporting or still on portal cooldown), MagicRevamp still marks the portal to be removed as if you had gone through it. | When your game turns down the teleport, MagicRevamp leaves the portal alone. |
+
+**With My Little UI**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When you have a spell staff equipped, My Little UI looks in your inventory to see how many of the selected spell you have left. It misses the ones you're carrying in your spellbook. | If the spell you selected is in your spellbook, My Little UI gets the count from there. |
+
+The spellbook fixes (taking scrolls, crafting scrolls, eitr cost, spell cycling and My Little UI spell counts) apply with Backpacks 1.3.10 (Hexium).
+
+[What's patched in MagicRevamp](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/MagicRevamp.md)
+
+</details>
+
+<details>
+<summary><b>MultiUserChest</b>: stale or lost chest items in multiplayer</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If another player or the server takes ownership of a chest you have open, your game can leave the chest marked as in use. While the chest is marked as in use, you can still see an item another player has already taken out. | The mark is cleared when MultiUserChest is about to update the open chest, so you can see what's in it now. |
+| When you put an item into a certain slot of a chest that the server owns, the chest shows the item, but a dedicated server never saves it, so the item is gone the next time the chest loads. | The item is saved right away. |
+| When you eat or drink straight out of a chest owned by another player or the server, if another player swaps something you can't consume into that slot, or you can no longer consume it by the time the chest owner replies, that item gets taken out of the chest and disappears. | If you can't consume the item that comes back, it goes into your inventory instead, or drops next to you if you don't have room. |
+
+[What's patched in MultiUserChest](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/MultiUserChest.md)
+
+</details>
+
+<details>
+<summary><b>My Little UI</b>: plant hover error and spell counts with MagicRevamp</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If a sapling or growing crop you're looking at finishes growing or gets destroyed while My Little UI's plant hover progress is enabled, My Little UI still tries to read its growth time and causes an error. | My Little UI skips the text once the plant is gone. |
+
+**With MagicRevamp**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When you have a spell staff equipped, My Little UI looks in your inventory to see how many of the selected spell you have left. It misses the ones you're carrying in your spellbook. | If the spell you selected is in your spellbook, My Little UI gets the count from there. |
+
+The MagicRevamp spellbook count fix applies with Backpacks 1.3.10 (Hexium).
+
+[What's patched in My Little UI](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/MyLittleUI.md)
+
+</details>
+
+<details>
+<summary><b>Network</b>: double world updates with Zen.ModLib</summary>
+
+**With Zen.ModLib**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Network's `Adaptive ZDO Scheduler` and Zen.ModLib's `Network - Dedicated Server - SendToPeers Sync` setting both change how a dedicated server sends world updates to players, and they're on by default. Under normal pacing only Network sends updates, but when the server's send timer passes 50 ms (such as during a lag spike), Zen.ModLib makes the server look for updates a second time, adding extra work at the worst moment. | Zen.ModLib's version doesn't run while Network's scheduler is active. If you turn off `Adaptive ZDO Scheduler` or `Enable Networking Improvements` in Network's config, Zen.ModLib's version runs again as long as its own setting is still on. |
+
+[What's patched in Zen.ModLib](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/Zen.ModLib.md)
+
+</details>
+
+<details>
+<summary><b>NoBuildDust</b>: placement dust from PlantEverything pieces</summary>
+
+**With PlantEverything**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| PlantEverything rebuilds its bushes, pickables and decorative pieces after you join a server, which brings back the dust that NoBuildDust or NoCultivatorDust removed. | The dust is removed each time PlantEverything rebuilds those pieces, while still keeping the sound that plays when you place them. |
+
+[What's patched in PlantEverything](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/PlantEverything.md)
+
+</details>
+
+<details>
+<summary><b>NoCultivatorDust</b>: placement dust from PlantEverything pieces</summary>
+
+**With PlantEverything**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| PlantEverything rebuilds its bushes, pickables and decorative pieces after you join a server, which brings back the dust that NoBuildDust or NoCultivatorDust removed. | The dust is removed each time PlantEverything rebuilds those pieces, while still keeping the sound that plays when you place them. |
+
+[What's patched in PlantEverything](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/PlantEverything.md)
+
+</details>
+
+<details>
+<summary><b>NoSmokeStayLit</b>: fireplace modes in multiplayer and errors when leaving</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If you try to change the mode on a fireplace that another player or the server owns, NoSmokeStayLit says you're not the owner and won't change it. | Your game takes ownership of the fireplace first, the same way NoSmokeStayLit already does when you toggle a smelter. |
+| Loaded fires and torches cause errors while you leave a world, or while the server shuts down, because NoSmokeStayLit still checks the time of day and weather after the game has removed them. | NoSmokeStayLit skips those checks once the world is shutting down. |
+
+[What's patched in NoSmokeStayLit](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/NoSmokeStayLit.md)
+
+</details>
+
+<details>
+<summary><b>OdinArchitect</b>: elevator error and planter growth with ImpactfulSkills</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If the thing you're looking at disappears while you're near an elevator, such as an item you just picked up, the elevator causes an error. | The elevator ignores the vanished object until the game clears what you were looking at, without causing an error. |
+
+**With ImpactfulSkills**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ImpactfulSkills can let plants grow in any biome and ignore heat and cold. With OdinArchitect installed, plants in its planters can keep those unrestricted limits for as long as they're loaded, even after ImpactfulSkills' farming bonus and OdinArchitect's planter exemptions are turned off (or the planter is removed). | Each plant restores its real growth limits after checking health, so it only ignores biome or weather when ImpactfulSkills or OdinArchitect's own planter settings currently allow it. |
+
+[What's patched in OdinArchitect](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/OdinArchitect.md)
+
+</details>
+
+<details>
+<summary><b>OdinShip</b>: canoes, nameplates, ship looks, ballista ammo, hotkeys, the FishPress and ship construction</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When you row a canoe at half or full speed, OdinShip does not check who owns it, so any other player or server that has the canoe loaded will also try to move their copy of it. | Only the player or server that owns the canoe applies the rowing force. |
+| If a ship has a nameplate and is renamed, only the player who owns the ship sees the nameplate update. Other players who already have the ship loaded keep seeing the old name. | Whenever a ship is renamed, everyone near the ship sees the new name. |
+| When a player changes a ship's figurehead or sail, other players can still see the old one. This happens when their game is told about the change before it has received the new look. | The ship updates once the new look has arrived. |
+| Destroying a War Ship loses the ammo loaded in its built-in ballista, unlike a normal ballista which drops its ammo when destroyed. | Destroying a War Ship returns the ammo loaded in its ballista too. |
+| It's possible to trigger ship customization and ballista mode while typing in a text box by pressing the G, H, K or T keys. T also opens the emote menu while you're looking at a ship's ballista. | OdinShip ignores these keys when you're typing, or when you have the map, radial menu or text viewer open. G is also Valheim's key for the radial menu, and it still works as a ship key. T no longer opens the emote menu while you're aiming at a supported ship's ballista. |
+| If another player or the server took ownership of a FishPress while you were adding a fish to it manually, OdinShip would remove a fish from your inventory, even though the fish wasn't added to the press. | Before taking the fish, your game checks that the FishPress's current owner can handle the request, and returns the fish once you have room if it gets rejected. Unconfirmed deliveries aren't refunded automatically, and any pending refund is lost if you log out or restart. |
+| Placing the Decorative Ship Construction piece on ground that was already raised (for example, 5 meters) raises the ground again by the same amount, and placing it in a HearthBelow cave can lower the ground above you and remove the roof of the cave. Its wooden supports also have no collision, so you walk right through them and can't hit them with the hammer. | Placing the piece no longer changes the ground, and its supports are now solid so you can't walk through them or miss them with the hammer. Previously placed pieces will be corrected the next time the area loads. |
+
+[What's patched in OdinShip](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/OdinShip.md)
+
+</details>
+
+<details>
+<summary><b>PlanBuild</b>: free materials from chests with AzuCraftyBoxes</summary>
+
+**With AzuCraftyBoxes**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When you add materials to a plan, PlanBuild can take them from the chests AzuCraftyBoxes finds nearby. PlanBuild doesn't save the chest afterwards though, so if another player or the server owns the chest, the materials show up in it again and you get them for free. | The chest is saved and the materials are used up. |
+
+[What's patched in PlanBuild](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/PlanBuild.md)
+
+</details>
+
+<details>
+<summary><b>PlantEasily</b>: planting grid cost and planting for free</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If the item you're planting uses more than one ingredient, the plant grid only multiplies the first ingredient by the number of plants and checks the rest as if you were only planting one. | The grid multiplies all of the ingredients across the grid and highlights the places where you can't afford to plant. |
+| If something in your inventory changes while you hold the cultivator still, such as picking up a branch, PlantEasily resets the grid without re-checking it and treats every spot as plantable until you move or rotate. If you plant right then, you plant the whole grid anyway, even if you only had enough seeds for 1 or 2 plants, and even where nothing can grow. | The grid holds off on planting unchecked spots and checks every place again whenever it rebuilds, including after your inventory changes. |
+
+[What's patched in PlantEasily](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/PlantEasily.md)
+
+</details>
+
+<details>
+<summary><b>PlantEverything</b>: placement dust with NoBuildDust or NoCultivatorDust</summary>
+
+**With NoBuildDust or NoCultivatorDust**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| PlantEverything rebuilds its bushes, pickables and decorative pieces after you join a server, which brings back the dust that NoBuildDust or NoCultivatorDust removed. | The dust is removed each time PlantEverything rebuilds those pieces, while still keeping the sound that plays when you place them. |
+
+[What's patched in PlantEverything](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/PlantEverything.md)
+
+</details>
+
+<details>
+<summary><b>Quick Stack - Store - Sort - Trash - Restock</b>: stale chest contents</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If another player recently changed a nearby chest, or its ownership recently changed, your game can still be using an old copy of what's in it when you quick stack or restock, so items can get skipped or moved against outdated chest contents. | CrossModCompat checks each nearby chest within Quick Stack's quick-stack or restock range for updated contents first whenever you quick stack or restock. |
+
+[What's patched in Quick Stack - Store - Sort - Trash - Restock](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/QuickStack-Store-Sort-Trash-Restock.md)
+
+</details>
+
+<details>
+<summary><b>QuickTeleport</b>: endless loading screen</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If there's no floor in front of a portal, Valheim waits 15 seconds and then puts you on top of the ground. QuickTeleport keeps resetting that timer, so you never leave the loading screen. | The timer runs out after 15 seconds like it normally would, and you come out on top of the ground once the area has loaded. |
+
+[What's patched in QuickTeleport](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/QuickTeleport.md)
+
+</details>
+
+<details>
+<summary><b>ReforgedPotential</b>: cancelled upgrades, free upgrades and chances with ImpactfulSkills</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When you upgrade an item at the Forge of Potential, ReforgedPotential removes the item and runs the upgrade even if another mod has cancelled the craft or is still collecting ingredients from a chest. | ReforgedPotential waits until the craft actually goes through before it takes the item. The rules and chances are the same as before. |
+| ReforgedPotential doesn't check if you still have the item and the ingredients when an upgrade finishes. If you drop your idol while the upgrade is running, you get the upgrade attempt for free. If you drop the item instead, you keep it and still get the result of the upgrade (such as an upgraded copy on success). | The upgrade is cancelled if the item or any of the ingredients are missing. |
+
+**With ImpactfulSkills**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Both mods show their own upgrade chances at the Forge of Potential, leaving you with two different sets of chances for the same upgrade (ReforgedPotential's config odds even when Forging overrides them, or ImpactfulSkills' Forging odds even when ReforgedPotential's `Use Custom Chances` overrides them). | You only see the chances the forge actually uses, without a downgrade chance when the item can't lose a level. You'll still see how many materials you get back if the item breaks, whether levels can drop and whether you get your idols back. |
+
+[What's patched in ReforgedPotential](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/ReforgedPotential.md)
+
+</details>
+
+<details>
+<summary><b>RuneMagic</b>: water-walking ice, portals, stalls and filling holes with HearthBelow</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Using the water-walking rune can cause nearby boats, carts, creatures, tames and loose items to disappear. Whenever the rune places ice under your feet, it starts the ice at a size of zero, which breaks the ice's collider and can affect the physics of anything nearby. | The ice starts at 0.1% of its full size instead, so the collider stays valid and doesn't break the physics around it. It still grows and decays as it normally would. Be aware this won't help you if you've already lost something to this bug. |
+| If you and another player freeze the same spot at the same time, RuneMagic tries to remove one of the two pieces of ice. If another player owns that piece, RuneMagic only removes it locally so it keeps coming back, and a portal next to the ice never finishes loading. | Every player's game removes the same piece. |
+| When an Ocean Currents or Decumberance rune sprite fades away, RuneMagic leaves its material in memory. If you're sailing with Ocean Currents, that adds up to about a thousand materials every second. If you also have Valheim Visuals installed with normal-map boosting or its particle settings on (both are on by default), the game can stall while scanning those materials, and the longer you play the longer those stalls can get. | The material is freed when its sprite fades away. |
+
+**With HearthBelow**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Using the Foundation Rune from RuneMagic over a HearthBelow hole leaves the hole open, because HearthBelow reapplies the original saved hole over the updated ground. | The Foundation Rune also fills in the hole underneath and saves the fill, so it fills in and stays filled. |
+
+[What's patched in RuneMagic](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/RuneMagic.md)
+
+</details>
+
+<details>
+<summary><b>SeaAnimals</b>: creature drop ranges</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| If you set a custom drop amount for a creature to be a range (e.g. 1-3), SeaAnimals reads the maximum from the first number in the range, so it only ever reads the minimum. | SeaAnimals reads the second number too, so the creature uses the full drop range you set. |
+
+[What's patched in SeaAnimals](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/SeaAnimals.md)
+
+</details>
+
+<details>
+<summary><b>StarLevelSystem</b>: extra creatures in your base and the Love Potion with ValheimCommunityPatch</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| StarLevelSystem can add extra creatures next to one that has just appeared. Valheim normally keeps wild creatures out of your base, but StarLevelSystem doesn't check for a base when it adds those extra ones. | Extra creatures stay out of your base unless the first one is tamed or appeared inside your base too, so tamed animals can still get extra spawns at home when StarLevelSystem's tame multiplication is on. When ValheimCommunityPatch is installed, its unloaded-base protection counts too. |
+
+**With ValheimCommunityPatch**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| The trolls that a Love Potion attracts are supposed to have at least one star. ValheimCommunityPatch handles that, but StarLevelSystem picks its own level for each troll afterwards. | Those trolls get at least one star. |
+
+[What's patched in StarLevelSystem](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/StarLevelSystem.md)
+
+</details>
+
+<details>
+<summary><b>SteadyFrame</b>: support while loading with ValheimPerformanceOptimizations and grass over HearthBelow holes</summary>
+
+**With HearthBelow**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When GPU grass is enabled in FarLands or SteadyFrame, digging a hole with HearthBelow can leave the grass floating at the original ground height. | GPU grass uses the ground height from HearthBelow when it puts grass over the hole. GPU grass drawing and your grass distance setting still work. |
+
+**With ValheimPerformanceOptimizations**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| SteadyFrame holds structural support while nearby pieces load. When ValheimPerformanceOptimizations manages object loading, SteadyFrame never starts the hold while pieces are still loading, leaving only Valheim's shorter built-in wait. | SteadyFrame waits for those pieces too. |
+
+[What's patched in SteadyFrame](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/SteadyFrame.md)
+
+</details>
+
+<details>
+<summary><b>TeleportBoats</b>: landing on the water after a portal</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| TeleportBoats gets the height of the waves wrong, and it's off by more the longer you've been playing. Your boat can fall from the sky, end up on the beach or not come along at all. | TeleportBoats uses the actual height of the water. |
+
+[What's patched in TeleportBoats](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/TeleportBoats.md)
+
+</details>
+
+<details>
+<summary><b>TeleportEverything</b>: hotkeys in the settings panel</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| TeleportEverything blocks movement and combat while its configuration panel is open, but hotkeys such as interact, the hotbar slots and the radial and emote menus still work, and so do hotkeys from mods like OdinShip. | Those hotkeys are blocked too. |
+
+[What's patched in TeleportEverything](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/TeleportEverything.md)
+
+</details>
+
+<details>
+<summary><b>UsefulPaths</b>: path effects and hauling with ImpactfulSkills</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| All characters share one update timer, so nearby creatures or players can stop a path effect from applying to or clearing from a player or an enabled tame. | Each character gets its own timer. |
+
+**With ImpactfulSkills**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When you pull a cart onto a path or other surface UsefulPaths changes (such as floors, mud or snow), UsefulPaths clamps the cart's weight back up to its empty base weight, wiping out any part of your Hauling skill's weight reduction that brought it below that. | UsefulPaths applies its surface modifier and base-weight floor first, and then ImpactfulSkills applies your Hauling skill reduction on top of that. |
+
+[What's patched in UsefulPaths](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/UsefulPaths.md)
+
+</details>
+
+<details>
+<summary><b>Valheim Visuals</b>: normal maps with ValheimPerformanceOptimizations and sailing stalls with RuneMagic</summary>
+
+**With RuneMagic**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| When an Ocean Currents or Decumberance rune sprite fades away, RuneMagic leaves its material in memory. If you're sailing with Ocean Currents, that adds up to about a thousand materials every second. If you also have Valheim Visuals installed with normal-map boosting or its particle settings on (both are on by default), the game can stall while scanning those materials, and the longer you play the longer those stalls can get. | The material is freed when its sprite fades away. |
+
+**With ValheimPerformanceOptimizations**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Valheim Visuals' normal-map boost misses the material copies that ValheimPerformanceOptimizations renders with. | The affected material copies get the right normal-map baseline, so the boost and its removal reach them too. |
+
+What's patched in [RuneMagic](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/RuneMagic.md) and [ValheimPerformanceOptimizations](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/ValheimPerformanceOptimizations.md)
+
+</details>
+
+<details>
+<summary><b>ValheimCommunityPatch</b>: creatures in an unloaded base, steps in the ground, the tab sound and StarLevelSystem</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ValheimCommunityPatch keeps creatures from appearing in your base before it has loaded, but it doesn't count the extra range from upgrades on workbenches and other base-protecting crafting stations, or the range from AzuWorkbenchTweaks. This means you can come home to wolves inside your walls. | ValheimCommunityPatch counts that range as well. |
+| Digging along the line where two zones meet can leave a step in the ground when ValheimCommunityPatch's `Fix Terrain Height Seams` is turned on. The same setting can also cause an error while an area loads, which leaves the ground there unfinished. | There's no step, and the ground finishes loading. |
+| ValheimCommunityPatch fixes the double click sound on the Craft and Upgrade tabs, but removes the controller vibration and sound cooldown reset from those two tabs. | CrossModCompat handles those two tabs instead, so the click sound still only plays once while keeping both controller vibration and the sound cooldown. |
+
+**With StarLevelSystem**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| StarLevelSystem can add extra creatures next to one that has just appeared. Valheim normally keeps wild creatures out of your base, but StarLevelSystem doesn't check for a base when it adds those extra ones. | Extra creatures stay out of your base unless the first one is tamed or appeared inside your base too, so tamed animals can still get extra spawns at home when StarLevelSystem's tame multiplication is on. When ValheimCommunityPatch is installed, its unloaded-base protection counts too. |
+| The trolls that a Love Potion attracts are supposed to have at least one star. ValheimCommunityPatch handles that, but StarLevelSystem picks its own level for each troll afterwards. | Those trolls get at least one star. |
+
+[What's patched in ValheimCommunityPatch](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/ValheimCommunityPatch.md)
+
+</details>
+
+<details>
+<summary><b>ValheimPerformanceOptimizations</b>: grass and collision after ground edits, build previews, distant scenery, structural support, normal maps, animations and ValPerfMonitor</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Editing terrain while ValheimPerformanceOptimizations has `Threaded terrain collision baking enabled` turned on can make the grass float or sink, because the grass can rebuild against the old ground height while a nearby terrain collider is still updating. | The grass waits until every collider in range has finished updating before it rebuilds. |
+| With `Threaded terrain collision baking enabled` turned on, if the ground changes again while ValheimPerformanceOptimizations is still updating its collision, the ground can keep its old collision. You'll then sink into the ground or stand above it until the ground is changed again. | The collision always uses the latest change. |
+| While you're holding a build tool, ValheimPerformanceOptimizations turns the piece you're about to place off and back on again every frame, so anything that relies on the piece staying on never gets to run. With AdvancedTerrainModifiers, for example, precision tool overlays don't show up, and with the precision raise tool your mouse wheel does nothing and you can't see how high the ground will go. | The piece stays on. |
+
+**With FarLands**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ValheimPerformanceOptimizations draws groups of building pieces together. When FarLands hides a building to show its distant version, ValheimPerformanceOptimizations keeps drawing the pieces in that group. | The pieces stay hidden until you get close to the building again, even if ValheimPerformanceOptimizations adds them to a group after FarLands has already hidden them. |
+| FarLands keeps loaded building pieces, trees and rocks from disappearing early before its distant scenery takes over. When ValheimPerformanceOptimizations draws them in batches, it keeps the old cull distance, so they still disappear early as you move away. | ValheimPerformanceOptimizations updates its cull distances when FarLands changes them, so batched pieces, trees and rocks stay visible until FarLands takes over. |
+| ValheimPerformanceOptimizations draws building pieces, rocks, trees and plants using copies of their materials. FarLands checks the original materials to recognize distant rocks, trees, leviathans, sea ice and understorey and to build distant building materials, so those objects can be missed, misclassified or look wrong in the distance. | FarLands checks the original materials instead of ValheimPerformanceOptimizations' copies, so distant buildings, rocks, trees, leviathans, sea ice and understorey are recognized and drawn properly. |
+
+**With SteadyFrame**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| SteadyFrame holds structural support while nearby pieces load. When ValheimPerformanceOptimizations manages object loading, SteadyFrame never starts the hold while pieces are still loading, leaving only Valheim's shorter built-in wait. | SteadyFrame waits for those pieces too. |
+
+**With Valheim Visuals**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Valheim Visuals' normal-map boost misses the material copies that ValheimPerformanceOptimizations renders with. | The affected material copies get the right normal-map baseline, so the boost and its removal reach them too. |
+
+**With ValPerfMonitor**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Whenever ValPerfMonitor measures your mods (in any mode except Baseline, either a few seconds after you spawn if `Record on launch` is on or when you start a recording yourself), measuring ValheimPerformanceOptimizations breaks the way the game saves text on anything new, like a sign, a portal or your own character. If you leave a world and join again without restarting Valheim, your character keeps respawning over and over. | ValPerfMonitor skips the few parts of your mods it can't measure safely. Everything else ValPerfMonitor normally measures still works. |
+
+**With Zen.ModLib**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Zen.ModLib's attack animation fix delays some animation changes, but ValheimPerformanceOptimizations treats those delayed changes as repeats and drops them before they reach the animator. | Zen.ModLib's fix runs first, allowing the delayed changes to reach the animator. |
+
+[What's patched in ValheimPerformanceOptimizations](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/ValheimPerformanceOptimizations.md)
+
+</details>
+
+<details>
+<summary><b>ValheimTune</b>: turned off on clients</summary>
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| ValheimTune is a dedicated server mod, but it still loads on any client that has it installed, and some of its changes can apply there too. | ValheimTune is turned off on Windows clients after its configuration loads, while still keeping its changes on a dedicated server. If a player is hosting from the game client, ValheimTune is turned off for that player as well. |
+
+[What's patched in ValheimTune](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/ValheimTune.md)
+
+</details>
+
+<details>
+<summary><b>ValPerfMonitor</b>: stuck respawning with ValheimPerformanceOptimizations</summary>
+
+**With ValheimPerformanceOptimizations**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Whenever ValPerfMonitor measures your mods (in any mode except Baseline, either a few seconds after you spawn if `Record on launch` is on or when you start a recording yourself), measuring ValheimPerformanceOptimizations breaks the way the game saves text on anything new, like a sign, a portal or your own character. If you leave a world and join again without restarting Valheim, your character keeps respawning over and over. | ValPerfMonitor skips the few parts of your mods it can't measure safely. Everything else ValPerfMonitor normally measures still works. |
+
+[What's patched in ValPerfMonitor](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/ValPerfMonitor.md)
+
+</details>
+
+<details>
+<summary><b>Zen.ModLib</b>: attack animations with ValheimPerformanceOptimizations and world updates with Network</summary>
+
+**With Network**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Network's `Adaptive ZDO Scheduler` and Zen.ModLib's `Network - Dedicated Server - SendToPeers Sync` setting both change how a dedicated server sends world updates to players, and they're on by default. Under normal pacing only Network sends updates, but when the server's send timer passes 50 ms (such as during a lag spike), Zen.ModLib makes the server look for updates a second time, adding extra work at the worst moment. | Zen.ModLib's version doesn't run while Network's scheduler is active. If you turn off `Adaptive ZDO Scheduler` or `Enable Networking Improvements` in Network's config, Zen.ModLib's version runs again as long as its own setting is still on. |
+
+**With ValheimPerformanceOptimizations**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| Zen.ModLib's attack animation fix delays some animation changes, but ValheimPerformanceOptimizations treats those delayed changes as repeats and drops them before they reach the animator. | Zen.ModLib's fix runs first, allowing the delayed changes to reach the animator. |
+
+[What's patched in Zen.ModLib](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/Zen.ModLib.md)
+
+</details>
+
+<details>
+<summary><b>Performance</b>: nothing you'll notice in-game, the game just does less work</summary>
+
+- **Idle network sync.** Valheim repeatedly runs position and rotation sync checks on objects controlled by another player or the server, even after they have stopped moving. These checks are skipped for settled objects while nothing has changed, and resume whenever the object's state updates, ownership changes to or from your game, the object moves or its physics wakes back up.
+- **UI text refresh.** Whenever visible UI text is refreshed, Valheim collects every label under the panel, including the hidden ones, before discarding all of the hidden ones. Now only the visible labels are collected, allowing the same labels to be refreshed with less work.
+- **Ammo count on the hotbar.** Whenever the hotbar updates, My Little UI reformats and rewrites the ammo count text, even if the number hasn't changed. My Little UI now skips rewriting that text when the number is already the same. Bait still uses My Little UI's usual count.
+- **Rune lookups.** Whenever RuneMagic checks whether a piece is one of its runes, it reads the name of that piece again for every rune it checks. RuneMagic now only has to read the name once.
+
+What's patched in [Valheim](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/Valheim.md), [My Little UI](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/MyLittleUI.md) and [RuneMagic](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/RuneMagic.md)
+
+</details>
 
 ## Settings
 
-The settings for this mod are in `BepInEx/config/CrossModCompat.cfg`.
+The settings are in `BepInEx/config/CrossModCompat.cfg`.
 
 | Section | Setting | Default | What it does |
 | ------- | ------- | ------- | ------------ |
@@ -361,6 +853,15 @@ The settings for this mod are in `BepInEx/config/CrossModCompat.cfg`.
 
 ConditionalConfigSync gives the server control of this setting by default, but a server's ConditionalConfigSync policy can let each client choose. A change made in a configuration manager or received from the server will apply immediately.
 
+## Coming from DeepNorthCompat
+
+CrossModCompat is the successor to DeepNorthCompat under a new name. It has all of the same fixes, and your existing worlds and map pins carry over automatically, so filled pickaxe holes stay filled and pins keep their categories.
+
+- **Remove DeepNorthCompat.** When you switch, take DeepNorthCompat out of your mod pack. If DeepNorthCompat is still installed, CrossModCompat skips all of its own fixes so they don't run twice.
+- **Settings.** Settings are now read from `BepInEx/config/CrossModCompat.cfg`. If you changed anything in the old `DeepNorthCompat.cfg`, set it again in the new file.
+- **Diagnostics.** If you used `/dnc_mark` or `/dnc_report` in an older version of DeepNorthCompat, those commands moved to a separate mod called DiagLayer as `/dl_mark` and `/dl_report`.
+
 ## Report a problem
 
 To report a bug in CrossModCompat, open an issue at <https://github.com/Txlents/CrossModCompat/issues>.
+

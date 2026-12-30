@@ -3,6 +3,12 @@
 ## 1.0.8
 
 - The links to this mod's GitHub page now use its new address.
+- Fixes an issue where a change you made to the ground could count twice right after you got to an area.
+- Fixes an issue where precision raising from AdvancedTerrainModifiers raised the ground in a HearthBelow hole by at least 0.1 m when another player owned the area.
+- Fixes an issue where creatures could still appear in a base that hadn't loaded yet, inside the range you set in AzuWorkbenchTweaks, with ValheimCommunityPatch installed.
+- Fixes an error with MagicRevamp when you told a summon to follow you while you were at the summon limit.
+- Fixes an issue where the item you were dragging out of a chest came off your cursor when another player changed that chest with MultiUserChest installed.
+- Fixes an issue where you got an upgraded copy of an item from ReforgedPotential by dropping the item while its upgrade was running.
 
 ## 1.0.7
 
@@ -17,7 +23,7 @@
 - Supports ValheimCommunityPatch 0.52.2.
 - Supports ValheimPerformanceOptimizations 2.5.3.
 - Fixes an issue where animals and boats that another mod brings through a portal with you could get left behind.
-- Fixes an issue where items could disappear or come back when two players used the same chest or boat, or when you opened a chest right after someone else closed it.
+- Fixes an issue where items could disappear or come back when two players used the same chest or boat, or when you opened a chest right after another player closed it.
 - Fixes an issue where Ctrl-clicking an item deleted it if the server or another player had just taken over the chest you had open.
 - Fixes an issue where your changes to the ground got lost right after another player left.
 - Fixes an issue where two players using AdvancedTerrainModifiers next to each other could undo each other's work.
@@ -26,16 +32,16 @@
 - Fixes an issue where distant land from FarLands could stay hidden after you left a dungeon.
 - Fixes an issue where grass near a HearthBelow hole could end up buried or floating after you raised or lowered the ground.
 - Fixes an issue where ImpactfulSkills ignored the Voyager skill of everyone else on your boat.
-- Fixes an issue where MagicRevamp's key for the next spell also opened Valheim's quick menu.
+- Fixes an issue where MagicRevamp's key for the next spell also opened Valheim's radial menu.
 - Fixes an issue where the name of your MagicRevamp spell was missing after you left a world and joined again.
 - Fixes an issue where MagicRevamp's woodcutting and mining spells did little or no damage to trees and rocks near other players.
 - Fixes an issue where you couldn't send your MagicRevamp summons away after coming back to them, and other players could.
 - Fixes an issue where items disappeared when you put them into a certain slot of a chest on a dedicated server with MultiUserChest installed.
-- Fixes an issue where eating from a chest could delete an item that someone else was putting in with MultiUserChest installed.
+- Fixes an issue where eating from a chest could delete an item that another player was putting in with MultiUserChest installed.
 - Fixes errors in My Little UI and OdinArchitect when what you're looking at disappears.
 - Fixes errors from NoSmokeStayLit when you leave a world or the server shuts down.
 - Fixes an issue where other players could still see the old look of an OdinShip ship after you changed it.
-- Fixes an issue where OdinShip's G and T keys also opened Valheim's quick menu and emote menu.
+- Fixes an issue where OdinShip's G and T keys also opened Valheim's radial menu and emote menu.
 - Fixes an issue where you could plant a whole grid for free with PlantEasily after picking something up.
 - Fixes an issue where QuickTeleport left you on the loading screen forever when you went to a portal that faces a slope.
 - Fixes an issue where you got an upgrade from ReforgedPotential for free by dropping your idol while it was running.
