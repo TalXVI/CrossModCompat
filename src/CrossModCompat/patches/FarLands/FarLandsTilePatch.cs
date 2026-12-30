@@ -5,10 +5,9 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // The game tells every piece of land when you go indoors. FarLands' tiles sign up for that before they're ever
-    // switched on, and Unity doesn't tell an object that was never on that it's being destroyed, so spare tiles that
-    // get thrown away never sign off. At the next door the game trips over the dead one, everybody after it misses
-    // the news, and the distant land stays hidden.
+    // FarLands' tiles sign up to hear when you go indoors before they're ever switched on, and Unity doesn't tell an
+    // object that was never on that it's being destroyed. So a spare tile that gets thrown away never signs off, the
+    // game trips over it at the next door, and all the distant land after it stays hidden.
     internal static class FarLandsTilePatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("FarLands.Tiles");

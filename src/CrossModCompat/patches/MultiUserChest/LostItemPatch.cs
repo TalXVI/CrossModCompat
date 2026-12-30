@@ -4,12 +4,8 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // MUC has whoever owns the chest put your things in, and then tells you that they're in there. On a dedicated
-    // server the game only saves the chest after something like that when there's a player, and there isn't one.
-    // So the item is gone as soon as the chest loads again.
-    //
-    // Eating straight out of the chest has the owner take one out of the slot you clicked. If it holds something else
-    // by then, or you're full by now, you never get it.
+    // MUC has whoever owns the chest put your things in. A dedicated server doesn't save the chest after that, because
+    // the game only does it when there's a player. So the item is gone as soon as the chest loads again.
     internal static class LostItemPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("MultiUserChest.LostItems");
@@ -70,6 +66,8 @@ namespace CrossModCompat
                 m.Changed(__0, false, false);
         }
 
+        // The owner just takes one out of the slot you clicked. If it holds something else by then, or you're full by
+        // now, MUC throws it away
         private static void KeepWhatYouCantEat(object __0)
         {
             Player player = Player.m_localPlayer;

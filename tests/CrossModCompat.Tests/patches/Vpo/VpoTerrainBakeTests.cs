@@ -1,8 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using CrossModCompat;
@@ -27,18 +25,10 @@ public sealed class VpoTerrainBakeTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        string? path = Directory
-            .GetFiles(
-                Path.Combine(Program.Profile, "BepInEx/plugins"),
-                "ValheimPerformanceOptimizations.dll",
-                SearchOption.AllDirectories
-            )
-            .SingleOrDefault();
-
-        if (path == null)
+        vpo = Program.Load("ValheimPerformanceOptimizations.dll");
+        if (vpo == null)
             return;
 
-        vpo = Assembly.LoadFrom(path);
         rebuild = AccessTools.Method(typeof(Heightmap), "RebuildCollisionMesh");
         instance = AccessTools.Field(vpo.GetType(Patches + "VPOTerrainCollisionBaker", true), "_instance");
         previous = instance.GetValue(null);

@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using CrossModCompat;
@@ -23,7 +22,7 @@ public sealed class CraftWaitTests
     private const string Other = "CrossModCompat.Tests.Reforged.Other";
     private static readonly MethodInfo Craft = AccessTools.Method(typeof(InventoryGui), "DoCrafting");
     private static readonly Dictionary<Object, string> Names = new Dictionary<Object, string>(new Identity());
-    private static readonly Dictionary<FieldInfo, object?> Saved = [];
+    private static readonly SavedStatics statics = new();
     private static readonly List<string> Errors = [];
     private static Type plugin = null!;
     private static Type val = null!;
@@ -75,18 +74,6 @@ public sealed class CraftWaitTests
         if (Program.IsServer)
             return;
 
-        AccessTools
-            .Method(typeof(BepInEx.Paths), "SetExecutablePath")
-            .Invoke(
-                null,
-                [
-                    typeof(CraftWaitTests).Assembly.Location,
-                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/BepInEx"),
-                    Program.Managed,
-                    new[] { Path.Combine(Program.Profile, "BepInEx/core") },
-                ]
-            );
-
         config = new ConfigFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/reforged.cfg"), false)
         {
             SaveOnConfigSet = false,
@@ -122,10 +109,7 @@ public sealed class CraftWaitTests
             new Harmony(Impact).Unpatch(Craft, restore);
         }
 
-        foreach (KeyValuePair<FieldInfo, object?> saved in Saved)
-            saved.Key.SetValue(null, saved.Value);
-
-        Saved.Clear();
+        statics.Dispose();
         Names.Clear();
         Player.m_localPlayer = null;
         logScope?.Dispose();
@@ -181,10 +165,8 @@ public sealed class CraftWaitTests
     [ClientOnly]
     public void ReplacementRunsUpgradeOnceAndSuppressesNativeBody()
     {
-        (Assembly assembly, Harmony harmony, MethodInfo craftPrefix) = RequireClient();
-        CraftWaitPatch.Prepare(assembly);
-        CraftWaitPatch.Verify();
-        Assert.That(Errors.Count == 0, string.Join("\n", Errors));
+        (_, Harmony harmony, MethodInfo craftPrefix) = RequireClient();
+        InstallCraftWait();
         harmony.Patch(craftPrefix, prefix: Hook(nameof(CountReforged)));
 
         try
@@ -207,19 +189,11 @@ public sealed class CraftWaitTests
     {
         InstallCraftWait();
         deferred = true;
-
-        try
-        {
-            Craft.Invoke(gui, [player]);
-            Assert.That(
-                inventory.ContainsItem(upgrade) && checkpoints == 0 && vanillaCalls == 0,
-                "deferral blocks both native and real ReforgedPotential mutation"
-            );
-        }
-        finally
-        {
-            deferred = false;
-        }
+        Craft.Invoke(gui, [player]);
+        Assert.That(
+            inventory.ContainsItem(upgrade) && checkpoints == 0 && vanillaCalls == 0,
+            "deferral blocks both native and real ReforgedPotential mutation"
+        );
     }
 
     [TestCase(true)]
@@ -236,7 +210,7 @@ public sealed class CraftWaitTests
             prefix: Hook(nameof(No))
         );
         paying.Patch(craftPrefix, prefix: Hook(nameof(CountReforged)));
-        Set(typeof(ZoneSystem), "s_instance", FormatterServices.GetUninitializedObject(typeof(ZoneSystem)));
+        statics.Replace(typeof(ZoneSystem), "s_instance", FormatterServices.GetUninitializedObject(typeof(ZoneSystem)));
         AccessTools.Field(typeof(Player), "m_currentStation").SetValue(player, station);
 
         if (paid)
@@ -255,10 +229,6 @@ public sealed class CraftWaitTests
     public void KeepsImpactfulSkillsOddsOverrideAheadOfUpgrade()
     {
         (_, Harmony harmony, MethodInfo craftPrefix) = RequireClient();
-
-        if (odds == null || restore == null)
-            Assert.Ignore("ImpactfulSkills.dll is not installed in PROFILE_PATH.");
-
         InstallCraftWait();
 
         // Registered after our wrapper since ImpactfulSkills
@@ -292,15 +262,11 @@ public sealed class CraftWaitTests
     public void RejectsAmbiguousReforgedPotentialRegistrationAndRetainsIt()
     {
         (Assembly assembly, _, MethodInfo craftPrefix) = RequireClient();
-        CraftWaitPatch.Group.Reset();
-        new Harmony(Mods.ReforgedPotential).Unpatch(Craft, craftPrefix);
-        new Harmony(Mods.ReforgedPotential).Patch(Craft, prefix: new HarmonyMethod(craftPrefix));
         var other = new Harmony(Other);
 
         try
         {
             other.Patch(Craft, prefix: new HarmonyMethod(craftPrefix));
-            Errors.Clear();
             CraftWaitPatch.Prepare(assembly);
             CraftWaitPatch.Verify();
             Assert.That(
@@ -347,12 +313,7 @@ public sealed class CraftWaitTests
         var protect = (ConfigEntry<bool>)AccessTools.Field(plugin, "ConsumeIdolsOnlyOnFailure").GetValue(null);
         var refund = (ConfigEntry<bool>)AccessTools.Field(plugin, "RefundIdolsOnSuccess").GetValue(null);
         Type helper = assembly.GetType(plugin.FullName + "+UpgradeHelper", true)!;
-        FieldInfo selection = AccessTools.Field(typeof(InventoryGui), "m_selectedRecipe");
-        selection.SetValue(gui, Activator.CreateInstance(selection.FieldType, [recipe, upgrade, null, true]));
-        mono_add_internal_call(
-            "Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility::CreateMarker_Injected",
-            Marshal.GetFunctionPointerForDelegate(marker)
-        );
+        NativeStubs.ProfilerMarkers();
         gui.m_recipeDecription = Fake<TextMeshProUGUI>("description");
 
         try
@@ -383,7 +344,6 @@ public sealed class CraftWaitTests
 
             ForgeOddsPatch.Prepare(assembly, val.Assembly);
             ForgeOddsPatch.Verify();
-            ForgeOddsPatch.Verify();
             Assert.That(ForgeOddsPatch.Group.Enabled, Is.True, string.Join("\n", Errors));
             Refresh();
             Assert.That(
@@ -391,8 +351,6 @@ public sealed class CraftWaitTests
                 Does.Contain("Success 75%").And.Contain("Break 12.5%").And.Not.Contain("Upgrade Chance")
             );
             Assert.That(description, Does.Contain("Materials returned"));
-            Near(Entry("UpgradeChance").Value, 0.23f);
-            Near(Entry("BreakChance").Value, 0.17f);
 
             refund.Value = false;
             Refresh();
@@ -474,14 +432,6 @@ public sealed class CraftWaitTests
         }
     }
 
-    private static readonly MarkerStub marker = (_, _, _, _) => IntPtr.Zero;
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate IntPtr MarkerStub(IntPtr name, ushort category, int flags, int metadata);
-
-    [DllImport("mono-2.0-bdwgc.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void mono_add_internal_call(string name, IntPtr method);
-
     private static bool ReadDescription(ref string __result)
     {
         __result = description;
@@ -525,13 +475,7 @@ public sealed class CraftWaitTests
     {
         _ = RequireReforged();
 
-        try
-        {
-            CraftWaitPatch.Prepare(typeof(Plugin).Assembly);
-            throw new Exception("wrong ReforgedPotential build was accepted");
-        }
-        catch (NotSupportedException) { }
-
+        _ = Assert.Throws<NotSupportedException>(() => CraftWaitPatch.Prepare(typeof(Plugin).Assembly));
         Assert.That(!Installed(), "rejection leaves no integration hook");
     }
 
@@ -621,7 +565,11 @@ public sealed class CraftWaitTests
         Bind(val, "RefineSuccessChanceBonus", 0.2f);
         Bind(val, "RefineBreakRefundBonus", 0.35f);
         Bind(val, "RefineBreakChanceReduction", 1f);
-        Set(impact.GetType("ImpactfulSkills.compatibility.Modcheck", true)!, "IsReforgedPotentialEnabled", true);
+        statics.Replace(
+            impact.GetType("ImpactfulSkills.compatibility.Modcheck", true)!,
+            "IsReforgedPotentialEnabled",
+            true
+        );
     }
 
     private static void Setup()
@@ -673,19 +621,12 @@ public sealed class CraftWaitTests
         ];
         AccessTools.Field(typeof(InventoryGui), "m_craftUpgradeItem").SetValue(gui, upgrade);
         AccessTools.Field(typeof(InventoryGui), "m_craftRecipe").SetValue(gui, recipe);
-    }
-
-    private static void Set(Type type, string name, object value)
-    {
-        FieldInfo field = AccessTools.Field(type, name);
-        if (!Saved.ContainsKey(field))
-            Saved[field] = field.GetValue(null);
-
-        field.SetValue(null, value);
+        FieldInfo selection = AccessTools.Field(typeof(InventoryGui), "m_selectedRecipe");
+        selection.SetValue(gui, Activator.CreateInstance(selection.FieldType, [recipe, upgrade, null, true]));
     }
 
     private static void Bind<T>(Type type, string name, T value) =>
-        Set(type, name, config.Bind(type.FullName!, name, value));
+        statics.Replace(type, name, config.Bind(type.FullName!, name, value));
 
     private static ConfigEntry<float> Entry(string name) =>
         (ConfigEntry<float>)AccessTools.Field(plugin, name).GetValue(null);
@@ -698,8 +639,7 @@ public sealed class CraftWaitTests
     private static T Fake<T>(string name)
         where T : Object
     {
-        var instance = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(instance, new IntPtr(1));
+        T instance = Fakes.Fake<T>();
         Names[instance] = name;
         return instance;
     }

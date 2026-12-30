@@ -29,7 +29,6 @@ namespace CrossModCompat
         );
 
         private static readonly Dictionary<ZDOID, Container> containers = [];
-        private static readonly Dictionary<Inventory, Container> inventories = [];
         private static readonly Dictionary<ZDOID, (uint Revision, string Hash)> hashes = [];
 
         internal static void Install(Assembly? crafty)
@@ -78,11 +77,7 @@ namespace CrossModCompat
         internal static Container? Find(ZDOID id) =>
             containers.TryGetValue(id, out Container chest) && LiveZdo(chest) != null ? chest : null;
 
-        internal static Container? Find(Inventory inventory) =>
-            inventories.TryGetValue(inventory, out Container chest) && LiveZdo(chest) != null ? chest : null;
-
         internal static Container[] Containers => containers.Values.Where(chest => LiveZdo(chest) != null).ToArray();
-        internal static int Count => containers.Count;
 
         internal static void Refresh(Container chest)
         {
@@ -125,7 +120,6 @@ namespace CrossModCompat
             views[nview] = __instance;
             ids[__instance] = id;
             containers[id] = __instance;
-            inventories[__instance.GetInventory()] = __instance;
             ChestHandoff.Register(__instance, nview);
         }
 
@@ -137,7 +131,6 @@ namespace CrossModCompat
             ZDOID id = ids[chest];
             views.Remove(__instance);
             ids.Remove(chest);
-            inventories.Remove(chest.GetInventory());
             hashes.Remove(id);
 
             if (containers.TryGetValue(id, out Container current) && ReferenceEquals(current, chest))
@@ -149,7 +142,6 @@ namespace CrossModCompat
             views.Clear();
             ids.Clear();
             containers.Clear();
-            inventories.Clear();
             hashes.Clear();
         }
 

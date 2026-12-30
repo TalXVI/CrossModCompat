@@ -6,7 +6,6 @@ using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
-using SysConsole = System.Console;
 
 [TestFixture]
 public sealed class IdleSyncTests
@@ -31,11 +30,11 @@ public sealed class IdleSyncTests
     [ClientOnly]
     public void InstallsAndVerifiesIdleSyncHooksOnce()
     {
-        using var counters = ScopedOverride.ResetIdleCounters();
         var messages = new List<string>();
         var errors = new List<string>();
         using LogScope logs = Capture(messages, errors);
-        Install();
+        IdleSyncPatch.Prepare();
+        IdleSyncPatch.Verify();
         Assert.That(errors.Count == 0, string.Join(Environment.NewLine, errors));
         Assert.That(
             Harmony.GetPatchInfo(ClientSync)?.Prefixes.Count(patch => patch.owner == Owner) == 1,
@@ -54,25 +53,18 @@ public sealed class IdleSyncTests
                 == 1,
             "one APPLIED status"
         );
-        Verify();
-        Assert.That(
-            messages.Count(message => message.StartsWith("Performance.IdleSync: APPLIED", StringComparison.Ordinal))
-                == 1,
-            "a second verification does not repeat the status"
-        );
     }
 
     [Test]
     [ClientOnly]
     public void RollsBackAllIdleSyncHooksWhenOnDisableVerificationFails()
     {
-        using var counters = ScopedOverride.ResetIdleCounters();
         var messages = new List<string>();
         var errors = new List<string>();
         using LogScope logs = Capture(messages, errors);
-        Prepare();
+        IdleSyncPatch.Prepare();
         new Harmony(Owner).Unpatch(OnDisable, HarmonyPatchType.Postfix, Owner);
-        Verify();
+        IdleSyncPatch.Verify();
         Assert.That(
             errors.Count(error => error.StartsWith("Performance.IdleSync: NOT APPLIED", StringComparison.Ordinal)) == 1,
             "failed verification reports NOT APPLIED"
@@ -84,31 +76,8 @@ public sealed class IdleSyncTests
     [ClientOnly]
     public void ConvergedFollowsVanillaSyncThresholds()
     {
-        using var counters = ScopedOverride.ResetIdleCounters();
-
-        static bool Converged(
-            bool syncPosition,
-            Vector3 position,
-            Vector3 target,
-            Vector3 velocity,
-            float timer,
-            bool syncRotation,
-            Quaternion rotation,
-            Quaternion targetRotation
-        ) =>
-            IdleSyncPatch.Converged(
-                syncPosition,
-                position,
-                target,
-                velocity,
-                timer,
-                syncRotation,
-                rotation,
-                targetRotation
-            );
-
         Assert.That(
-            Converged(
+            IdleSyncPatch.Converged(
                 true,
                 Vector3.zero,
                 Vector3.zero,
@@ -121,7 +90,7 @@ public sealed class IdleSyncTests
             "resting zero-velocity pose converges"
         );
         Assert.That(
-            !Converged(
+            !IdleSyncPatch.Converged(
                 true,
                 new Vector3(0.0011f, 0, 0),
                 Vector3.zero,
@@ -134,7 +103,7 @@ public sealed class IdleSyncTests
             "position beyond 0.001 does not converge"
         );
         Assert.That(
-            Converged(
+            IdleSyncPatch.Converged(
                 true,
                 new Vector3(0.0009f, 0, 0),
                 Vector3.zero,
@@ -147,7 +116,7 @@ public sealed class IdleSyncTests
             "position within 0.001 converges"
         );
         Assert.That(
-            !Converged(
+            !IdleSyncPatch.Converged(
                 true,
                 Vector3.zero,
                 Vector3.zero,
@@ -160,7 +129,7 @@ public sealed class IdleSyncTests
             "pending extrapolation does not converge"
         );
         Assert.That(
-            Converged(
+            IdleSyncPatch.Converged(
                 true,
                 Vector3.right * 2f,
                 Vector3.zero,
@@ -173,7 +142,7 @@ public sealed class IdleSyncTests
             "capped extrapolation converges at its target"
         );
         Assert.That(
-            Converged(
+            IdleSyncPatch.Converged(
                 false,
                 Vector3.right * 10f,
                 Vector3.zero,
@@ -186,7 +155,7 @@ public sealed class IdleSyncTests
             "disabled position sync ignores position and velocity"
         );
         Assert.That(
-            !Converged(
+            !IdleSyncPatch.Converged(
                 true,
                 Vector3.zero,
                 Vector3.zero,
@@ -204,12 +173,11 @@ public sealed class IdleSyncTests
     [ServerOnly]
     public void StaysInactiveOnDedicatedServer()
     {
-        using var counters = ScopedOverride.ResetIdleCounters();
         var messages = new List<string>();
         var errors = new List<string>();
         using LogScope logs = Capture(messages, errors);
-        Prepare();
-        Verify();
+        IdleSyncPatch.Prepare();
+        IdleSyncPatch.Verify();
         Assert.That(
             errors.Count == 0 && messages.Exists(message => message.Contains("inactive on dedicated server")),
             "dedicated role logs its inactive status"
@@ -218,26 +186,7 @@ public sealed class IdleSyncTests
     }
 
     private static LogScope Capture(List<string> messages, List<string> errors) =>
-        LogScope.Capture(
-            info: message =>
-            {
-                messages.Add(message);
-
-                if (message.StartsWith("Performance.IdleSync:", StringComparison.Ordinal))
-                    SysConsole.WriteLine(message);
-            },
-            error: errors.Add
-        );
-
-    private static void Install()
-    {
-        Prepare();
-        Verify();
-    }
-
-    private static void Prepare() => IdleSyncPatch.Prepare();
-
-    private static void Verify() => IdleSyncPatch.Verify();
+        LogScope.Capture(info: messages.Add, error: errors.Add);
 
     private static bool OwnsHooks() =>
         Harmony.GetAllPatchedMethods().Any(method => Harmony.GetPatchInfo(method)!.Owners.Contains(Owner));

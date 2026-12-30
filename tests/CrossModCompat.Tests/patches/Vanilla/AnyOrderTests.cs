@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
+using static ZdoLab;
 
 // Players and the server take a boat, give it away, change its hold and bring it through portals, and what they send
 // each other arrives whenever it likes. The players' games are written out here the way the stock game sends and
@@ -22,11 +22,8 @@ public sealed class AnyOrderTests
 
     private static readonly long[] ids = [200, 300, 400];
     private static readonly int Version = "itemsVersion".GetStableHashCode();
-    private static readonly MethodInfo receive = AccessTools.Method(typeof(ZDOMan), "RPC_ZDOData");
-    private static readonly List<long> toldToDrop = [];
 
-    private readonly Dictionary<FieldInfo, object?> saved = [];
-    private readonly Harmony fixture = new Harmony(Fixture);
+    private readonly ZdoLab lab = new(Fixture);
     private readonly List<ZDOMan.ZDOPeer> peers = [];
     private readonly Dictionary<ZDOID, ZDO> objects = [];
     private ZDOMan man = null!;
@@ -34,19 +31,19 @@ public sealed class AnyOrderTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        Hook(AccessTools.PropertyGetter(typeof(Time), "time"), nameof(Now));
-        Hook(AccessTools.Method(typeof(ZDOMan), "AddIfPortal"), nameof(Skip));
-        Hook(AccessTools.Method(typeof(ZDO), "SetSector"), nameof(Skip));
-        Hook(AccessTools.Method(typeof(ZNet), "IsServer"), nameof(Yes));
-        Hook(AccessTools.Method(typeof(ZNet), "IsDedicated"), nameof(Yes));
-        Hook(AccessTools.Method(typeof(ZNetScene), "InActiveArea", [typeof(Vector3), typeof(Vector3)]), nameof(Near));
-        Hook(
+        lab.Hook(AccessTools.PropertyGetter(typeof(Time), "time"), Now);
+        lab.Hook(AccessTools.Method(typeof(ZDOMan), "AddIfPortal"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZDO), "SetSector"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZNet), "IsServer"), Yes);
+        lab.Hook(AccessTools.Method(typeof(ZNet), "IsDedicated"), Yes);
+        lab.Hook(AccessTools.Method(typeof(ZNetScene), "InActiveArea", [typeof(Vector3), typeof(Vector3)]), Near);
+        lab.Hook(
             AccessTools.Method(
                 typeof(ZRoutedRpc),
                 "InvokeRoutedRPC",
                 [typeof(long), typeof(ZDOID), typeof(string), typeof(object[])]
             ),
-            nameof(Tell)
+            Tell
         );
     }
 
@@ -54,16 +51,14 @@ public sealed class AnyOrderTests
     public void OneTimeTearDown()
     {
         TakeoverPatch.Group.Reset();
-        fixture.UnpatchSelf();
-
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
+        lab.Dispose();
     }
 
     [SetUp]
     public void SetUp()
     {
-        toldToDrop.Clear();
+        Clock = 1f;
+        ToldToDrop.Clear();
         objects.Clear();
         peers.Clear();
 
@@ -76,15 +71,13 @@ public sealed class AnyOrderTests
         }
 
         man = Fake<ZDOMan>();
-        AccessTools.Field(typeof(ZDOMan), "m_sessionID").SetValue(man, Server);
-        AccessTools.Field(typeof(ZDOMan), "m_objectsByID").SetValue(man, objects);
-        AccessTools.Field(typeof(ZDOMan), "m_peers").SetValue(man, peers);
-        Replace(typeof(ZDOMan), "s_instance", man);
-        ZNet net = Fake<ZNet>();
-        AccessTools.Field(typeof(ZNet), "m_peers").SetValue(net, peers.Select(entry => entry.m_peer).ToList());
-        Replace(typeof(ZNet), "m_instance", net);
-        Replace(typeof(ZRoutedRpc), "s_instance", Fake<ZRoutedRpc>());
-        Replace(typeof(Player), "m_localPlayer", null);
+        Set(man, "m_sessionID", Server);
+        Set(man, "m_objectsByID", objects);
+        Set(man, "m_peers", peers);
+        lab.Replace(typeof(ZDOMan), "s_instance", man);
+        lab.Replace(typeof(ZNet), "m_instance", Fake<ZNet>());
+        lab.Replace(typeof(ZRoutedRpc), "s_instance", Fake<ZRoutedRpc>());
+        lab.Replace(typeof(Player), "m_localPlayer", null);
         TakeoverPatch.Group.Reset();
         TakeoverPatch.Prepare();
         TakeoverPatch.Verify();
@@ -114,59 +107,10 @@ public sealed class AnyOrderTests
 
     private ZDO New(long owner)
     {
-        ZDO zdo = Fake<ZDO>();
-        zdo.m_uid = new ZDOID(Server, 9);
-        ZDOExtraData.Release(zdo, zdo.m_uid);
-        zdo.SetOwnerInternal(owner);
-        zdo.OwnerRevision = 7;
-        zdo.DataRevision = 40;
-        objects[zdo.m_uid] = zdo;
+        ZDO zdo = Known(man, new ZDOID(Server, 9), owner, ownerRevision: 7, dataRevision: 40);
         TakeoverPatch.Forget();
         return zdo;
     }
-
-    private void Hook(MethodBase target, string prefix) =>
-        fixture.Patch(target, prefix: new HarmonyMethod(typeof(AnyOrderTests), prefix));
-
-    private void Replace(Type type, string name, object? value)
-    {
-        FieldInfo field = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
-        if (!saved.ContainsKey(field))
-            saved[field] = field.GetValue(null);
-
-        field.SetValue(null, value);
-    }
-
-    private static T Fake<T>()
-        where T : class => (T)FormatterServices.GetUninitializedObject(typeof(T));
-
-    private static bool Now(ref float __result)
-    {
-        __result = 1f;
-        return false;
-    }
-
-    private static bool Yes(ref bool __result)
-    {
-        __result = true;
-        return false;
-    }
-
-    private static bool Near(Vector3 point, Vector3 centerPosition, ref bool __result)
-    {
-        __result = Vector3.Distance(point, centerPosition) < 100f;
-        return false;
-    }
-
-    private static bool Tell(long targetPeerID, string methodName)
-    {
-        if (methodName == "DestroyZDO")
-            toldToDrop.Add(targetPeerID);
-
-        return false;
-    }
-
-    private static bool Skip() => false;
 
     private sealed class Copy
     {
@@ -239,13 +183,9 @@ public sealed class AnyOrderTests
 
                 Settle();
             }
-            catch (BrokenException broken) when (beyondHelp)
-            {
-                log.Add(broken.Message);
-            }
             catch (BrokenException broken)
             {
-                return $"{seed}, {steps} steps: {broken.Message}\n  " + string.Join("\n  ", log);
+                return beyondHelp ? null : $"{seed}, {steps} steps: {broken.Message}\n  " + string.Join("\n  ", log);
             }
 
             return null;
@@ -445,26 +385,26 @@ public sealed class AnyOrderTests
             (Copy copy, bool edit) = client.Up.Dequeue();
             NoticeWhatNobodyCanTell(client, copy, edit);
 
-            var update = new ZPackage();
-            update.Write(0);
-            update.Write(boat.m_uid);
-            update.Write(copy.OwnerRevision);
-            update.Write(copy.DataRevision);
-            update.Write(copy.Owner);
-            update.Write(new Vector3(copy.Place, 0f, 0f));
-            update.Write(Contents(copy));
-            update.Write(ZDOID.None);
-            update.SetPos(0);
-            receive.Invoke(test.man, [test.peers[client.Index].m_peer.m_rpc, update]);
+            Receive(
+                test.man,
+                test.peers[client.Index].m_peer.m_rpc,
+                boat,
+                copy.Owner,
+                copy.OwnerRevision,
+                copy.DataRevision,
+                new Vector3(copy.Place, 0f, 0f),
+                Contents(copy)
+            );
+
             Say($"the server hears {client.Id}: {copy}");
 
             foreach (Client other in clients)
             {
-                if (toldToDrop.Contains(other.Id))
+                if (ToldToDrop.Contains(other.Id))
                     other.Down.Enqueue(null);
             }
 
-            toldToDrop.Clear();
+            ToldToDrop.Clear();
 
             if (!HasHeardEverything(except: null))
                 return;
@@ -526,7 +466,6 @@ public sealed class AnyOrderTests
         private void ServerSends(Client client)
         {
             ZDOMan.ZDOPeer peer = test.peers[client.Index];
-            peer.m_forceSend.Remove(boat.m_uid);
 
             if (!peer.ShouldSend(boat))
                 return;

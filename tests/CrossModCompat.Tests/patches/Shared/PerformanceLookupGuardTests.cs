@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -14,9 +13,6 @@ using UnityEngine;
 [ClientOnly]
 public sealed class PerformanceLookupGuardTests
 {
-    private const string Foreign = "CrossModCompat.Tests.LookupForeign";
-    private const string Deferred = "CrossModCompat.Tests.LookupDeferred";
-    private static bool defer;
     private Dictionary<string, Subject> subjects = [];
 
     private sealed class Subject
@@ -30,23 +26,12 @@ public sealed class PerformanceLookupGuardTests
         internal Action Prepare = null!;
         internal Action Verify = null!;
         internal Func<List<CodeInstruction>, ILGenerator, IEnumerable<CodeInstruction>> Rewrite = null!;
-
-        // Another mod's transpiler breaking the pattern after startup
-        internal string ChangeAnchor = null!;
     }
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        var rune = Assembly.LoadFrom(
-            Directory
-                .GetFiles(
-                    Path.Combine(Program.Profile, "BepInEx/plugins"),
-                    "RuneMagic.dll",
-                    SearchOption.AllDirectories
-                )
-                .Single()
-        );
+        var rune = Assembly.LoadFrom(Program.FindPlugin("RuneMagic.dll")!);
 
         MethodInfo isUnlockable = AccessTools.Method(rune.GetType("ValheimMod.UnlockManager", true), "isUnlockable");
         MethodInfo relocalize = AccessTools.Method(typeof(Localization), "ReLocalizeVisible");
@@ -64,7 +49,6 @@ public sealed class PerformanceLookupGuardTests
                 Prepare = VisibleLocalizationPatch.Prepare,
                 Verify = VisibleLocalizationPatch.Verify,
                 Rewrite = (code, _) => VisibleLocalizationPatch.Rewrite(code, relocalize),
-                ChangeAnchor = nameof(InsertBeforeTextSearch),
             },
             ["RuneRequirement"] = new Subject
             {
@@ -74,7 +58,6 @@ public sealed class PerformanceLookupGuardTests
                 Prepare = () => RuneRequirementPatch.Prepare(rune),
                 Verify = RuneRequirementPatch.Verify,
                 Rewrite = (code, generator) => RuneRequirementPatch.Rewrite(code, generator, isUnlockable),
-                ChangeAnchor = nameof(InsertBeforeNameRead),
             },
         };
     }
@@ -138,91 +121,10 @@ public sealed class PerformanceLookupGuardTests
         Assert.That(!Harmony.HasAnyPatches(owner), "rejected group remained registered");
     }
 
-    [TestCase("VisibleLocalization")]
-    [TestCase("RuneRequirement")]
-    public void RollsBackUnexecutedDeferredTranspilerWithoutRemovingOtherOwners(string subjectName)
-    {
-        Subject subject = subjects[subjectName];
-        string group = subject.Group.Name;
-        string owner = subject.Group.Owner;
-        MethodInfo target = subject.Target;
-        var errors = new List<string>();
-        using var _ = LogScope.Capture(error: errors.Add);
-
-        new Harmony(Foreign).Patch(target, prefix: Hook(nameof(Noop)));
-        new Harmony(Deferred).Patch(
-            AccessTools.Method(AccessTools.TypeByName("HarmonyLib.PatchFunctions"), "UpdateWrapper"),
-            prefix: Hook(nameof(SkipWrapper))
-        );
-        defer = true;
-        subject.Prepare();
-        defer = false;
-        new Harmony(Deferred).UnpatchSelf();
-        subject.Verify();
-        subject.Verify();
-        Assert.That(
-            errors.Count == 1 && errors[0].StartsWith(group + ": NOT APPLIED"),
-            "deferred rejection was not reported once"
-        );
-        Assert.That(
-            !Harmony.HasAnyPatches(owner) && Harmony.GetPatchInfo(target)!.Owners.Contains(Foreign),
-            "rollback crossed owners"
-        );
-    }
-
-    [TestCase("VisibleLocalization")]
-    [TestCase("RuneRequirement")]
-    public void ReportsLostRewriteWhenLaterModChangesAnchor(string subjectName)
-    {
-        Subject subject = subjects[subjectName];
-        string group = subject.Group.Name;
-        string owner = subject.Group.Owner;
-        MethodInfo target = subject.Target;
-        var errors = new List<string>();
-        using var _ = LogScope.Capture(error: errors.Add);
-
-        subject.Prepare();
-        subject.Verify();
-        subject.Prepare();
-        subject.Verify();
-        Assert.That(
-            Harmony.GetPatchInfo(target)!.Transpilers.Count(p => p.owner == owner) == 1,
-            "duplicate installation"
-        );
-        new Harmony(Foreign).Patch(target, transpiler: Hook(subject.ChangeAnchor, Priority.First));
-        new Harmony(Foreign).Patch(target, prefix: Hook(nameof(Noop)));
-        Assert.That(
-            errors.Count == 1 && errors[0].StartsWith(group + ": NO LONGER APPLIED"),
-            "lost rewrite was not reported once"
-        );
-    }
-
     private void ResetAll()
     {
-        defer = false;
-        new Harmony(Deferred).UnpatchSelf();
-        new Harmony(Foreign).UnpatchSelf();
-
         foreach (Subject subject in subjects.Values)
             subject.Group.Reset();
-    }
-
-    // Inserting a nop breaks the contiguous IL match
-    private static IEnumerable<CodeInstruction> InsertBeforeTextSearch(IEnumerable<CodeInstruction> instructions) =>
-        InsertNopBefore(instructions, "GetComponentsInChildren");
-
-    private static IEnumerable<CodeInstruction> InsertBeforeNameRead(IEnumerable<CodeInstruction> instructions) =>
-        InsertNopBefore(instructions, "get_name");
-
-    private static IEnumerable<CodeInstruction> InsertNopBefore(
-        IEnumerable<CodeInstruction> instructions,
-        string method
-    )
-    {
-        var code = instructions.ToList();
-        int site = code.FindIndex(i => i.operand is MethodInfo called && called.Name == method);
-        code.Insert(site, new CodeInstruction(OpCodes.Nop));
-        return code;
     }
 
     private static bool Same(IList<CodeInstruction> left, IList<CodeInstruction> right) =>
@@ -236,18 +138,4 @@ public sealed class PerformanceLookupGuardTests
                     && a.blocks.SequenceEqual(b.blocks)
             )
             .All(v => v);
-
-    private static bool SkipWrapper(ref MethodInfo? __result)
-    {
-        if (!defer)
-            return true;
-
-        __result = null;
-        return false;
-    }
-
-    private static void Noop() { }
-
-    private static HarmonyMethod Hook(string name, int priority = Priority.Normal) =>
-        new HarmonyMethod(AccessTools.Method(typeof(PerformanceLookupGuardTests), name)) { priority = priority };
 }

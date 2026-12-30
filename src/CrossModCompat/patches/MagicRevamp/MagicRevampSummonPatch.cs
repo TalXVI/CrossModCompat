@@ -115,7 +115,7 @@ namespace CrossModCompat
             if (!Group.Enabled)
                 return view.IsOwner();
 
-            // Summoned before you had this fix
+            // Summoned before you had this fix, or by somebody who doesn't have it
             long caster = view.GetZDO().GetLong(CasterKey);
             if (caster == 0)
                 return view.IsOwner();

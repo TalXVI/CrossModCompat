@@ -8,26 +8,9 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // Everything in the world counts up one number for its contents and one for its owner. When newer contents come in,
-    // the game also takes the owner that comes with them, even if that's older news than what it has.
-    // So an update that was already on its way undoes the takeover you just made, and the server never hears of it.
-    // It's the same on the server when the last owner still moves the thing while your takeover comes in.
-    // Mods that bring your animals and boats through portals leave them behind that way.
-    //
-    // The server has its own way to get this wrong. It gives away what you own as soon as you're far from it, and that
-    // includes the boat your game is about to put down on the other side. Nobody tells your game, so it still does,
-    // the server throws that away as old news, and now you see a boat that isn't there for anybody else.
-    // So the boat stays yours, unless somebody else used it before you got there. Your game only gets to say where it
-    // is now. What's in the hold, and how your animals are doing, is what the server saw last.
-    //
-    // The hold has its own way to go wrong. An update always carries all of it, so a game that hasn't heard of the last
-    // change puts the old contents back, and what somebody just took out is there twice. HoldVersion tells which
-    // contents an update started from, and only a change to what the server has now counts. That goes for the owner,
-    // for what somebody did just before they lost the boat, and for whoever takes it. If you take a boat with an older
-    // hold, you get it with what the server has.
-    //
-    // Two can also take something at the same moment. Both count one more owner then, and the game goes with whoever
-    // moved it last. If the other one is the server, it's yours. The server only takes what nobody else wants.
+    // The game takes the owner along with any newer contents, even an older one. So an update that was already on its
+    // way undoes your takeover, and what a portal mod brings along stays behind. Takeovers has the server's side,
+    // HoldVersion and HoldEdits keep the hold right.
     internal static class TakeoverPatch
     {
         internal static readonly PatchGroup Group = new PatchGroup("Network.Takeovers", clearState: Forget);
@@ -295,7 +278,7 @@ namespace CrossModCompat
             whose = 0L;
             had = zdo != null ? HoldVersion.Hold(zdo) : null;
 
-            // Something you've never seen before starts out as yours, that doesn't count
+            // Nothing to compare it with when you've never seen it before
             if (!Group.Enabled || zdo == null)
                 return;
 
@@ -413,7 +396,6 @@ namespace CrossModCompat
                 zdo.SetOwnerInternal(owner);
         }
 
-        // The last step of an update
         private static void TakeContents(ZDO zdo, ZPackage body)
         {
             byte[]? yours =

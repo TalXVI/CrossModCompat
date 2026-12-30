@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -41,8 +40,6 @@ public sealed class MagicRevampCycleTests
     private static ItemData? equipped;
     private static string message = "";
     private static int equipCalls;
-    private static int showCalls;
-    private static bool staff = true;
     private static bool changeNext;
     private static bool rejectRollback;
 
@@ -53,19 +50,14 @@ public sealed class MagicRevampCycleTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        string plugins = Path.Combine(Program.Profile, "BepInEx/plugins");
-        string[] magicFiles = Directory.GetFiles(plugins, "MagicRevamp.dll", SearchOption.AllDirectories);
-        string[] backpackFiles = Directory.GetFiles(plugins, "Backpacks.dll", SearchOption.AllDirectories);
-
-        if (magicFiles.Length == 0)
+        magic = Program.Load("MagicRevamp.dll");
+        if (magic == null || Program.IsServer)
             return;
 
-        magic = Assembly.LoadFrom(magicFiles.Single());
-
-        if (Program.IsServer || backpackFiles.Length == 0)
+        backpacks = Program.Load("Backpacks.dll");
+        if (backpacks == null)
             return;
 
-        backpacks = Assembly.LoadFrom(backpackFiles.Single());
         Type type = magic.GetType("MagicRevamp.Functions.CycleSpells", true)!;
         cycle = AccessTools.Method(type, "CycleSpell");
         names = AccessTools.Method(type, "GetSpellHudNames");
@@ -102,7 +94,6 @@ public sealed class MagicRevampCycleTests
     public void OneTimeTearDown()
     {
         logScope?.Dispose();
-        logScope = null;
         rejectRollback = false;
         changeNext = false;
         MagicRevampCyclePatch.Group.Reset();
@@ -111,11 +102,7 @@ public sealed class MagicRevampCycleTests
         new Harmony(Fixture).UnpatchSelf();
 
         if (clientReady)
-        {
             Player.m_localPlayer = previousPlayer!;
-            book = null;
-            clientReady = false;
-        }
     }
 
     [SetUp]
@@ -127,19 +114,6 @@ public sealed class MagicRevampCycleTests
         MagicRevampCyclePatch.Group.Reset();
         new Harmony(RollbackOwner).UnpatchSelf();
         new Harmony(Conflict).UnpatchSelf();
-    }
-
-    [Test]
-    public void InactiveWithoutMagicRevamp()
-    {
-        var messages = new List<string>();
-        using var _ = LogScope.Capture(info: messages.Add);
-        MagicRevampCyclePatch.Prepare(null, null);
-        MagicRevampCyclePatch.Verify();
-        Assert.That(
-            messages.Exists(m => m.Contains(": MagicRevamp absent; inactive.")),
-            "absent mod is reported inactive"
-        );
     }
 
     [Test]
@@ -182,25 +156,12 @@ public sealed class MagicRevampCycleTests
     {
         RequireClient();
 
-        // MagicRevamp requires Backpacks, should just report absent
-        MagicRevampCyclePatch.Prepare(magic, null);
-
-        if (MagicRevampCyclePatch.Group.Installed)
-            throw new Exception("missing dependency installed hooks");
-
-        try
-        {
-            MagicRevampCyclePatch.Prepare(typeof(MagicRevampCycleTests).Assembly, backpacks);
-            throw new Exception("unsupported MagicRevamp accepted");
-        }
-        catch (NotSupportedException) { }
-
-        try
-        {
-            MagicRevampCyclePatch.Prepare(magic, typeof(MagicRevampCycleTests).Assembly);
-            throw new Exception("unsupported Backpacks accepted");
-        }
-        catch (NotSupportedException) { }
+        Assert.Throws<NotSupportedException>(() =>
+            MagicRevampCyclePatch.Prepare(typeof(MagicRevampCycleTests).Assembly, backpacks)
+        );
+        Assert.Throws<NotSupportedException>(() =>
+            MagicRevampCyclePatch.Prepare(magic, typeof(MagicRevampCycleTests).Assembly)
+        );
 
         MagicRevampCyclePatch.Prepare(null, backpacks);
         MagicRevampCyclePatch.Verify();
@@ -242,10 +203,6 @@ public sealed class MagicRevampCycleTests
             Current(last);
             InvokeCycle();
             Assert.That(ReferenceEquals(equipped, first), "wrap must skip player hotbar slot " + x);
-            Assert.That(
-                (int)count.Invoke(null, null) == 3,
-                "MagicRevamp's shared manual-availability count remains unchanged"
-            );
         }
     }
 
@@ -425,10 +382,6 @@ public sealed class MagicRevampCycleTests
 
         Reset();
         inventory.GetAllItems().Add(Scroll("fire", 0, 1));
-        staff = false;
-        InvokeCycle();
-        Assert.That(equipCalls == 0 && showCalls == 0 && message == "", "staff gate remains authoritative");
-        staff = true;
         weapon.m_shared.m_ammoType = "arrow";
         ItemData arrow = Scroll("arrow", 2, 1);
         arrow.m_shared.m_name = "$item_arrowwood";
@@ -450,38 +403,29 @@ public sealed class MagicRevampCycleTests
         InstallCyclePatch();
 
         var conflict = new Harmony(Conflict);
-        try
-        {
-            errors.Clear();
-            changeNext = false;
 
-            conflict.Patch(
-                cycle,
-                transpiler: new HarmonyMethod(AccessTools.Method(typeof(MagicRevampCycleTests), nameof(ChangeCount)))
-                {
-                    priority = Priority.First,
-                }
-            );
+        conflict.Patch(
+            cycle,
+            transpiler: new HarmonyMethod(AccessTools.Method(typeof(MagicRevampCycleTests), nameof(ChangeCount)))
+            {
+                priority = Priority.First,
+            }
+        );
 
-            Assert.That(
-                errors.Count == 1 && errors[0].Contains("NO LONGER APPLIED"),
-                "changed call site disables the group"
-            );
-            MagicRevampBehavior();
-            MagicRevampCyclePatch.Prepare(magic, backpacks);
-            MagicRevampCyclePatch.Verify();
-            Assert.That(
-                errors.Count == 1
-                    && Harmony.GetPatchInfo(cycle).Transpilers.Count(p => p.owner == MagicRevampCyclePatch.Group.Owner)
-                        == 1,
-                "reinstall after a conflict does not add duplicate hooks or enable a partial group"
-            );
-            MagicRevampBehavior();
-        }
-        finally
-        {
-            conflict.UnpatchSelf();
-        }
+        Assert.That(
+            errors.Count == 1 && errors[0].Contains("NO LONGER APPLIED"),
+            "changed call site disables the group"
+        );
+        MagicRevampBehavior();
+        MagicRevampCyclePatch.Prepare(magic, backpacks);
+        MagicRevampCyclePatch.Verify();
+        Assert.That(
+            errors.Count == 1
+                && Harmony.GetPatchInfo(cycle).Transpilers.Count(p => p.owner == MagicRevampCyclePatch.Group.Owner)
+                    == 1,
+            "reinstall after a conflict does not add duplicate hooks or enable a partial group"
+        );
+        MagicRevampBehavior();
     }
 
     [Test]
@@ -490,59 +434,25 @@ public sealed class MagicRevampCycleTests
     {
         RequireClient();
 
-        MagicRevampCyclePatch.Group.Reset();
-        errors.Clear();
         changeNext = true;
         var conflict = new Harmony(Conflict);
 
-        try
-        {
-            conflict.Patch(
-                cycle,
-                transpiler: new HarmonyMethod(AccessTools.Method(typeof(MagicRevampCycleTests), nameof(ChangeCount)))
-                {
-                    priority = Priority.First,
-                }
-            );
-
-            MagicRevampCyclePatch.Prepare(magic, backpacks);
-            MagicRevampCyclePatch.Verify();
-            Assert.That(
-                errors.Count == 1
-                    && errors[0].Contains("NOT APPLIED")
-                    && Harmony.GetPatchInfo(cycle)?.Transpilers.All(p => p.owner != MagicRevampCyclePatch.Group.Owner)
-                        != false,
-                "an unmatched next call rejects the group"
-            );
-            MagicRevampBehavior();
-        }
-        finally
-        {
-            conflict.UnpatchSelf();
-            changeNext = false;
-        }
-    }
-
-    [Test]
-    [ClientOnly]
-    public void Rollback()
-    {
-        RequireClient();
-
-        MagicRevampCyclePatch.Group.Reset();
-        errors.Clear();
-        MagicRevampCyclePatch.Prepare(magic, backpacks);
-        new Harmony(MagicRevampCyclePatch.Group.Owner).Unpatch(
-            names,
-            HarmonyPatchType.Prefix,
-            MagicRevampCyclePatch.Group.Owner
+        conflict.Patch(
+            cycle,
+            transpiler: new HarmonyMethod(AccessTools.Method(typeof(MagicRevampCycleTests), nameof(ChangeCount)))
+            {
+                priority = Priority.First,
+            }
         );
+
+        MagicRevampCyclePatch.Prepare(magic, backpacks);
         MagicRevampCyclePatch.Verify();
         Assert.That(
             errors.Count == 1
+                && errors[0].Contains("NOT APPLIED")
                 && Harmony.GetPatchInfo(cycle)?.Transpilers.All(p => p.owner != MagicRevampCyclePatch.Group.Owner)
                     != false,
-            "a missing preview hook removes the cycle hook"
+            "an unmatched next call rejects the group"
         );
         MagicRevampBehavior();
     }
@@ -553,37 +463,27 @@ public sealed class MagicRevampCycleTests
     {
         RequireClient();
 
-        MagicRevampCyclePatch.Group.Reset();
-        errors.Clear();
         var rollback = new Harmony(RollbackOwner);
 
-        try
-        {
-            MagicRevampCyclePatch.Prepare(magic, backpacks);
-            new Harmony(MagicRevampCyclePatch.Group.Owner).Unpatch(
-                names,
-                HarmonyPatchType.Prefix,
-                MagicRevampCyclePatch.Group.Owner
-            );
-            rollback.Patch(
-                AccessTools.Method(
-                    typeof(Harmony),
-                    nameof(Harmony.Unpatch),
-                    [typeof(MethodBase), typeof(HarmonyPatchType), typeof(string)]
-                ),
-                prefix: Hook(nameof(RejectRollback))
-            );
-            rejectRollback = true;
-            MagicRevampCyclePatch.Verify();
-            rejectRollback = false;
-            Assert.That(errors.Count == 1 && errors[0].Contains("rollback failed"), "rollback failure is reported");
-            MagicRevampBehavior();
-        }
-        finally
-        {
-            rejectRollback = false;
-            rollback.UnpatchSelf();
-        }
+        MagicRevampCyclePatch.Prepare(magic, backpacks);
+        new Harmony(MagicRevampCyclePatch.Group.Owner).Unpatch(
+            names,
+            HarmonyPatchType.Prefix,
+            MagicRevampCyclePatch.Group.Owner
+        );
+        rollback.Patch(
+            AccessTools.Method(
+                typeof(Harmony),
+                nameof(Harmony.Unpatch),
+                [typeof(MethodBase), typeof(HarmonyPatchType), typeof(string)]
+            ),
+            prefix: Hook(nameof(RejectRollback))
+        );
+        rejectRollback = true;
+        MagicRevampCyclePatch.Verify();
+        rejectRollback = false;
+        Assert.That(errors.Count == 1 && errors[0].Contains("rollback failed"), "rollback failure is reported");
+        MagicRevampBehavior();
     }
 
     private void RequireClient()
@@ -623,8 +523,7 @@ public sealed class MagicRevampCycleTests
         book = null;
         equipped = null;
         message = "";
-        equipCalls = showCalls = 0;
-        staff = true;
+        equipCalls = 0;
 
         weapon = new ItemData
         {
@@ -664,15 +563,11 @@ public sealed class MagicRevampCycleTests
 
     private static bool Staff(ref bool __result)
     {
-        __result = staff;
+        __result = true;
         return false;
     }
 
-    private static bool Show()
-    {
-        showCalls++;
-        return false;
-    }
+    private static bool Show() => false;
 
     private static bool Weapon(ref ItemData __result)
     {

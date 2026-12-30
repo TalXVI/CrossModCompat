@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -17,24 +16,17 @@ public sealed class BoatLandingTests
     [Test]
     public void AsksForTheRealWaves()
     {
-        string? path = Directory
-            .GetFiles(
-                Path.Combine(Program.Profile, "BepInEx/plugins"),
-                "TeleportBoats.dll",
-                SearchOption.AllDirectories
-            )
-            .SingleOrDefault();
+        Assembly? boats = Program.Load("TeleportBoats.dll");
 
-        if (path == null)
+        if (boats == null)
             Assert.Ignore("TeleportBoats is not installed");
 
-        var boats = Assembly.LoadFrom(path);
         BoatLandingPatch.Prepare(boats);
         BoatLandingPatch.Verify();
         Assert.That(BoatLandingPatch.Group.Enabled, "the group did not install");
 
         MethodBase search = AccessTools
-            .GetDeclaredMethods(boats.GetType("TeleportBoats.BoatTransport", true))
+            .GetDeclaredMethods(boats!.GetType("TeleportBoats.BoatTransport", true))
             .Single(method => method.Name == "TryGetWaterSurfaceHeight" && method.GetParameters().Length == 4);
 
         List<CodeInstruction> code = PatchProcessor.GetCurrentInstructions(search);

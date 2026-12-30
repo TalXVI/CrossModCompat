@@ -1,12 +1,11 @@
 using System;
-using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
 using Object = UnityEngine.Object;
 
 [TestFixture]
@@ -24,9 +23,7 @@ public sealed class FarLandsTileTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        string? path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), "FarLands.dll", SearchOption.AllDirectories)
-            .SingleOrDefault();
+        string? path = Program.FindPlugin("FarLands.dll");
 
         if (path == null)
             return;
@@ -81,14 +78,6 @@ public sealed class FarLandsTileTests
 
     private void Hook(MethodBase target, string prefix) =>
         fixture.Patch(target, prefix: new HarmonyMethod(typeof(FarLandsTileTests), prefix));
-
-    private static T Fake<T>()
-        where T : Object
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(result, new IntPtr(97001));
-        return result;
-    }
 
     private static bool LandOf(ref Component __result)
     {

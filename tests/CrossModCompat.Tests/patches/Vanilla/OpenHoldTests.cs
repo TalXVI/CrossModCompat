@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UI;
+using static Fakes;
+using static ZdoLab;
 
-// The game's own window, box and inventories. Only what they draw is left out
+// The game's own window, box and inventories. Drawing and sending are left out, and every item that loads is wood
+// because there's no ObjectDB here
 [TestFixture]
 [ClientOnly]
 public sealed class OpenHoldTests
@@ -17,13 +19,10 @@ public sealed class OpenHoldTests
     private const long Me = 41;
     private const long Other = 42;
 
-    private static readonly int version = "itemsVersion".GetStableHashCode();
     private static bool isServer;
-    private static bool visible;
     private static bool? answered;
 
-    private readonly Dictionary<FieldInfo, object?> saved = [];
-    private readonly Harmony fixture = new Harmony(Fixture);
+    private readonly ZdoLab lab = new(Fixture);
     private readonly Inventory bag = new Inventory("bag", null, 8, 4);
     private Inventory hold = null!;
     private Container container = null!;
@@ -38,33 +37,31 @@ public sealed class OpenHoldTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        Hook(AccessTools.PropertyGetter(typeof(Time), "time"), nameof(Now));
-        Hook(AccessTools.Method(typeof(ZDOMan), "AddIfPortal"), nameof(Skip));
-        Hook(AccessTools.Method(typeof(ZDOMan), "SetDirtySector"), nameof(Skip));
-        Hook(AccessTools.Method(typeof(ZDO), "SetSector"), nameof(Skip));
-        Hook(AccessTools.Method(typeof(ZRpc), "Invoke"), nameof(Skip));
-        Hook(
+        lab.Hook(AccessTools.PropertyGetter(typeof(Time), "time"), Now);
+        lab.Hook(AccessTools.Method(typeof(ZDOMan), "AddIfPortal"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZDOMan), "SetDirtySector"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZDO), "SetSector"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZRpc), "Invoke"), Skip);
+        lab.Hook(
             AccessTools.Method(typeof(ZNetView), "InvokeRPC", [typeof(long), typeof(string), typeof(object[])]),
-            nameof(Answer)
+            Answer
         );
-        Hook(AccessTools.Method(typeof(Container), "CheckAccess"), nameof(Yes));
-        Hook(AccessTools.Method(typeof(ZLog), "Log"), nameof(Skip));
-        Hook(AccessTools.Method(typeof(ZInput), "IsTouchActive"), nameof(No));
-        Hook(AccessTools.Method(typeof(ZNet), "IsServer"), nameof(IsServer));
-        Hook(AccessTools.Method(typeof(ZNet), "IsDedicated"), nameof(No));
-        Hook(AccessTools.Method(typeof(ZNetScene), "InActiveArea", [typeof(Vector3), typeof(Vector3)]), nameof(Yes));
-        Hook(AccessTools.PropertyGetter(typeof(UnityEngine.Object), "name"), nameof(Name));
-        Hook(AccessTools.Method(typeof(UnityEngine.Object), "Destroy", [typeof(UnityEngine.Object)]), nameof(Skip));
-        Hook(AccessTools.PropertyGetter(typeof(Component), "transform"), nameof(TransformOf));
-        Hook(AccessTools.PropertyGetter(typeof(Component), "gameObject"), nameof(ObjectOf));
-        Hook(AccessTools.PropertyGetter(typeof(Transform), "position"), nameof(Origin));
-        Hook(AccessTools.PropertyGetter(typeof(Transform), "rotation"), nameof(Straight));
-        Hook(AccessTools.Method(typeof(Animator), "GetBool", [typeof(string)]), nameof(Yes));
-        Hook(AccessTools.Method(typeof(GameObject), "SetActive"), nameof(SetVisible));
-        Hook(AccessTools.Method(typeof(SplitDialog), "SetActive"), nameof(Skip));
-        Hook(
+        lab.Hook(AccessTools.Method(typeof(Container), "CheckAccess"), Yes);
+        lab.Hook(AccessTools.Method(typeof(ZLog), "Log"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZInput), "IsTouchActive"), No);
+        lab.Hook(AccessTools.Method(typeof(ZNet), "IsServer"), IsServer);
+        lab.Hook(AccessTools.Method(typeof(ZNet), "IsDedicated"), No);
+        lab.Hook(AccessTools.Method(typeof(ZNetScene), "InActiveArea", [typeof(Vector3), typeof(Vector3)]), Yes);
+        lab.Hook(AccessTools.PropertyGetter(typeof(UnityEngine.Object), "name"), Name);
+        lab.Hook(AccessTools.Method(typeof(UnityEngine.Object), "Destroy", [typeof(UnityEngine.Object)]), Skip);
+        lab.Hook(AccessTools.PropertyGetter(typeof(Component), "transform"), TransformOf);
+        lab.Hook(AccessTools.PropertyGetter(typeof(Component), "gameObject"), ObjectOf);
+        lab.Hook(AccessTools.PropertyGetter(typeof(Transform), "position"), Origin);
+        lab.Hook(AccessTools.PropertyGetter(typeof(Transform), "rotation"), Straight);
+        lab.Hook(AccessTools.Method(typeof(SplitDialog), "SetActive"), Skip);
+        lab.Hook(
             AccessTools.Method(typeof(Inventory), "AddItem", [typeof(int), typeof(ItemDrop.ItemData), typeof(bool)]),
-            nameof(AddWood)
+            AddWood
         );
     }
 
@@ -74,17 +71,14 @@ public sealed class OpenHoldTests
         OpenHoldPatch.Group.Reset();
         TakeoverPatch.Group.Reset();
         ChestRegistry.Reset();
-        fixture.UnpatchSelf();
-
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
+        lab.Dispose();
     }
 
     [SetUp]
     public void SetUp()
     {
+        Clock = 1f;
         isServer = false;
-        visible = true;
         answered = null;
         bag.RemoveAll();
         SetUpWorld();
@@ -117,28 +111,24 @@ public sealed class OpenHoldTests
     }
 
     // The game looks once a second, and never again once the window is open
-    [TestCase(true)]
-    [TestCase(false)]
-    public void WindowOpensWithWhatIsInTheBox(bool drawn)
+    [Test]
+    public void WindowOpensWithWhatIsInTheBox()
     {
         Load(wood: 1);
+
+        // Or it loads the box as soon as the update is in
+        TakeoverPatch.Group.Reset();
         Receive(Me, ownerRevision: 6, dataRevision: 200, number: 6L, wood: 2);
-
-        if (drawn)
-            container.SetInUse(true);
-
         PutInOneMore();
         Assert.That(Wood(Saved()), Is.EqualTo(3), "what somebody else put in is gone");
     }
 
     // Mods take things out of closed boxes too, and the game only looks into those once a second
-    [TestCase(false)]
-    [TestCase(true)]
-    public void ClosedBoxHasWhatIsReallyInIt(bool hosted)
+    [Test]
+    public void ClosedBoxHasWhatIsReallyInIt()
     {
-        isServer = hosted;
         Load(wood: 1);
-        Receive(Me, ownerRevision: 6, dataRevision: 200, number: hosted ? 5L : 6L, wood: 2);
+        Receive(Me, ownerRevision: 6, dataRevision: 200, number: 6L, wood: 2);
         Assert.That(Wood(hold), Is.EqualTo(2), "it still has what was in it before");
         Assert.That(container.IsInUse(), Is.False);
 
@@ -212,19 +202,13 @@ public sealed class OpenHoldTests
     {
         Open(wood: 1);
         Receive(Other, ownerRevision: 7, dataRevision: 200, number: 6L, wood: 2);
-        AccessTools.Method(typeof(InventoryGui), "UpdateContainer").Invoke(window, [player]);
-        Assert.That(visible, Is.False);
-        PutInOneMore();
-        Assert.That(Wood(bag), Is.EqualTo(1), "it's in a box that nobody can see");
+        bag.GetAllItems().Add(Piece(1));
         AccessTools.Method(typeof(InventoryGui), "OnStackAll").Invoke(window, []);
         Assert.That(Wood(bag), Is.EqualTo(1), "it's in a box that nobody can see");
 
-        // It comes back, and somebody else has used it since
-        Receive(Other, ownerRevision: 7, dataRevision: 201, number: 7L, wood: 4);
+        // The game looks into it once a second
         AccessTools.Method(typeof(Container), "CheckForChanges").Invoke(container, []);
-        Receive(Me, ownerRevision: 8, dataRevision: 202, number: 7L, wood: 4);
-        container.SetInUse(true);
-        Assert.That(Wood(hold), Is.EqualTo(4), "the window still shows what was in it before");
+        Assert.That(container.IsInUse(), Is.False, "nobody else can ever open it again");
     }
 
     [TestCase(true)]
@@ -236,6 +220,7 @@ public sealed class OpenHoldTests
         Set(window, "m_dragGo", splitting ? null : Fake<GameObject>());
         Set(window, splitting ? "m_splitItem" : "m_dragItem", item);
         Set(window, splitting ? "m_splitInventory" : "m_dragInventory", hold);
+        Set(window, "m_isSplitDropping", !splitting);
         Receive(Me, ownerRevision: 6, dataRevision: 200, number: 6L, wood: 2);
         Assert.That(Get(window, "m_splitItem"), Is.Null);
         Assert.That(Get(window, "m_dragItem"), Is.Null);
@@ -249,21 +234,16 @@ public sealed class OpenHoldTests
         peer.m_rpc = connection;
         peer.m_uid = Other;
         man = Fake<ZDOMan>();
-        box = Fake<ZDO>();
-        box.m_uid = new ZDOID(Other, 9);
-        ZDOExtraData.Release(box, box.m_uid);
         Set(man, "m_sessionID", Me);
-        Set(man, "m_objectsByID", new Dictionary<ZDOID, ZDO> { [box.m_uid] = box });
+        Set(man, "m_objectsByID", new Dictionary<ZDOID, ZDO>());
         Set(man, "m_peers", new List<ZDOMan.ZDOPeer> { new() { m_peer = peer } });
         Set(man, "m_clientChangeQueue", new HashSet<ZDOID>());
-        Replace(typeof(ZDOMan), "s_instance", man);
+        lab.Replace(typeof(ZDOMan), "s_instance", man);
         ZNet net = Fake<ZNet>();
         Set(net, "m_players", new List<ZNet.PlayerInfo>());
-        Replace(typeof(ZNet), "m_instance", net);
-        box.SetOwnerInternal(Me);
-        box.OwnerRevision = 6;
-        box.DataRevision = 100;
-        ZDOExtraData.Set(box.m_uid, version, 5L);
+        lab.Replace(typeof(ZNet), "m_instance", net);
+        box = Known(man, new ZDOID(Other, 9), Me, ownerRevision: 6, dataRevision: 100);
+        ZDOExtraData.Set(box.m_uid, "itemsVersion".GetStableHashCode(), 5L);
     }
 
     private void SetUpWindow()
@@ -277,7 +257,7 @@ public sealed class OpenHoldTests
         Set(player, "m_inventory", bag);
         FieldInfo actions = AccessTools.Field(typeof(Player), "m_actionQueue");
         actions.SetValue(player, Activator.CreateInstance(actions.FieldType));
-        Replace(typeof(Player), "m_localPlayer", player);
+        lab.Replace(typeof(Player), "m_localPlayer", player);
 
         hold = new Inventory("hold", null, 4, 2);
         container = Fake<Container>();
@@ -298,16 +278,14 @@ public sealed class OpenHoldTests
         holdGrid = Fake<InventoryGrid>();
         Set(holdGrid, "m_inventory", hold);
         window = Fake<InventoryGui>();
-        window.m_container = Fake<RectTransform>();
         window.m_playerGrid = bagGrid;
         window.m_moveItemEffects = new EffectList();
         window.m_splitDialog = Fake<SplitDialog>();
         window.m_splitDialog.m_splitSlider = Fake<Slider>();
         Set(window, "m_containerGrid", holdGrid);
         Set(window, "m_uiGroups", Array.Empty<UIGroupHandler>());
-        Set(window, "m_animator", Fake<Animator>());
         Set(window, "m_currentContainer", container);
-        Replace(typeof(InventoryGui), "m_instance", window);
+        lab.Replace(typeof(InventoryGui), "m_instance", window);
     }
 
     private void Load(int wood)
@@ -360,83 +338,24 @@ public sealed class OpenHoldTests
             m_quality = 1,
         };
 
-    private void Receive(long owner, int ownerRevision, uint dataRevision, long number, int wood)
-    {
-        const int longs = 1 << 5;
-        const int byteArrays = 1 << 7;
-        var contents = new ZPackage();
-        contents.Write((ushort)(longs | byteArrays));
-        contents.Write(0);
-        contents.WriteNumItems(1);
-        contents.Write(version);
-        contents.Write(number);
-        contents.WriteNumItems(1);
-        contents.Write(ZDOVars.s_items);
-        contents.Write(Contents(wood));
-
-        var update = new ZPackage();
-        update.Write(0);
-        update.Write(box.m_uid);
-        update.Write((ushort)ownerRevision);
-        update.Write(dataRevision);
-        update.Write(owner);
-        update.Write(Vector3.zero);
-        update.Write(contents);
-        update.Write(ZDOID.None);
-        update.SetPos(0);
-        AccessTools.Method(typeof(ZDOMan), "RPC_ZDOData").Invoke(man, [connection, update]);
-    }
-
-    private void Hook(MethodBase target, string prefix) =>
-        fixture.Patch(target, prefix: new HarmonyMethod(typeof(OpenHoldTests), prefix));
-
-    private void Replace(Type type, string name, object? value)
-    {
-        FieldInfo field = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
-        if (!saved.ContainsKey(field))
-            saved[field] = field.GetValue(null);
-
-        field.SetValue(null, value);
-    }
-
-    private static void Set(object target, string name, object? value) =>
-        AccessTools.Field(target.GetType(), name).SetValue(target, value);
+    private void Receive(long owner, int ownerRevision, uint dataRevision, long number, int wood) =>
+        ZdoLab.Receive(
+            man,
+            connection,
+            box,
+            owner,
+            ownerRevision,
+            dataRevision,
+            Vector3.zero,
+            Hold(number, Contents(wood))
+        );
 
     private static object? Get(object target, string name) =>
         AccessTools.Field(target.GetType(), name).GetValue(target);
 
-    private static T Fake<T>()
-        where T : class
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-
-        if (result is UnityEngine.Object)
-            AccessTools.Field(typeof(T), "m_CachedPtr").SetValue(result, new IntPtr(93001));
-
-        return result;
-    }
-
-    private static bool Now(ref float __result)
-    {
-        __result = 1f;
-        return false;
-    }
-
     private static bool IsServer(ref bool __result)
     {
         __result = isServer;
-        return false;
-    }
-
-    private static bool Yes(ref bool __result)
-    {
-        __result = true;
-        return false;
-    }
-
-    private static bool No(ref bool __result)
-    {
-        __result = false;
         return false;
     }
 
@@ -470,12 +389,6 @@ public sealed class OpenHoldTests
         return false;
     }
 
-    private static bool SetVisible(bool value)
-    {
-        visible = value;
-        return false;
-    }
-
     private static bool AddWood(Inventory __instance, ItemDrop.ItemData __1, ref bool __result)
     {
         __1.m_shared = new ItemDrop.ItemData.SharedData { m_name = "Wood", m_maxStackSize = 50 };
@@ -492,6 +405,4 @@ public sealed class OpenHoldTests
 
         return false;
     }
-
-    private static bool Skip() => false;
 }

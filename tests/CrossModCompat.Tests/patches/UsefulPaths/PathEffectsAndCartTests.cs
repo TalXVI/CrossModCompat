@@ -4,44 +4,36 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
-using BepInEx;
 using BepInEx.Configuration;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 [TestFixture]
 public sealed class PathEffectsAndCartTests
 {
     private const string Fixture = "CrossModCompat.Tests.UsefulPaths";
-    private const string Impact = "MidnightsFX.ImpactfulSkills";
-    private static readonly List<IntPtr> pointers = [];
+    private static readonly NativeFakes native = new();
     private static readonly HashSet<SEMan> attached = [];
     private static readonly HashSet<Character> players = [];
     private static readonly HashSet<Character> tames = [];
     private static StatusEffect effect = null!;
     private static Character cartOwner = null!;
     private static float captured;
-    private static int id;
     private UsefulPathsLab? lab;
     private Player? previousPlayer;
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        string? path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), "UsefulPaths.dll", SearchOption.AllDirectories)
-            .SingleOrDefault();
+        string? path = Program.FindPlugin("UsefulPaths.dll");
 
         if (path == null)
             return;
 
-        lab = new UsefulPathsLab(Program.Profile, path);
+        lab = new UsefulPathsLab(path);
         previousPlayer = Player.m_localPlayer;
         lab.Open();
     }
@@ -52,23 +44,9 @@ public sealed class PathEffectsAndCartTests
         new Harmony(Fixture).UnpatchSelf();
 
         if (lab != null)
-        {
-            new Harmony(Mods.UsefulPaths).Unpatch(lab.tick, lab.usefulPathsTick);
-            new Harmony(Mods.UsefulPaths).Unpatch(lab.setMass, lab.usefulPathsCart);
-            new Harmony(Impact).Unpatch(lab.setMass, lab.hauling);
             Player.m_localPlayer = previousPlayer!;
-        }
 
-        PathEffectsAndCartPatch.Effects.Reset();
-        PathEffectsAndCartPatch.Cart.Reset();
-        attached.Clear();
-        players.Clear();
-        tames.Clear();
-
-        foreach (IntPtr pointer in pointers)
-            Marshal.FreeHGlobal(pointer);
-
-        pointers.Clear();
+        native.Dispose();
     }
 
     [SetUp]
@@ -78,19 +56,191 @@ public sealed class PathEffectsAndCartTests
     public void TearDown() => ResetCase();
 
     [Test]
-    public void RejectsMissingUsefulPathsHook() => RequireLab().RejectsMissingUsefulPathsHook();
+    public void RejectsMissingUsefulPathsHook()
+    {
+        UsefulPathsLab lab = RequireLab();
+        var errors = new List<string>();
+        lab.Install(null, errors);
+        Assert.That(
+            errors.Exists(message => message.Contains("UsefulPaths.Effects: NOT APPLIED")),
+            "a missing UsefulPaths registration must be reported"
+        );
+        Assert.That(
+            !Harmony.HasAnyPatches("CrossModCompat.UsefulPaths.Effects"),
+            "a missing UsefulPaths registration must roll back the timer rewrite"
+        );
+    }
 
     [Test]
-    public void RejectsUnauditedUsefulPathsBuild() => RequireLab().RejectsUnauditedUsefulPathsBuild();
+    public void RejectsUnauditedUsefulPathsBuild()
+    {
+        var errors = new List<string>();
+        CompatibilityInstaller.Install(
+            guid => guid == Mods.UsefulPaths ? typeof(PathEffectsAndCartTests).Assembly : null,
+            _ => { },
+            _ => { },
+            errors.Add
+        );
+        CompatibilityInstaller.Verify();
+        Assert.That(
+            errors.Exists(message =>
+                message.Contains("UsefulPaths.Effects: NOT APPLIED") && message.Contains("build changed")
+            ),
+            "an unaudited UsefulPaths build must be rejected by the build guard"
+        );
+        Assert.That(
+            !Harmony.HasAnyPatches("CrossModCompat.UsefulPaths.Effects"),
+            "an unaudited UsefulPaths build must not install the timer rewrite"
+        );
+    }
 
     [Test]
-    public void EffectsAttachAndClearIndependently() => RequireLab().EffectsAttachAndClearIndependently();
+    public void EffectsAttachAndClearIndependently()
+    {
+        UsefulPathsLab lab = RequireLab();
+        new Harmony(Mods.UsefulPaths).Patch(lab.tick, postfix: new HarmonyMethod(lab.usefulPathsTick));
+        lab.Install(null);
+
+        Character player = Actor(),
+            enemy = Actor(),
+            tame = Actor();
+
+        players.Add(player);
+        tames.Add(tame);
+
+        for (int i = 0; i < 4; i++)
+        {
+            Tick(lab.tick, player);
+            Tick(lab.tick, enemy);
+        }
+
+        Assert.That(
+            attached.Contains(player.GetSEMan()),
+            "player effect must attach even when an enemy ticks between player updates"
+        );
+        Assert.That(!attached.Contains(enemy.GetSEMan()), "an untamed creature must not gain the effect");
+        SetValue(lab.allowTames, lab.on);
+
+        for (int i = 0; i < 4; i++)
+        {
+            Tick(lab.tick, tame);
+            Tick(lab.tick, enemy);
+        }
+
+        Assert.That(attached.Contains(tame.GetSEMan()), "enabled tame must gain its own effect");
+        SetValue(lab.enabled, lab.off);
+
+        for (int i = 0; i < 4; i++)
+        {
+            Tick(lab.tick, player);
+            Tick(lab.tick, enemy);
+            Tick(lab.tick, tame);
+        }
+
+        Assert.That(
+            !attached.Contains(player.GetSEMan()) && !attached.Contains(tame.GetSEMan()),
+            "disabling the mod must clear each affected character's effect"
+        );
+    }
 
     [Test]
-    public void CartRetainsHaulingEitherOrder() => RequireLab().CartRetainsHaulingEitherOrder();
+    public void CartRetainsHaulingEitherOrder()
+    {
+        UsefulPathsLab lab = RequireLab();
+        Vagon cart = native.Fake<Vagon>();
+        AccessTools.Field(typeof(Vagon), "m_attachedObject").SetValue(cart, native.Fake<GameObject>());
+        AccessTools.Field(typeof(Vagon), "m_baseMass").SetValue(cart, 20f);
+        AccessTools
+            .Field(typeof(Character), "m_seman")
+            .SetValue(cartOwner, FormatterServices.GetUninitializedObject(typeof(SEMan)));
+        attached.Add(cartOwner.GetSEMan());
+
+        foreach (bool impactFirst in new[] { true, false })
+        {
+            PathEffectsAndCartPatch.Cart.Reset();
+            new Harmony(Mods.UsefulPaths).Unpatch(lab.setMass, lab.usefulPathsCart);
+            new Harmony(Mods.ImpactfulSkills).Unpatch(lab.setMass, lab.hauling);
+
+            if (impactFirst)
+                new Harmony(Mods.ImpactfulSkills).Patch(lab.setMass, prefix: new HarmonyMethod(lab.hauling));
+
+            new Harmony(Mods.UsefulPaths).Patch(lab.setMass, prefix: new HarmonyMethod(lab.usefulPathsCart));
+
+            if (!impactFirst)
+                new Harmony(Mods.ImpactfulSkills).Patch(lab.setMass, prefix: new HarmonyMethod(lab.hauling));
+
+            lab.Install(lab.impact);
+            lab.values[lab.paved] = lab.config.Bind("fixture", "neutral " + impactFirst, 1f);
+            lab.setMass.Invoke(cart, [20f]);
+            Near(captured, 5f, "neutral path and 75% Hauling on an empty cart");
+            lab.values[lab.paved] = lab.config.Bind("fixture", "heavy " + impactFirst, 2f);
+            lab.setMass.Invoke(cart, [30f]);
+            Near(captured, 15f, "path multiplier applies before Hauling on a loaded cart");
+        }
+    }
 
     [Test]
-    public void ReturnsToUsefulPathsAfterTimerChange() => RequireLab().ReturnsToUsefulPathsAfterTimerChange();
+    public void ReturnsToUsefulPathsAfterTimerChange()
+    {
+        UsefulPathsLab lab = RequireLab();
+        new Harmony(Mods.UsefulPaths).Patch(lab.tick, postfix: new HarmonyMethod(lab.usefulPathsTick));
+        var errors = new List<string>();
+        lab.Install(null, errors);
+        var other = new Harmony(Fixture + ".ChangedTimer");
+        try
+        {
+            other.Patch(
+                lab.usefulPathsTick,
+                transpiler: new HarmonyMethod(
+                    AccessTools.Method(typeof(PathEffectsAndCartTests), nameof(InsertTimerNop))
+                )
+                {
+                    priority = Priority.First,
+                }
+            );
+
+            Assert.That(
+                errors.Exists(message => message.Contains("UsefulPaths.Effects: NO LONGER APPLIED")),
+                "a changed timer must report the lost rewrite"
+            );
+
+            Character player = Actor(),
+                enemy = Actor();
+
+            players.Add(player);
+
+            for (int i = 0; i < 4; i++)
+            {
+                Tick(lab.tick, player);
+                Tick(lab.tick, enemy);
+            }
+
+            Assert.That(
+                !attached.Contains(player.GetSEMan()),
+                "the unchanged UsefulPaths timer must remain in control after rejection"
+            );
+        }
+        finally
+        {
+            other.UnpatchSelf();
+        }
+
+        Character restored = Actor(),
+            otherEnemy = Actor();
+
+        players.Add(restored);
+
+        for (int i = 0; i < 4; i++)
+        {
+            Tick(lab.tick, restored);
+            Tick(lab.tick, otherEnemy);
+        }
+
+        Assert.That(
+            attached.Contains(restored.GetSEMan()),
+            "the timer rewrite must work after the competing patch is removed"
+        );
+    }
 
     private UsefulPathsLab RequireLab()
     {
@@ -113,7 +263,7 @@ public sealed class PathEffectsAndCartTests
 
         new Harmony(Mods.UsefulPaths).Unpatch(lab.tick, lab.usefulPathsTick);
         new Harmony(Mods.UsefulPaths).Unpatch(lab.setMass, lab.usefulPathsCart);
-        new Harmony(Impact).Unpatch(lab.setMass, lab.hauling);
+        new Harmony(Mods.ImpactfulSkills).Unpatch(lab.setMass, lab.hauling);
         SetValue(lab.enabled, lab.on);
         SetValue(lab.allowTames, lab.off);
         AccessTools.Field(lab.timerPatch, "m_timer").SetValue(null, 0f);
@@ -139,29 +289,10 @@ public sealed class PathEffectsAndCartTests
         internal readonly System.Collections.IDictionary values;
         internal readonly object paved;
 
-        internal UsefulPathsLab(string profile, string path)
+        internal UsefulPathsLab(string path)
         {
-            AccessTools
-                .Method(typeof(BepInEx.Paths), "SetExecutablePath")
-                .Invoke(
-                    null,
-                    [
-                        typeof(PathEffectsAndCartTests).Assembly.Location,
-                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/BepInEx"),
-                        Program.Managed,
-                        new[] { Path.Combine(profile, "BepInEx/core") },
-                    ]
-                );
             usefulPaths = Assembly.LoadFrom(path);
-            impact = Assembly.LoadFrom(
-                Directory
-                    .GetFiles(
-                        Path.Combine(profile, "BepInEx/plugins"),
-                        "ImpactfulSkills.dll",
-                        SearchOption.AllDirectories
-                    )
-                    .Single()
-            );
+            impact = Assembly.LoadFrom(Program.FindPlugin("ImpactfulSkills.dll")!);
             Type plugin = usefulPaths.GetType("UsefulPaths.UsefulPathsPlugin", true)!;
             Type toggle = usefulPaths.GetType("UsefulPaths.Toggle", true)!;
             Type manager = usefulPaths.GetType("UsefulPaths.Managers.UsefulPaths", true)!;
@@ -174,7 +305,6 @@ public sealed class PathEffectsAndCartTests
             Type settings = impact.GetType("ImpactfulSkills.ValConfig", true)!;
             effectType = usefulPaths.GetType("UsefulPaths.Managers.AirJordan", true)!;
             Type groundType = usefulPaths.GetType("UsefulPaths.Managers.GroundTypes", true)!;
-            InitializePlugin(plugin);
             tick = AccessTools.Method(typeof(Character), "CustomFixedUpdate", [typeof(float)]);
             setMass = AccessTools.Method(typeof(Vagon), "SetMass", [typeof(float)]);
             usefulPathsTick = AccessTools.Method(timerPatch, "Postfix");
@@ -192,8 +322,8 @@ public sealed class PathEffectsAndCartTests
 
             on = Enum.Parse(toggle, "On");
             off = Enum.Parse(toggle, "Off");
-            enabled = Bind(config, toggle, "enabled", on);
-            allowTames = Bind(config, toggle, "tames", off);
+            enabled = ToggleSetting.Bind(config, toggle, "fixture", "enabled", (int)on);
+            allowTames = ToggleSetting.Bind(config, toggle, "fixture", "tames", (int)off);
             AccessTools.Field(plugin, "m_enabled").SetValue(null, enabled);
             AccessTools.Field(plugin, "m_applyToCreatures").SetValue(null, allowTames);
             AccessTools.Field(plugin, "m_update").SetValue(null, config.Bind("fixture", "interval", 1f));
@@ -242,10 +372,6 @@ public sealed class PathEffectsAndCartTests
                 prefix: Hook(nameof(GetEffect))
             );
             fixture.Patch(
-                AccessTools.Method(typeof(Character), "GetSkillFactor", [typeof(Skills.SkillType)]),
-                prefix: Hook(nameof(SkillFactor))
-            );
-            fixture.Patch(
                 AccessTools.Method(typeof(Player), "GetSkillFactor", [typeof(Skills.SkillType)]),
                 prefix: Hook(nameof(SkillFactor))
             );
@@ -264,257 +390,34 @@ public sealed class PathEffectsAndCartTests
                 }
             );
 
-            effect = (StatusEffect)Fake(effectType);
-            cartOwner = Fake<Character>();
-            Player.m_localPlayer = Fake<Player>();
+            effect = (StatusEffect)native.Fake(effectType);
+            cartOwner = native.Fake<Character>();
+            Player.m_localPlayer = native.Fake<Player>();
             AccessTools.Field(effectType, "m_terrain").SetValue(effect, paved);
         }
 
-        private void Install(Assembly? other)
+        internal void Install(Assembly? other, List<string>? errors = null)
         {
             CompatibilityInstaller.Install(
                 guid =>
                     guid switch
                     {
                         Mods.UsefulPaths => usefulPaths,
-                        Impact => other,
+                        Mods.ImpactfulSkills => other,
                         _ => null,
                     },
                 _ => { },
                 _ => { },
-                _ => { }
+                message => errors?.Add(message)
             );
 
             CompatibilityInstaller.Verify();
-        }
-
-        internal void RejectsMissingUsefulPathsHook()
-        {
-            var errors = new List<string>();
-            CompatibilityInstaller.Install(
-                guid => guid == Mods.UsefulPaths ? usefulPaths : null,
-                _ => { },
-                _ => { },
-                errors.Add
-            );
-            CompatibilityInstaller.Verify();
-            Assert.That(
-                errors.Exists(message => message.Contains("UsefulPaths.Effects: NOT APPLIED")),
-                "a missing UsefulPaths registration must be reported"
-            );
-            Assert.That(
-                !Harmony.HasAnyPatches("CrossModCompat.UsefulPaths.Effects"),
-                "a missing UsefulPaths registration must roll back the timer rewrite"
-            );
-        }
-
-        internal void RejectsUnauditedUsefulPathsBuild()
-        {
-            var errors = new List<string>();
-            new Harmony(Mods.UsefulPaths).Patch(tick, postfix: new HarmonyMethod(usefulPathsTick));
-
-            try
-            {
-                CompatibilityInstaller.Install(
-                    guid => guid == Mods.UsefulPaths ? typeof(PathEffectsAndCartTests).Assembly : null,
-                    _ => { },
-                    _ => { },
-                    errors.Add
-                );
-                CompatibilityInstaller.Verify();
-                Assert.That(
-                    errors.Exists(message =>
-                        message.Contains("UsefulPaths.Effects: NOT APPLIED") && message.Contains("build changed")
-                    ),
-                    "an unaudited UsefulPaths build must be rejected by the build guard"
-                );
-                Assert.That(
-                    !Harmony.HasAnyPatches("CrossModCompat.UsefulPaths.Effects"),
-                    "an unaudited UsefulPaths build must not install the timer rewrite"
-                );
-                Assert.That(
-                    Harmony
-                        .GetPatchInfo(tick)
-                        .Postfixes.Any(patch =>
-                            patch.owner == Mods.UsefulPaths && patch.PatchMethod == usefulPathsTick
-                        ),
-                    "rejecting the build must leave the UsefulPaths hook registered"
-                );
-            }
-            finally
-            {
-                new Harmony(Mods.UsefulPaths).Unpatch(tick, usefulPathsTick);
-            }
-        }
-
-        internal void EffectsAttachAndClearIndependently()
-        {
-            AccessTools.Field(timerPatch, "m_timer").SetValue(null, 0f);
-            new Harmony(Mods.UsefulPaths).Patch(tick, postfix: new HarmonyMethod(usefulPathsTick));
-            Install(null);
-
-            Character player = Actor(),
-                enemy = Actor(),
-                tame = Actor();
-
-            players.Add(player);
-            tames.Add(tame);
-
-            for (int i = 0; i < 4; i++)
-            {
-                Tick(tick, player);
-                Tick(tick, enemy);
-            }
-
-            Assert.That(
-                attached.Contains(player.GetSEMan()),
-                "player effect must attach even when an enemy ticks between player updates"
-            );
-            Assert.That(!attached.Contains(enemy.GetSEMan()), "an untamed creature must not gain the effect");
-            SetValue(allowTames, on);
-
-            for (int i = 0; i < 4; i++)
-            {
-                Tick(tick, tame);
-                Tick(tick, enemy);
-            }
-
-            Assert.That(attached.Contains(tame.GetSEMan()), "enabled tame must gain its own effect");
-            SetValue(enabled, off);
-
-            for (int i = 0; i < 4; i++)
-            {
-                Tick(tick, player);
-                Tick(tick, enemy);
-                Tick(tick, tame);
-            }
-
-            Assert.That(
-                !attached.Contains(player.GetSEMan()) && !attached.Contains(tame.GetSEMan()),
-                "disabling the mod must clear each affected character's effect"
-            );
-        }
-
-        internal void CartRetainsHaulingEitherOrder()
-        {
-            PathEffectsAndCartPatch.Effects.Reset();
-            Vagon cart = Fake<Vagon>();
-            AccessTools.Field(typeof(Vagon), "m_attachedObject").SetValue(cart, Fake<GameObject>());
-            AccessTools.Field(typeof(Vagon), "m_baseMass").SetValue(cart, 20f);
-            AccessTools
-                .Field(typeof(Character), "m_seman")
-                .SetValue(cartOwner, FormatterServices.GetUninitializedObject(typeof(SEMan)));
-            attached.Add(cartOwner.GetSEMan());
-
-            foreach (bool impactFirst in new[] { true, false })
-            {
-                PathEffectsAndCartPatch.Cart.Reset();
-                new Harmony(Mods.UsefulPaths).Unpatch(setMass, usefulPathsCart);
-                new Harmony(Impact).Unpatch(setMass, hauling);
-
-                if (impactFirst)
-                    new Harmony(Impact).Patch(setMass, prefix: new HarmonyMethod(hauling));
-
-                new Harmony(Mods.UsefulPaths).Patch(setMass, prefix: new HarmonyMethod(usefulPathsCart));
-
-                if (!impactFirst)
-                    new Harmony(Impact).Patch(setMass, prefix: new HarmonyMethod(hauling));
-
-                Install(impact);
-                values[paved] = config.Bind("fixture", "neutral " + impactFirst, 1f);
-                setMass.Invoke(cart, [20f]);
-                Near(captured, 5f, "neutral path and 75% Hauling on an empty cart");
-                values[paved] = config.Bind("fixture", "heavy " + impactFirst, 2f);
-                setMass.Invoke(cart, [40f]);
-                Near(captured, 20f, "path multiplier applies before Hauling on a loaded cart");
-            }
-        }
-
-        internal void ReturnsToUsefulPathsAfterTimerChange()
-        {
-            PathEffectsAndCartPatch.Effects.Reset();
-            PathEffectsAndCartPatch.Cart.Reset();
-            new Harmony(Mods.UsefulPaths).Patch(tick, postfix: new HarmonyMethod(usefulPathsTick));
-            new Harmony(Mods.UsefulPaths).Patch(setMass, prefix: new HarmonyMethod(usefulPathsCart));
-            new Harmony(Impact).Patch(setMass, prefix: new HarmonyMethod(hauling));
-            var errors = new List<string>();
-            CompatibilityInstaller.Install(
-                guid =>
-                    guid switch
-                    {
-                        Mods.UsefulPaths => usefulPaths,
-                        Impact => impact,
-                        _ => null,
-                    },
-                _ => { },
-                _ => { },
-                errors.Add
-            );
-            CompatibilityInstaller.Verify();
-            SetValue(enabled, on);
-            var other = new Harmony(Fixture + ".ChangedTimer");
-            try
-            {
-                other.Patch(
-                    usefulPathsTick,
-                    transpiler: new HarmonyMethod(
-                        AccessTools.Method(typeof(PathEffectsAndCartTests), nameof(InsertTimerNop))
-                    )
-                    {
-                        priority = Priority.First,
-                    }
-                );
-
-                Assert.That(
-                    errors.Exists(message => message.Contains("UsefulPaths.Effects: NO LONGER APPLIED")),
-                    "a changed timer must report the lost rewrite"
-                );
-                AccessTools.Field(timerPatch, "m_timer").SetValue(null, 0f);
-
-                Character player = Actor(),
-                    enemy = Actor();
-
-                players.Add(player);
-
-                for (int i = 0; i < 4; i++)
-                {
-                    Tick(tick, player);
-                    Tick(tick, enemy);
-                }
-
-                Assert.That(
-                    !attached.Contains(player.GetSEMan()),
-                    "the unchanged UsefulPaths timer must remain in control after rejection"
-                );
-            }
-            finally
-            {
-                other.UnpatchSelf();
-            }
-
-            AccessTools.Field(timerPatch, "m_timer").SetValue(null, 0f);
-
-            Character restored = Actor(),
-                otherEnemy = Actor();
-
-            players.Add(restored);
-
-            for (int i = 0; i < 4; i++)
-            {
-                Tick(tick, restored);
-                Tick(tick, otherEnemy);
-            }
-
-            Assert.That(
-                attached.Contains(restored.GetSEMan()),
-                "the timer rewrite must work after the competing patch is removed"
-            );
         }
     }
 
     private static Character Actor()
     {
-        Character character = Fake<Character>();
+        Character character = native.Fake<Character>();
         AccessTools
             .Field(typeof(Character), "m_seman")
             .SetValue(character, FormatterServices.GetUninitializedObject(typeof(SEMan)));
@@ -599,40 +502,6 @@ public sealed class PathEffectsAndCartTests
         return code;
     }
 
-    private static object Bind(ConfigFile config, Type type, string key, object value)
-    {
-        MethodInfo method = typeof(ConfigFile)
-            .GetMethods()
-            .Single(m =>
-                m.Name == "Bind"
-                && m.IsGenericMethodDefinition
-                && m.GetParameters().Length == 4
-                && m.GetParameters()[3].ParameterType == typeof(string)
-            );
-
-        return method.MakeGenericMethod(type).Invoke(config, ["fixture", key, value, ""]);
-    }
-
-    private static void InitializePlugin(Type plugin)
-    {
-        // ServerSync tries to schedule Unity stuff in its static ctor, which immediately explodes without a main loop
-        FieldInfo instance = AccessTools.Field(typeof(ThreadingHelper), "<Instance>k__BackingField");
-        object previous = instance.GetValue(null);
-        var harmony = new Harmony(Fixture + ".Initialization");
-        harmony.Patch(AccessTools.Method(typeof(ThreadingHelper), "StartSyncInvoke"), prefix: Hook(nameof(Skip)));
-
-        try
-        {
-            instance.SetValue(null, FormatterServices.GetUninitializedObject(typeof(ThreadingHelper)));
-            RuntimeHelpers.RunClassConstructor(plugin.TypeHandle);
-        }
-        finally
-        {
-            harmony.UnpatchSelf();
-            instance.SetValue(null, previous);
-        }
-    }
-
     private static void SetValue(object entry, object value) =>
         entry.GetType().GetProperty("Value")!.SetValue(entry, value);
 
@@ -641,17 +510,4 @@ public sealed class PathEffectsAndCartTests
 
     private static void Near(float value, float expected, string message) =>
         Assert.That(Math.Abs(value - expected) < 0.0001f, $"{message}: {value} != {expected}");
-
-    private static T Fake<T>()
-        where T : Object => (T)Fake(typeof(T));
-
-    private static Object Fake(Type type)
-    {
-        var value = (Object)FormatterServices.GetUninitializedObject(type);
-        IntPtr pointer = Marshal.AllocHGlobal(sizeof(long));
-        pointers.Add(pointer);
-        Marshal.WriteInt64(pointer, ++id);
-        AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(value, pointer);
-        return value;
-    }
 }

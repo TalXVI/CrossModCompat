@@ -106,52 +106,6 @@ namespace CrossModCompat
             );
         }
 
-        // Same rules as Call for ctor args, just no by-ref params
-        internal static T New<T>(ConstructorInfo constructor)
-            where T : Delegate
-        {
-            Type declaring = constructor.DeclaringType ?? throw Mismatch(constructor, "has no declaring type");
-            if (constructor.IsStatic || declaring.IsAbstract || declaring.ContainsGenericParameters)
-                throw Mismatch(constructor, "can't create an instance");
-
-            MethodInfo invoke =
-                typeof(T).GetMethod("Invoke")
-                ?? throw new ArgumentException("T is a delegate without an Invoke method.", nameof(T));
-
-            Type[] sources = invoke.GetParameters().Select(p => p.ParameterType).ToArray();
-            Type[] targets = constructor.GetParameters().Select(p => p.ParameterType).ToArray();
-            if (sources.Length != targets.Length)
-                throw Mismatch(
-                    constructor,
-                    $"takes {targets.Length} arguments, but {typeof(T).Name} passes {sources.Length}"
-                );
-
-            if (Array.Exists(targets, target => target.IsByRef))
-                throw Mismatch(constructor, "has a by-ref parameter");
-
-            Pass[] arguments = sources
-                .Select((source, i) => Argument(constructor, source, targets[i], isOut: false))
-                .ToArray();
-
-            Pass result = Result(constructor, declaring, invoke.ReturnType);
-
-            return Emit<T>(
-                "CMC_new_" + declaring.Name,
-                il =>
-                {
-                    for (short i = 0; i < targets.Length; i++)
-                    {
-                        il.Emit(OpCodes.Ldarg, i);
-                        Convert(il, arguments[i], targets[i]);
-                    }
-
-                    il.Emit(OpCodes.Newobj, constructor);
-                    Convert(il, result, declaring);
-                    il.Emit(OpCodes.Ret);
-                }
-            );
-        }
-
         // FieldRefAccess<object, F> blows up on struct fields,
         // and Unity's ancient Mono can't emit by-ref returns anyway.
         // Fuck it, just work on the boxed struct directly.

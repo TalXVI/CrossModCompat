@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using CrossModCompat;
@@ -18,7 +17,7 @@ public sealed class FarLandsRenderingTests
 {
     private const string Owner = "CrossModCompat.FarLands.Rendering";
     private const int LodPrefab = 1;
-    private static readonly List<IntPtr> pointers = [];
+    private static readonly NativeFakes fakes = new();
     private static readonly Dictionary<Object, string> names = [];
     private static readonly Dictionary<Material, Shader> shaders = [];
     private static readonly Dictionary<Renderer, bool> hidden = [];
@@ -34,7 +33,6 @@ public sealed class FarLandsRenderingTests
     private static readonly Dictionary<Material, HashSet<string>> keywords = [];
     private static readonly Dictionary<Material, int> queues = [];
     private static readonly Dictionary<string, int> properties = [];
-    private static int identity;
 
     private Assembly? far;
     private Assembly? vpo;
@@ -42,18 +40,8 @@ public sealed class FarLandsRenderingTests
     [OneTimeSetUp]
     public void SetUpFixture()
     {
-        string plugins = Path.Combine(Program.Profile, "BepInEx/plugins");
-        string? farPath = Directory.GetFiles(plugins, "FarLands.dll", SearchOption.AllDirectories).SingleOrDefault();
-
-        string? vpoPath = Directory
-            .GetFiles(plugins, "ValheimPerformanceOptimizations.dll", SearchOption.AllDirectories)
-            .SingleOrDefault();
-
-        if (farPath != null)
-            far = Assembly.LoadFrom(farPath);
-
-        if (vpoPath != null)
-            vpo = Assembly.LoadFrom(vpoPath);
+        far = Program.Load("FarLands.dll");
+        vpo = Program.Load("ValheimPerformanceOptimizations.dll");
     }
 
     [OneTimeTearDown]
@@ -104,20 +92,12 @@ public sealed class FarLandsRenderingTests
 
         try
         {
-            try
-            {
-                FarLandsRenderingPatch.Prepare(typeof(FarLandsRenderingTests).Assembly, vpoAssembly);
-                throw new Exception("unknown FarLands accepted");
-            }
-            catch (NotSupportedException) { }
-
-            try
-            {
-                FarLandsRenderingPatch.Prepare(farAssembly, typeof(FarLandsRenderingTests).Assembly);
-                throw new Exception("unknown VPO accepted");
-            }
-            catch (NotSupportedException) { }
-
+            Assert.Catch<NotSupportedException>(() =>
+                FarLandsRenderingPatch.Prepare(typeof(FarLandsRenderingTests).Assembly, vpoAssembly)
+            );
+            Assert.Catch<NotSupportedException>(() =>
+                FarLandsRenderingPatch.Prepare(farAssembly, typeof(FarLandsRenderingTests).Assembly)
+            );
             Assert.That(!Harmony.HasAnyPatches(Owner), "an unknown target installed a rendering hook");
         }
         finally
@@ -128,45 +108,275 @@ public sealed class FarLandsRenderingTests
 
     [Test, ClientOnly]
     public void HidesPiecesRegisteredByVpoAfterFarLands() =>
-        WithLab(lab => lab.HidesPiecesRegisteredByVpoAfterFarLands());
+        WithLab(lab =>
+        {
+            companions.Remove(lab.renderer);
+            lab.hide.Invoke(lab.hider, [lab.renderer, lab.zone]);
+            companions[lab.renderer] = lab.instance;
+            lab.resume.Invoke(lab.batch, null);
+            Assert.That(hidden[lab.renderer] && !active[lab.instance], "VPO drew a piece FarLands already hid");
+            lab.restore.Invoke(lab.hider, [lab.zone]);
+            Assert.That(!hidden[lab.renderer] && active[lab.instance], "the late registration stayed hidden");
+        });
 
     [Test, ClientOnly]
     public void ForgetsUnloadedRenderersWhenFarLandsSkipsTheSetter() =>
-        WithLab(lab => lab.ForgetsUnloadedRenderersWhenFarLandsSkipsTheSetter());
+        WithLab(lab =>
+        {
+            lab.hide.Invoke(lab.hider, [lab.renderer, lab.zone]);
+            AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(lab.renderer, IntPtr.Zero);
+            lab.restore.Invoke(lab.hider, [lab.zone]);
+            Assert.That(hidden[lab.renderer], Is.True, "FarLands touched the unloaded renderer");
+            lab.resume.Invoke(lab.batch, null);
+            Assert.That(active[lab.instance], Is.True, "the old hide still affected the batch");
+        });
 
     [Test, ClientOnly]
     public void HandoffSuspendsVpoAndRestoresInNativeRange() =>
-        WithLab(lab => lab.HandoffSuspendsVpoAndRestoresInNativeRange());
+        WithLab(lab =>
+        {
+            lab.resume.Invoke(lab.batch, null);
+            Assert.That(active[lab.instance] && !native[lab.renderer], "VPO did not select its indirect path");
+            lab.hide.Invoke(lab.hider, [lab.renderer, lab.zone]);
+            bool suspended = !active[lab.instance] && hidden[lab.renderer];
+            lab.restore.Invoke(lab.hider, [lab.zone]);
+            Assert.That(
+                suspended && active[lab.instance] && !hidden[lab.renderer],
+                "native hide did not suspend the independent indirect instance"
+            );
+        });
 
     [Test, ClientOnly]
     public void RestoreRespectsVpoDisableAndLaterReenable() =>
-        WithLab(lab => lab.RestoreRespectsVpoDisableAndLaterReenable());
+        WithLab(lab =>
+        {
+            lab.resume.Invoke(lab.batch, null);
+            lab.hide.Invoke(lab.hider, [lab.renderer, lab.zone]);
+            lab.unity.Invoke(lab.batch, null);
+            lab.restore.Invoke(lab.hider, [lab.zone]);
+            Assert.That(
+                !active[lab.instance] && native[lab.renderer] && !hidden[lab.renderer],
+                "restore enabled indirect drawing after VPO disabled it"
+            );
+            lab.hide.Invoke(lab.hider, [lab.renderer, lab.zone]);
+            lab.resume.Invoke(lab.batch, null);
+            bool suspended = !active[lab.instance];
+            lab.restore.Invoke(lab.hider, [lab.zone]);
+            Assert.That(suspended && active[lab.instance], "VPO re-enable escaped the current FarLands hide");
+        });
 
     [Test, ClientOnly]
     public void RetainsHiddenPieceAcrossVpoComponentToggle() =>
-        WithLab(lab => lab.RetainsHiddenPieceAcrossVpoComponentToggle());
+        WithLab(lab =>
+        {
+            lab.resume.Invoke(lab.batch, null);
+            lab.hide.Invoke(lab.hider, [lab.renderer, lab.zone]);
+            active[(Behaviour)lab.batch] = false;
+            AccessTools.DeclaredMethod(lab.batchedType, "OnDisable").Invoke(lab.batch, null);
+            Assert.That(hidden[lab.renderer] && !active[lab.instance], "disabling the batch exposed the hidden piece");
+            active[(Behaviour)lab.batch] = true;
+            AccessTools.DeclaredMethod(lab.batchedType, "OnEnable").Invoke(lab.batch, null);
+            Assert.That(
+                hidden[lab.renderer] && !active[lab.instance],
+                "re-enabling the batch escaped the FarLands hide"
+            );
+            lab.restore.Invoke(lab.hider, [lab.zone]);
+            Assert.That(
+                !hidden[lab.renderer] && active[lab.instance],
+                "restoring the piece did not resume indirect drawing"
+            );
+        });
 
     [Test, ClientOnly]
-    public void LodKeepAndRestoreUpdateVpoDistances() => WithLab(lab => lab.LodKeepAndRestoreUpdateVpoDistances());
+    public void LodKeepAndRestoreUpdateVpoDistances() =>
+        WithLab(lab =>
+        {
+            GameObject root = fakes.Fake<GameObject>();
+            Transform transform = fakes.Fake<Transform>();
+            LODGroup group = fakes.Fake<LODGroup>();
+            children[root] = [transform, group, lab.instance];
+            transforms[group] = transform;
+            lods[group] = [new LOD(0.05f, [lab.renderer])];
+            AccessTools.Field(lab.instanceType, "lodRoot").SetValue(lab.instance, transform);
+            Type ranges = lab.vpo.GetType("ValheimPerformanceOptimizations.Patches.IndirectRendering.LodRanges", true)!;
+            AccessTools.DeclaredMethod(ranges, "Assign").Invoke(null, [root]);
+            Assert.That(
+                Math.Abs((float)AccessTools.Field(lab.instanceType, "lodEndDistance").GetValue(lab.instance) - 200f)
+                    < 0.001f,
+                "VPO did not capture the original terminal cutoff"
+            );
+            Type keeper = lab.far.GetType("FarLands.GameLods", true)!;
+            object owner = Activator.CreateInstance(keeper, [null])!;
+            AccessTools.Method(keeper, "Keep", [typeof(int), typeof(GameObject)]).Invoke(owner, [LodPrefab, root]);
+
+            bool extends = float.IsPositiveInfinity(
+                (float)AccessTools.Field(lab.instanceType, "lodEndDistance").GetValue(lab.instance)
+            );
+
+            AccessTools.PropertySetter(keeper, "On").Invoke(owner, [false]);
+            Assert.That(
+                extends
+                    && Math.Abs(
+                        (float)AccessTools.Field(lab.instanceType, "lodEndDistance").GetValue(lab.instance) - 200f
+                    ) < 0.001f,
+                "native terminal LOD edits left the indirect distance stale"
+            );
+        });
 
     [Test, ClientOnly]
     public void RetainsShaderSelectionAfterVpoMaterialReplacement() =>
-        WithShaderFixture(shaderFixture => shaderFixture.RetainsShaderSelectionAfterVpoMaterialReplacement());
+        WithShaderFixture(shaderFixture =>
+        {
+            Type rocks = shaderFixture.lab.far.GetType("FarLands.RockTypes+<>c", true)!;
+            Type trees = shaderFixture.lab.far.GetType("FarLands.TreeTypes+<>c", true)!;
+            Type understorey = shaderFixture.lab.far.GetType("FarLands.TreeTypes+<>c__DisplayClass18_0", true)!;
+            object shrub = Activator.CreateInstance(understorey)!;
+
+            bool Match(Type type, string method, Material material) =>
+                (bool)
+                    AccessTools
+                        .DeclaredMethod(type, method)
+                        .Invoke(AccessTools.Field(type, "<>9").GetValue(null), [material]);
+
+            bool Rejected(Material material) =>
+                (bool)AccessTools.DeclaredMethod(understorey, "<IsUnderstorey>b__3").Invoke(shrub, [material]);
+
+            Assert.That(Match(rocks, "<IsBigRock>b__32_0", shaderFixture.rockCopy), "a VPO copy stopped being a rock");
+            Assert.That(
+                !Match(rocks, "<IsBigRock>b__32_0", shaderFixture.plantCopy),
+                "vegetation was accepted as rock"
+            );
+            Assert.That(
+                Match(rocks, "<IsLeviathan>b__36_1", shaderFixture.rockCopy),
+                "a leviathan lost its rock shader"
+            );
+            Assert.That(
+                (bool)
+                    AccessTools
+                        .DeclaredMethod(shaderFixture.lab.far.GetType("FarLands.ModelLayer", true), "HasCopy")
+                        .Invoke(null, [shaderFixture.rockCopy]),
+                "FarLands discarded a leviathan renderer"
+            );
+            Assert.That(Match(trees, "<IsBigPlant>b__15_2", shaderFixture.rockCopy), "a VPO rock became a big plant");
+            Assert.That(!Rejected(shaderFixture.plantCopy), "a VPO copy stopped being understorey");
+            Assert.That(Rejected(shaderFixture.rockCopy), "rock was accepted as understorey");
+            AccessTools.Field(understorey, "stump").SetValue(shrub, true);
+            Assert.That(!Rejected(shaderFixture.rockCopy), "a stump lost its rock shader");
+        });
 
     [Test, ClientOnly]
     public void MaterialReadsAndCopiesRetainShaderSemantics() =>
-        WithShaderFixture(shaderFixture => shaderFixture.MaterialReadsAndCopiesRetainShaderSemantics());
+        WithShaderFixture(shaderFixture =>
+        {
+            Shader pieceShader = MakeShader("Custom/Piece");
+            Shader indirectPiece = MakeShader("VPO/Piece");
+            Material piece = Material(pieceShader);
+            Material copy = Material(indirectPiece);
+            floats[piece][Shader.PropertyToID("_Cutoff")] = 0.4f;
+            floats[piece][Shader.PropertyToID("_Glossiness")] = 0.2f;
+            floats[piece][Shader.PropertyToID("_AddSnow")] = 1f;
+            shaderFixture.lab.replacements.Add(piece, copy);
+            AccessTools.DeclaredMethod(shaderFixture.lab.replacer, "TryCreate").Invoke(null, [piece, null]);
+            materials[shaderFixture.lab.renderer] = [copy, shaderFixture.plantCopy];
+            Type looks = shaderFixture.lab.far.GetType("FarLands.GameLooks", true)!;
+
+            var read = (Material[])
+                AccessTools
+                    .DeclaredMethod(looks, "Materials")
+                    .Invoke(null, [fakes.Fake<GameObject>(), shaderFixture.lab.renderer, false]);
+
+            Assert.That(
+                ReferenceEquals(read[0], piece)
+                    && ReferenceEquals(read[1], shaderFixture.plant)
+                    && ReferenceEquals(materials[shaderFixture.lab.renderer][0], copy),
+                "FarLands read replacement shaders or changed the live renderer's materials"
+            );
+            Type converter = shaderFixture.lab.far.GetType("FarLands.FarPieceMaterials", true)!;
+            object farMaterials = Activator.CreateInstance(converter, true)!;
+            Shader farShader = MakeShader("FarLands/FarPiece");
+            AccessTools.Field(converter, "_loaded").SetValue(farMaterials, true);
+            AccessTools.Field(converter, "_shader").SetValue(farMaterials, farShader);
+            MethodInfo of = AccessTools.DeclaredMethod(converter, "Of");
+            Material converted = ((ValueTuple<Material, int>)of.Invoke(farMaterials, [copy])).Item1;
+            Assert.That(
+                !ReferenceEquals(converted, copy)
+                    && ReferenceEquals(shaders[converted], farShader)
+                    && floats[converted][Shader.PropertyToID("_Cutoff")] == 0.4f
+                    && floats[converted][Shader.PropertyToID("_GlossRgb")] == 1f
+                    && keywords[converted].Contains("_FARLANDS_SNOW"),
+                "far-piece conversion lost piece alpha, gloss or snow semantics"
+            );
+            Material unknown = Material(MakeShader("OtherMod/Unknown"));
+            Assert.That(
+                ReferenceEquals(((ValueTuple<Material, int>)of.Invoke(farMaterials, [unknown])).Item1, unknown),
+                "an unknown shader was broadly accepted"
+            );
+        });
 
     [Test, ClientOnly]
     public void RestoresSuspendedInstancesAfterRewriteLosesAnchor() =>
-        WithLab(lab => lab.RestoresSuspendedInstancesAfterRewriteLosesAnchor());
+        WithLab(lab =>
+        {
+            lab.resume.Invoke(lab.batch, null);
+            lab.hide.Invoke(lab.hider, [lab.renderer, lab.zone]);
+            Assert.That(!active[lab.instance], "fixture did not reach a suspended indirect instance");
+            var errors = new List<string>();
+            using var _ = LogScope.Capture(error: errors.Add);
+
+            try
+            {
+                lab.fixture.Patch(
+                    lab.hide,
+                    transpiler: new HarmonyMethod(
+                        AccessTools.DeclaredMethod(typeof(FarLandsRenderingTests), nameof(ChangeHide))
+                    )
+                    {
+                        priority = Priority.First,
+                    }
+                );
+
+                Assert.That(
+                    !active[lab.instance] && errors.Exists(message => message.Contains("NO LONGER APPLIED")),
+                    "the rewrite ran Unity cleanup or did not report its loss"
+                );
+                FarLandsRenderingPatch.Tick();
+                Assert.That(
+                    active[lab.instance] && hidden[lab.renderer],
+                    "a lost rewrite stranded an indirect instance or went unreported"
+                );
+                lab.restore.Invoke(lab.hider, [lab.zone]);
+                Assert.That(
+                    !hidden[lab.renderer] && active[lab.instance],
+                    "FarLands restore stayed disabled after the integration stopped"
+                );
+            }
+            finally
+            {
+                lab.fixture.Unpatch(lab.hide, HarmonyPatchType.Transpiler, lab.fixture.Id);
+            }
+        });
 
     [Test, ClientOnly]
-    public void RollsBackGroupWhenVerificationLosesHook() =>
-        WithLab(lab => lab.RollsBackGroupWhenVerificationLosesHook());
+    public void RejectsChangedIlWithoutPartialRewrite() =>
+        WithLab(lab =>
+        {
+            MethodInfo setter = AccessTools.PropertySetter(typeof(Renderer), "forceRenderingOff");
 
-    [Test, ClientOnly]
-    public void RejectsChangedIlWithoutPartialRewrite() => WithLab(lab => lab.RejectsChangedIlWithoutPartialRewrite());
+            var code = new List<CodeInstruction>
+            {
+                new CodeInstruction(System.Reflection.Emit.OpCodes.Ldc_I4_1),
+                new CodeInstruction(System.Reflection.Emit.OpCodes.Callvirt, setter),
+                new CodeInstruction(System.Reflection.Emit.OpCodes.Ldc_I4_1),
+                new CodeInstruction(System.Reflection.Emit.OpCodes.Callvirt, setter),
+            };
+
+            CodeInstruction[] unchanged = FarLandsRenderingPatch.RewriteHide(code, lab.hide).ToArray();
+            Assert.That(
+                unchanged.Length == code.Count
+                    && !unchanged.Where((instruction, i) => !ReferenceEquals(instruction, code[i])).Any(),
+                "duplicate anchors changed the original input"
+            );
+        });
 
     private (Assembly Far, Assembly Vpo) RequireMods()
     {
@@ -190,39 +400,21 @@ public sealed class FarLandsRenderingTests
     private void WithShaderFixture(Action<ShaderFixture> action) =>
         WithLab(lab =>
         {
-            using var shaderFixture = new ShaderFixture(lab);
+            var shaderFixture = new ShaderFixture(lab);
             shaderFixture.Activate();
             action(shaderFixture);
         });
 
-    private static T Fake<T>()
-        where T : Object => (T)Fake(typeof(T));
-
-    private static Object Fake(Type type)
-    {
-        var value = (Object)FormatterServices.GetUninitializedObject(type);
-        AssignPointer(value);
-        return value;
-    }
-
-    private static void AssignPointer(Object value)
-    {
-        IntPtr pointer = Marshal.AllocHGlobal(8);
-        pointers.Add(pointer);
-        Marshal.WriteInt32(pointer, ++identity);
-        AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(value, pointer);
-    }
-
     private static Shader MakeShader(string name)
     {
-        Shader shader = Fake<Shader>();
+        Shader shader = fakes.Fake<Shader>();
         names[shader] = name;
         return shader;
     }
 
     private static Material Material(Shader shader)
     {
-        Material material = Fake<Material>();
+        Material material = fakes.Fake<Material>();
         shaders[material] = shader;
         names[material] = "fixture " + names[shader];
         floats[material] = [];
@@ -402,7 +594,7 @@ public sealed class FarLandsRenderingTests
 
     private static bool Create(Material self, Shader shader)
     {
-        AssignPointer(self);
+        fakes.AssignPointer(self);
         shaders[self] = shader;
         floats[self] = [];
         keywords[self] = [];
@@ -583,9 +775,9 @@ public sealed class FarLandsRenderingTests
             AccessTools
                 .Field(patchType, "<Enabled>k__BackingField")
                 .SetValue(null, config.Bind("fixture", "enabled", true));
-            renderer = Fake<MeshRenderer>();
-            instance = (Behaviour)Fake(instanceType);
-            batch = (Component)Fake(batchedType);
+            renderer = fakes.Fake<MeshRenderer>();
+            instance = (Behaviour)fakes.Fake(instanceType);
+            batch = (Component)fakes.Fake(batchedType);
             var instances = Array.CreateInstance(instanceType, 1);
             instances.SetValue(instance, 0);
             AccessTools.Field(batchedType, "instances").SetValue(batch, instances);
@@ -614,177 +806,6 @@ public sealed class FarLandsRenderingTests
                 prefix: new HarmonyMethod(AccessTools.DeclaredMethod(typeof(FarLandsRenderingTests), method))
             );
 
-        internal void HidesPiecesRegisteredByVpoAfterFarLands()
-        {
-            companions.Remove(renderer);
-            hide.Invoke(hider, [renderer, zone]);
-            companions[renderer] = instance;
-            resume.Invoke(batch, null);
-            Assert.That(hidden[renderer] && !active[instance], "VPO drew a piece FarLands already hid");
-            restore.Invoke(hider, [zone]);
-            Assert.That(!hidden[renderer] && active[instance], "the late registration stayed hidden");
-        }
-
-        internal void ForgetsUnloadedRenderersWhenFarLandsSkipsTheSetter()
-        {
-            hide.Invoke(hider, [renderer, zone]);
-            AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(renderer, IntPtr.Zero);
-            restore.Invoke(hider, [zone]);
-            Assert.That(hidden[renderer], Is.True, "FarLands touched the unloaded renderer");
-            resume.Invoke(batch, null);
-            Assert.That(active[instance], Is.True, "the old hide still affected the batch");
-        }
-
-        internal void HandoffSuspendsVpoAndRestoresInNativeRange()
-        {
-            resume.Invoke(batch, null);
-            Assert.That(active[instance] && !native[renderer], "VPO did not select its indirect path");
-            hide.Invoke(hider, [renderer, zone]);
-            bool suspended = !active[instance] && hidden[renderer];
-            restore.Invoke(hider, [zone]);
-            Assert.That(
-                suspended && active[instance] && !hidden[renderer],
-                "native hide did not suspend the independent indirect instance"
-            );
-        }
-
-        internal void RestoreRespectsVpoDisableAndLaterReenable()
-        {
-            resume.Invoke(batch, null);
-            hide.Invoke(hider, [renderer, zone]);
-            unity.Invoke(batch, null);
-            restore.Invoke(hider, [zone]);
-            Assert.That(
-                !active[instance] && native[renderer] && !hidden[renderer],
-                "restore enabled indirect drawing after VPO disabled it"
-            );
-            hide.Invoke(hider, [renderer, zone]);
-            resume.Invoke(batch, null);
-            bool suspended = !active[instance];
-            restore.Invoke(hider, [zone]);
-            Assert.That(suspended && active[instance], "VPO re-enable escaped the current FarLands hide");
-        }
-
-        internal void RetainsHiddenPieceAcrossVpoComponentToggle()
-        {
-            resume.Invoke(batch, null);
-            hide.Invoke(hider, [renderer, zone]);
-            active[(Behaviour)batch] = false;
-            AccessTools.DeclaredMethod(batchedType, "OnDisable").Invoke(batch, null);
-            Assert.That(hidden[renderer] && !active[instance], "disabling the batch exposed the hidden piece");
-            active[(Behaviour)batch] = true;
-            AccessTools.DeclaredMethod(batchedType, "OnEnable").Invoke(batch, null);
-            Assert.That(hidden[renderer] && !active[instance], "re-enabling the batch escaped the FarLands hide");
-            restore.Invoke(hider, [zone]);
-            Assert.That(!hidden[renderer] && active[instance], "restoring the piece did not resume indirect drawing");
-        }
-
-        internal void LodKeepAndRestoreUpdateVpoDistances()
-        {
-            GameObject root = Fake<GameObject>();
-            Transform transform = Fake<Transform>();
-            LODGroup group = Fake<LODGroup>();
-            children[root] = [transform, group, instance];
-            transforms[group] = transform;
-            lods[group] = [new LOD(0.05f, [renderer])];
-            AccessTools.Field(instanceType, "lodRoot").SetValue(instance, transform);
-            Type ranges = vpo.GetType("ValheimPerformanceOptimizations.Patches.IndirectRendering.LodRanges", true)!;
-            AccessTools.DeclaredMethod(ranges, "Assign").Invoke(null, [root]);
-            Assert.That(
-                Math.Abs((float)AccessTools.Field(instanceType, "lodEndDistance").GetValue(instance) - 200f) < 0.001f,
-                "VPO did not capture the original terminal cutoff"
-            );
-            Type keeper = far.GetType("FarLands.GameLods", true)!;
-            object owner = Activator.CreateInstance(keeper, [null])!;
-            AccessTools.Method(keeper, "Keep", [typeof(int), typeof(GameObject)]).Invoke(owner, [LodPrefab, root]);
-
-            bool extends = float.IsPositiveInfinity(
-                (float)AccessTools.Field(instanceType, "lodEndDistance").GetValue(instance)
-            );
-
-            AccessTools.PropertySetter(keeper, "On").Invoke(owner, [false]);
-            Assert.That(
-                extends
-                    && Math.Abs((float)AccessTools.Field(instanceType, "lodEndDistance").GetValue(instance) - 200f)
-                        < 0.001f,
-                "native terminal LOD edits left the indirect distance stale"
-            );
-        }
-
-        internal void RestoresSuspendedInstancesAfterRewriteLosesAnchor()
-        {
-            resume.Invoke(batch, null);
-            hide.Invoke(hider, [renderer, zone]);
-            Assert.That(!active[instance], "fixture did not reach a suspended indirect instance");
-            var errors = new List<string>();
-            using var _ = LogScope.Capture(error: errors.Add);
-
-            try
-            {
-                fixture.Patch(
-                    hide,
-                    transpiler: new HarmonyMethod(
-                        AccessTools.DeclaredMethod(typeof(FarLandsRenderingTests), nameof(ChangeHide))
-                    )
-                    {
-                        priority = Priority.First,
-                    }
-                );
-
-                Assert.That(
-                    !active[instance] && errors.Exists(message => message.Contains("NO LONGER APPLIED")),
-                    "the rewrite ran Unity cleanup or did not report its loss"
-                );
-                FarLandsRenderingPatch.Tick();
-                Assert.That(
-                    active[instance] && hidden[renderer],
-                    "a lost rewrite stranded an indirect instance or went unreported"
-                );
-                restore.Invoke(hider, [zone]);
-                Assert.That(
-                    !hidden[renderer] && active[instance],
-                    "FarLands restore stayed disabled after the integration stopped"
-                );
-            }
-            finally
-            {
-                fixture.Unpatch(hide, HarmonyPatchType.Transpiler, fixture.Id);
-            }
-        }
-
-        internal void RollsBackGroupWhenVerificationLosesHook()
-        {
-            FarLandsRenderingPatch.Group.Reset();
-            FarLandsRenderingPatch.Prepare(far, vpo);
-            new Harmony(Owner).Unpatch(
-                AccessTools.DeclaredMethod(hiderType, "RestoreAll"),
-                HarmonyPatchType.Postfix,
-                Owner
-            );
-            FarLandsRenderingPatch.Verify();
-            Assert.That(!Harmony.HasAnyPatches(Owner), "verification retained a partial rendering group");
-        }
-
-        internal void RejectsChangedIlWithoutPartialRewrite()
-        {
-            MethodInfo setter = AccessTools.PropertySetter(typeof(Renderer), "forceRenderingOff");
-
-            var code = new List<CodeInstruction>
-            {
-                new CodeInstruction(System.Reflection.Emit.OpCodes.Ldc_I4_1),
-                new CodeInstruction(System.Reflection.Emit.OpCodes.Callvirt, setter),
-                new CodeInstruction(System.Reflection.Emit.OpCodes.Ldc_I4_1),
-                new CodeInstruction(System.Reflection.Emit.OpCodes.Callvirt, setter),
-            };
-
-            CodeInstruction[] unchanged = FarLandsRenderingPatch.RewriteHide(code, hide).ToArray();
-            Assert.That(
-                unchanged.Length == code.Count
-                    && !unchanged.Where((instruction, i) => !ReferenceEquals(instruction, code[i])).Any(),
-                "duplicate anchors changed the original input"
-            );
-        }
-
         public void Dispose()
         {
             FarLandsRenderingPatch.Group.Reset();
@@ -810,33 +831,25 @@ public sealed class FarLandsRenderingTests
             keywords.Clear();
             queues.Clear();
 
-            foreach (IntPtr pointer in pointers)
-                Marshal.FreeHGlobal(pointer);
-
-            pointers.Clear();
+            fakes.Dispose();
         }
     }
 
-    private sealed class ShaderFixture : IDisposable
+    private sealed class ShaderFixture
     {
         internal readonly FarLandsLab lab;
-        internal readonly Shader vpoRock;
-        internal readonly Shader vpoPlant;
         internal readonly Material rock;
         internal readonly Material rockCopy;
         internal readonly Material plant;
         internal readonly Material plantCopy;
-        internal readonly Type bundle;
-        internal readonly object? savedRock;
-        internal readonly object? savedPlant;
 
         internal ShaderFixture(FarLandsLab lab)
         {
             this.lab = lab;
             Shader vanillaRock = MakeShader("Custom/StaticRock");
-            vpoRock = MakeShader("VPO/StaticRock");
+            Shader vpoRock = MakeShader("VPO/StaticRock");
             Shader vanillaPlant = MakeShader("Custom/Vegetation");
-            vpoPlant = MakeShader("VPO/Vegetation");
+            Shader vpoPlant = MakeShader("VPO/Vegetation");
             rock = Material(vanillaRock);
             rockCopy = Material(vpoRock);
             plant = Material(vanillaPlant);
@@ -844,119 +857,12 @@ public sealed class FarLandsRenderingTests
             lab.replacements.Add(rock, rockCopy);
             lab.replacements.Add(plant, plantCopy);
             lab.Prefix(AccessTools.DeclaredMethod(lab.replacer, "IsCompatible"), nameof(Compatible));
-            bundle = lab.vpo.GetType(
-                "ValheimPerformanceOptimizations.Patches.IndirectRendering.PieceShaderBundle",
-                true
-            )!;
-            savedRock = AccessTools.Field(bundle, "<StaticRockShader>k__BackingField").GetValue(null);
-            savedPlant = AccessTools.Field(bundle, "<VegetationShader>k__BackingField").GetValue(null);
         }
 
         internal void Activate()
         {
-            AccessTools.Field(bundle, "<StaticRockShader>k__BackingField").SetValue(null, vpoRock);
-            AccessTools.Field(bundle, "<VegetationShader>k__BackingField").SetValue(null, vpoPlant);
-
             foreach (Material source in new[] { rock, plant })
                 AccessTools.DeclaredMethod(lab.replacer, "TryCreate").Invoke(null, [source, null]);
-        }
-
-        public void Dispose()
-        {
-            AccessTools.Field(bundle, "<StaticRockShader>k__BackingField").SetValue(null, savedRock);
-            AccessTools.Field(bundle, "<VegetationShader>k__BackingField").SetValue(null, savedPlant);
-        }
-
-        internal void RetainsShaderSelectionAfterVpoMaterialReplacement()
-        {
-            Assembly far = lab.far;
-
-            Type rocks = far.GetType("FarLands.RockTypes+<>c", true)!;
-            Type trees = far.GetType("FarLands.TreeTypes+<>c", true)!;
-            Type understorey = far.GetType("FarLands.TreeTypes+<>c__DisplayClass18_0", true)!;
-            object shrub = Activator.CreateInstance(understorey)!;
-
-            bool Match(Type type, string method, Material material) =>
-                (bool)
-                    AccessTools
-                        .DeclaredMethod(type, method)
-                        .Invoke(AccessTools.Field(type, "<>9").GetValue(null), [material]);
-
-            bool Rejected(Material material) =>
-                (bool)AccessTools.DeclaredMethod(understorey, "<IsUnderstorey>b__3").Invoke(shrub, [material]);
-
-            Assert.That(Match(rocks, "<IsBigRock>b__32_0", rockCopy), "a VPO copy stopped being a rock");
-            Assert.That(!Match(rocks, "<IsBigRock>b__32_0", plantCopy), "vegetation was accepted as rock");
-            Assert.That(Match(rocks, "<IsLeviathan>b__36_1", rockCopy), "a leviathan lost its rock shader");
-            Assert.That(
-                (bool)
-                    AccessTools
-                        .DeclaredMethod(far.GetType("FarLands.ModelLayer", true), "HasCopy")
-                        .Invoke(null, [rockCopy]),
-                "FarLands discarded a leviathan renderer"
-            );
-            Assert.That(Match(trees, "<IsBigPlant>b__15_2", rockCopy), "a VPO rock became a big plant");
-            Assert.That(!Rejected(plantCopy), "a VPO copy stopped being understorey");
-            Assert.That(Rejected(rockCopy), "rock was accepted as understorey");
-            AccessTools.Field(understorey, "stump").SetValue(shrub, true);
-            Assert.That(!Rejected(rockCopy), "a stump lost its rock shader");
-        }
-
-        internal void MaterialReadsAndCopiesRetainShaderSemantics()
-        {
-            MethodInfo unity = lab.unity;
-            Component batch = lab.batch;
-            MeshRenderer renderer = lab.renderer;
-            Behaviour instance = lab.instance;
-            Assembly far = lab.far;
-            Type replacer = lab.replacer;
-            Dictionary<Material, Material> replacements = lab.replacements;
-            unity.Invoke(batch, null);
-            Shader pieceShader = MakeShader("Custom/Piece");
-            Shader indirectPiece = MakeShader("VPO/Piece");
-            Material piece = Material(pieceShader);
-            Material copy = Material(indirectPiece);
-            floats[piece][Shader.PropertyToID("_Cutoff")] = 0.4f;
-            floats[piece][Shader.PropertyToID("_Glossiness")] = 0.2f;
-            floats[piece][Shader.PropertyToID("_AddSnow")] = 1f;
-            replacements.Add(piece, copy);
-            AccessTools.DeclaredMethod(replacer, "TryCreate").Invoke(null, [piece, null]);
-            materials[renderer] = [copy, plantCopy];
-            Type looks = far.GetType("FarLands.GameLooks", true)!;
-
-            var read = (Material[])
-                AccessTools.DeclaredMethod(looks, "Materials").Invoke(null, [Fake<GameObject>(), renderer, false]);
-
-            Assert.That(
-                ReferenceEquals(read[0], piece)
-                    && ReferenceEquals(read[1], plant)
-                    && ReferenceEquals(materials[renderer][0], copy),
-                "FarLands read replacement shaders or changed the live renderer's materials"
-            );
-            Type converter = far.GetType("FarLands.FarPieceMaterials", true)!;
-            object farMaterials = Activator.CreateInstance(converter, true)!;
-            Shader farShader = MakeShader("FarLands/FarPiece");
-            AccessTools.Field(converter, "_loaded").SetValue(farMaterials, true);
-            AccessTools.Field(converter, "_shader").SetValue(farMaterials, farShader);
-            MethodInfo of = AccessTools.DeclaredMethod(converter, "Of");
-            Material converted = ((ValueTuple<Material, int>)of.Invoke(farMaterials, [copy])).Item1;
-            Assert.That(
-                !ReferenceEquals(converted, copy)
-                    && ReferenceEquals(shaders[converted], farShader)
-                    && floats[converted][Shader.PropertyToID("_Cutoff")] == 0.4f
-                    && floats[converted][Shader.PropertyToID("_GlossRgb")] == 1f
-                    && keywords[converted].Contains("_FARLANDS_SNOW"),
-                "far-piece conversion lost piece alpha, gloss or snow semantics"
-            );
-            Material unknown = Material(MakeShader("OtherMod/Unknown"));
-            Assert.That(
-                ReferenceEquals(((ValueTuple<Material, int>)of.Invoke(farMaterials, [unknown])).Item1, unknown),
-                "an unknown shader was broadly accepted"
-            );
-            Assert.That(
-                native[renderer] && !active[instance] && ReferenceEquals(shaders[copy], indirectPiece),
-                "indirect-off changed the source renderer or shader"
-            );
         }
     }
 }

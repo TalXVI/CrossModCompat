@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using CrossModCompat;
@@ -26,18 +25,9 @@ public sealed class VpoPlacementTests
     [Test]
     public void PlacementEndsAfterItsLastLoop()
     {
-        string? path = Directory
-            .GetFiles(
-                Path.Combine(Program.Profile, "BepInEx/plugins"),
-                "ValheimPerformanceOptimizations.dll",
-                SearchOption.AllDirectories
-            )
-            .SingleOrDefault();
-
-        if (path == null)
+        Assembly? vpo = Program.Load("ValheimPerformanceOptimizations.dll");
+        if (vpo == null)
             Assert.Ignore("ValheimPerformanceOptimizations is not installed");
-
-        var vpo = Assembly.LoadFrom(path);
 
         Type cache = AccessTools
             .GetTypesFromAssembly(vpo)

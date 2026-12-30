@@ -1,12 +1,10 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Reflection;
-using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using MultiUserChest;
 using NUnit.Framework;
+using static Fakes;
 
 // MUC's own requests and answers, on the side of whoever has the chest and of whoever asked
 [TestFixture]
@@ -24,20 +22,14 @@ public sealed class LostItemTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        var multiUser = Assembly.LoadFrom(
-            Path.Combine(Program.Profile, "BepInEx/plugins/MSchmoecker-MultiUserChest/MultiUserChest.dll")
-        );
-
-        Hook(AccessTools.Method(typeof(InventoryHelper), "PrefabName"), nameof(PrefabName));
         Hook(AccessTools.Method(typeof(Player), "CanConsumeItem"), nameof(CanEat));
-        Hook(AccessTools.Method(typeof(Player), "EatFood"), nameof(Skip));
         Hook(AccessTools.Method(typeof(ZLog), "LogWarning"), nameof(Skip));
         Hook(
             AccessTools.Method(typeof(InventoryHandler), "DropItem", [typeof(ItemDrop.ItemData), typeof(int)]),
             nameof(Drop)
         );
         LostItemPatch.Group.Reset();
-        LostItemPatch.Prepare(multiUser);
+        LostItemPatch.Prepare(typeof(InventoryHandler).Assembly);
         LostItemPatch.Verify();
         Assert.That(LostItemPatch.Group.Enabled, "the group did not install");
     }
@@ -106,20 +98,6 @@ public sealed class LostItemTests
 
     private void Hook(MethodBase target, string prefix) =>
         fixture.Patch(target, prefix: new HarmonyMethod(typeof(LostItemTests), prefix));
-
-    private static T Fake<T>()
-        where T : UnityEngine.Object
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AccessTools.Field(typeof(T), "m_CachedPtr").SetValue(result, new IntPtr(93001));
-        return result;
-    }
-
-    private static bool PrefabName(ref string __result)
-    {
-        __result = "Berries";
-        return false;
-    }
 
     private static bool CanEat(ref bool __result)
     {

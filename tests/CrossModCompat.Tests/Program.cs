@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
+using NUnit.Framework;
 using NUnitLite;
 using SysConsole = System.Console;
 
@@ -22,7 +23,6 @@ internal static class Program
 
     private static int Main(string[] args)
     {
-        IsServer = false;
         var nunitArgs = new List<string>(args.Length);
 
         for (int index = 0; index < args.Length; index++)
@@ -123,6 +123,22 @@ internal static class Program
                 .FirstOrDefault();
 
         return file == null ? null : Assembly.LoadFrom(file);
+    }
+
+    internal static string? FindPlugin(string file) =>
+        Directory
+            .GetFiles(Path.Combine(Profile, "BepInEx/plugins"), file, SearchOption.AllDirectories)
+            .SingleOrDefault();
+
+    internal static Assembly? Load(string file) => FindPlugin(file) is string path ? Assembly.LoadFrom(path) : null;
+
+    internal static Assembly LoadOrIgnore(string file)
+    {
+        Assembly? mod = Load(file);
+        if (mod == null)
+            Assert.Ignore(file + " is not installed");
+
+        return mod!;
     }
 
     internal static string Repository()

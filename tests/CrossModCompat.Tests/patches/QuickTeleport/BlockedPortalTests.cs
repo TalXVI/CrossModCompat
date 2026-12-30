@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using CrossModCompat;
@@ -13,19 +12,7 @@ public sealed class BlockedPortalTests
     private Assembly? teleport;
 
     [OneTimeSetUp]
-    public void OneTimeSetUp()
-    {
-        string? path = Directory
-            .GetFiles(
-                Path.Combine(Program.Profile, "BepInEx/plugins"),
-                "QuickTeleport.dll",
-                SearchOption.AllDirectories
-            )
-            .SingleOrDefault();
-
-        if (path != null)
-            teleport = Assembly.LoadFrom(path);
-    }
+    public void OneTimeSetUp() => teleport = Program.Load("QuickTeleport.dll");
 
     [SetUp]
     public void SetUp()

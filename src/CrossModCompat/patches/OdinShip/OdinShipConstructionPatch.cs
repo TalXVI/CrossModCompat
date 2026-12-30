@@ -113,7 +113,6 @@ namespace CrossModCompat
             if (prefab.GetComponentsInChildren<Collider>(true).Length != 2)
                 throw new InvalidOperationException($"{Prefab} collider set differs from the audited prefab.");
 
-            // Keep that giant inactive box dead or it turns the entire thing into a solid brick
             Object.DestroyImmediate(level.gameObject, true);
 
             foreach (MeshFilter filter in supports)
@@ -156,6 +155,7 @@ namespace CrossModCompat
                 throw new InvalidOperationException($"{Prefab} hull collider differs from the audited prefab.");
         }
 
+        // Keep that giant inactive box dead or it turns the entire thing into a solid brick
         private static void CheckVolume(Transform hidden)
         {
             Transform volume = Child(hidden, "GameObject");

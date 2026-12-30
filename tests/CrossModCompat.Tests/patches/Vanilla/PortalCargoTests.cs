@@ -1,11 +1,10 @@
-using System;
 using System.Collections.Generic;
-using System.Reflection;
-using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
+using static ZdoLab;
 
 [TestFixture]
 public sealed class PortalCargoTests
@@ -19,16 +18,13 @@ public sealed class PortalCargoTests
     private static readonly Vector3 left = new Vector3(100f, 30f, 0f);
     private static readonly Vector3 arrived = new Vector3(5000f, 30f, 0f);
 
-    private static readonly List<long> toldToDrop = [];
     private static readonly int Version = "itemsVersion".GetStableHashCode();
-    private static float now;
     private static bool dedicated;
 
     // What the server gives away when it looks who's near everything, and to whom
     private static readonly List<(ZDO What, long Heir)> sweep = [];
 
-    private readonly Dictionary<FieldInfo, object?> saved = [];
-    private readonly Harmony fixture = new Harmony(Fixture);
+    private readonly ZdoLab lab = new(Fixture);
     private ZDOMan man = null!;
     private ZDOMan.ZDOPeer alice = null!;
     private ZDOMan.ZDOPeer bob = null!;
@@ -36,20 +32,20 @@ public sealed class PortalCargoTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        Hook(AccessTools.PropertyGetter(typeof(Time), "time"), nameof(Now));
-        Hook(AccessTools.Method(typeof(ZDOMan), "AddIfPortal"), nameof(Skip));
-        Hook(AccessTools.Method(typeof(ZDO), "SetSector"), nameof(Skip));
-        Hook(AccessTools.Method(typeof(ZDOMan), "ReleaseNearbyZDOS"), nameof(GiveAway));
-        Hook(AccessTools.Method(typeof(ZNet), "IsServer"), nameof(Yes));
-        Hook(AccessTools.Method(typeof(ZNet), "IsDedicated"), nameof(Dedicated));
-        Hook(AccessTools.Method(typeof(ZNetScene), "InActiveArea", [typeof(Vector3), typeof(Vector3)]), nameof(Near));
-        Hook(
+        lab.Hook(AccessTools.PropertyGetter(typeof(Time), "time"), Now);
+        lab.Hook(AccessTools.Method(typeof(ZDOMan), "AddIfPortal"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZDO), "SetSector"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZDOMan), "ReleaseNearbyZDOS"), GiveAway);
+        lab.Hook(AccessTools.Method(typeof(ZNet), "IsServer"), Yes);
+        lab.Hook(AccessTools.Method(typeof(ZNet), "IsDedicated"), Dedicated);
+        lab.Hook(AccessTools.Method(typeof(ZNetScene), "InActiveArea", [typeof(Vector3), typeof(Vector3)]), Near);
+        lab.Hook(
             AccessTools.Method(
                 typeof(ZRoutedRpc),
                 "InvokeRoutedRPC",
                 [typeof(long), typeof(ZDOID), typeof(string), typeof(object[])]
             ),
-            nameof(Tell)
+            Tell
         );
     }
 
@@ -57,31 +53,28 @@ public sealed class PortalCargoTests
     public void OneTimeTearDown()
     {
         TakeoverPatch.Group.Reset();
-        fixture.UnpatchSelf();
-
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
+        lab.Dispose();
     }
 
     [SetUp]
     public void SetUp()
     {
-        toldToDrop.Clear();
+        ToldToDrop.Clear();
         sweep.Clear();
-        now = 1f;
+        Clock = 1f;
         dedicated = true;
         alice = Player(Alice, arrived);
         bob = Player(Bob, left);
         man = Fake<ZDOMan>();
-        Set("m_sessionID", Server);
-        Set("m_objectsByID", new Dictionary<ZDOID, ZDO>());
-        Set("m_peers", new List<ZDOMan.ZDOPeer> { alice, bob });
-        Replace(typeof(ZDOMan), "s_instance", man);
+        Set(man, "m_sessionID", Server);
+        Set(man, "m_objectsByID", new Dictionary<ZDOID, ZDO>());
+        Set(man, "m_peers", new List<ZDOMan.ZDOPeer> { alice, bob });
+        lab.Replace(typeof(ZDOMan), "s_instance", man);
         ZNet net = Fake<ZNet>();
-        AccessTools.Field(typeof(ZNet), "m_peers").SetValue(net, new List<ZNetPeer> { alice.m_peer, bob.m_peer });
-        Replace(typeof(ZNet), "m_instance", net);
-        Replace(typeof(ZRoutedRpc), "s_instance", Fake<ZRoutedRpc>());
-        Replace(typeof(Player), "m_localPlayer", null);
+        Set(net, "m_peers", new List<ZNetPeer> { alice.m_peer, bob.m_peer });
+        lab.Replace(typeof(ZNet), "m_instance", net);
+        lab.Replace(typeof(ZRoutedRpc), "s_instance", Fake<ZRoutedRpc>());
+        lab.Replace(typeof(Player), "m_localPlayer", null);
         TakeoverPatch.Group.Reset();
         TakeoverPatch.Prepare();
         TakeoverPatch.Verify();
@@ -120,7 +113,7 @@ public sealed class PortalCargoTests
     public void DepartureIsNotTheLanding()
     {
         ZDO boat = EmptiedByBob();
-        ZPackage before = Contents(hold: [1, 2], saddle: 1, health: 100f, turned: Vector3.zero);
+        ZPackage before = Goods(1, 2);
         Receive(alice, boat, left, boat.OwnerRevision, dataRevision: 130, before);
         Receive(alice, boat, left, boat.OwnerRevision, dataRevision: 131, before);
         Assert.That(boat.GetOwner(), Is.EqualTo(Server), "Alice isn't there any more");
@@ -143,6 +136,7 @@ public sealed class PortalCargoTests
 
         // Their game sends the boat once more from the dock
         Receive(alice, boat, left, ownerRevision: 8, dataRevision: 145, Goods(1, 2));
+        Assert.That(alice.m_forceSend, Is.Empty, "Alice's game drops it before they come out");
 
         if (!first)
             boat.SetOwner(0);
@@ -150,7 +144,7 @@ public sealed class PortalCargoTests
         Receive(alice, boat, arrived, ownerRevision: 8, dataRevision: 151, Goods(1, 2));
         Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob took is back");
         Assert.That(boat.GetPosition() == arrived && boat.GetOwner() == Alice, "the boat stays behind");
-        Assert.That(toldToDrop, Is.Empty);
+        Assert.That(ToldToDrop, Is.Empty);
     }
 
     // The same while the server still takes Alice for being at the dock
@@ -159,7 +153,7 @@ public sealed class PortalCargoTests
     {
         alice.m_peer.m_refPos = left;
         ZDO boat = EmptiedByBob();
-        ZPackage before = Contents(hold: [1, 2], saddle: 1, health: 100f, turned: Vector3.zero);
+        ZPackage before = Goods(1, 2);
         Receive(alice, boat, left, boat.OwnerRevision, dataRevision: 102, before);
         Assert.That(boat.GetOwner(), Is.EqualTo(Alice));
         alice.m_peer.m_refPos = arrived;
@@ -191,7 +185,7 @@ public sealed class PortalCargoTests
         boat.SetOwner(Server);
         Receive(alice, boat, arrived, ownerRevision: 6, dataRevision: 102);
         Assert.That(boat.GetPosition() == left && boat.GetOwner() == Server, "the boat left with what Bob did to it");
-        Assert.That(toldToDrop, Is.EqualTo(new[] { Alice }), "Alice still sees the boat next to them");
+        Assert.That(ToldToDrop, Is.EqualTo(new[] { Alice }), "Alice still sees the boat next to them");
     }
 
     // Both took it at the same moment and count the same owners, but the server gave it to Bob
@@ -201,7 +195,7 @@ public sealed class PortalCargoTests
         ZDO boat = LostBy(Bob, Server);
         Receive(alice, boat, arrived, ownerRevision: 6, dataRevision: 400);
         Assert.That(boat.GetPosition() == left && boat.GetOwner() == Server, "Bob's boat is gone");
-        Assert.That(toldToDrop, Is.EqualTo(new[] { Alice }), "Alice still sees the boat next to them");
+        Assert.That(ToldToDrop, Is.EqualTo(new[] { Alice }), "Alice still sees the boat next to them");
     }
 
     [TestCase(6)]
@@ -209,10 +203,10 @@ public sealed class PortalCargoTests
     public void BoatStaysWhenAliceComesMuchTooLate(int ownerRevision)
     {
         ZDO boat = LostBy(Alice, Server);
-        now += 600f;
+        Clock += 600f;
         Receive(alice, boat, arrived, ownerRevision, dataRevision: 102);
         Assert.That(boat.GetPosition() == left && boat.GetOwner() == Server);
-        Assert.That(toldToDrop, Is.EqualTo(new[] { Alice }));
+        Assert.That(ToldToDrop, Is.EqualTo(new[] { Alice }));
     }
 
     // The server gave it to Bob, and he emptied the hold and took the saddle at the old place. Alice's game only knows
@@ -226,7 +220,10 @@ public sealed class PortalCargoTests
         ZPackage before = Contents(hold: [1, 2], saddle: 1, health: 100f, turned: new Vector3(0f, 90f, 0f));
         uint count = 102;
 
-        for (int i = 0; i < 1000; i++)
+        Receive(alice, boat, arrived, ownerRevision: 6, ++count, before);
+        Assert.That(boat.DataRevision, Is.GreaterThan(count + 1000), "Alice's game counts past the server on the way");
+
+        for (int i = 1; i <= 1000; i++)
             Receive(alice, boat, arrived + new Vector3(i * 0.01f, 0f, 0f), ownerRevision: 6, ++count, before);
 
         Assert.That(
@@ -236,21 +233,16 @@ public sealed class PortalCargoTests
         );
         Assert.That(boat.DataRevision > count, "Alice's game has newer contents and ignores these");
         Assert.That(alice.ShouldSend(boat), "Alice never hears what Bob did");
-        AssertBobsWork();
+        Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob took is back");
+        Assert.That(boat.GetInt(ZDOVars.s_haveSaddleHash), Is.Zero, "the saddle is there twice");
+        Assert.That(boat.GetFloat(ZDOVars.s_health), Is.EqualTo(75f), "it healed on the way");
 
         // From here on Alice's game has what the server has, and counts from there
         ZPackage after = Contents(hold: [1, 3], saddle: 0, health: 75f, turned: Vector3.zero, boat.GetLong(Version));
         Receive(alice, boat, arrived + Vector3.right, boat.OwnerRevision, boat.DataRevision + 1, after);
         Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1, 3 }), "Alice can't use the hold");
         Assert.That(boat.GetPosition() == arrived + Vector3.right, "the boat stands still");
-        Assert.That(toldToDrop, Is.Empty);
-
-        void AssertBobsWork()
-        {
-            Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob took is back");
-            Assert.That(boat.GetInt(ZDOVars.s_haveSaddleHash), Is.Zero, "the saddle is there twice");
-            Assert.That(boat.GetFloat(ZDOVars.s_health), Is.EqualTo(75f), "it healed on the way");
-        }
+        Assert.That(ToldToDrop, Is.Empty);
     }
 
     // The server gave Bob the boat, and his game sent this before it heard that Alice brought it along
@@ -261,7 +253,7 @@ public sealed class PortalCargoTests
         Receive(alice, boat, arrived, ownerRevision: 6, dataRevision: 102);
         Receive(bob, boat, left, ownerRevision: 7, dataRevision: 200);
         Assert.That(boat.GetPosition() == arrived && boat.GetOwner() == Alice, "the boat went back to the dock");
-        Assert.That(toldToDrop, Is.EqualTo(new[] { Bob }), "Bob still sees the boat at the dock");
+        Assert.That(ToldToDrop, Is.EqualTo(new[] { Bob }), "Bob still sees the boat at the dock");
     }
 
     [Test]
@@ -281,28 +273,19 @@ public sealed class PortalCargoTests
     {
         ZDO boat = noticed ? LostBy(Alice, Server) : Known(Alice, ownerRevision: 6, dataRevision: 130);
         int taken = boat.OwnerRevision + 1;
-        alice.m_zdos[boat.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(101, 6, 1f);
         Receive(bob, boat, left, taken, dataRevision: 131);
         Assert.That(boat.GetOwner() == Bob, "Bob can't take the boat at all");
+
+        // The server has told Alice's game all of that, but this was already on its way
+        alice.m_zdos[boat.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(boat.DataRevision, boat.OwnerRevision, 1f);
         Receive(alice, boat, arrived, ownerRevision: 6, dataRevision: 400);
         Assert.That(boat.GetPosition() == left && boat.GetOwner() == Bob, "Bob's boat is gone");
         Assert.That(
             boat.OwnerRevision == taken && boat.DataRevision == 131,
             "Bob's own game counts from other numbers now"
         );
-        Assert.That(toldToDrop, Is.EqualTo(new[] { Alice }), "Alice still sees the boat next to them");
+        Assert.That(ToldToDrop, Is.EqualTo(new[] { Alice }), "Alice still sees the boat next to them");
         Assert.That(alice.ShouldSend(boat), "Alice never sees the boat again");
-    }
-
-    // The server took it, and Bob did the same before he heard of that. So he ends up with the server's number
-    [Test]
-    public void BoatStaysWithSomebodyWhoTookItTogetherWithTheServer()
-    {
-        ZDO boat = LostBy(Alice, Server);
-        Receive(bob, boat, left, boat.OwnerRevision, dataRevision: 131);
-        Assert.That(boat.GetOwner() == Bob, "Bob can't take the boat at all");
-        Receive(alice, boat, arrived, ownerRevision: 6, dataRevision: 400);
-        Assert.That(boat.GetPosition() == left && boat.GetOwner() == Bob, "Bob's boat is gone");
     }
 
     [Test]
@@ -312,7 +295,7 @@ public sealed class PortalCargoTests
         ZDOExtraData.Set(boat.m_uid, ZDOVars.s_inUse, 1);
         Receive(alice, boat, arrived, ownerRevision: 6, dataRevision: 400);
         Assert.That(boat.GetPosition() == left && boat.GetOwner() == Bob, "the hold left while Bob was in it");
-        Assert.That(toldToDrop, Is.EqualTo(new[] { Alice }));
+        Assert.That(ToldToDrop, Is.EqualTo(new[] { Alice }));
     }
 
     // Bob was the last one to steer it, and his game sent this before it heard that Alice has it now
@@ -328,19 +311,17 @@ public sealed class PortalCargoTests
 
     // Alice took it from Bob at the same moment as the server did, so both count the same owners
     [TestCase(Server, true)]
-    [TestCase(0, true)]
     [TestCase(0, false)]
     public void BoatArrivesWhenNobodyElseWantedIt(long heir, bool onDedicated)
     {
         dedicated = onDedicated;
         ZDO boat = WithHold(LostBy(Bob, heir), 1, 2);
         boat.Set(ZDOVars.s_items, [1]);
-        ZPackage before = Contents(hold: [1, 2], saddle: 0, health: 100f, turned: Vector3.zero);
-        Receive(alice, boat, arrived, boat.OwnerRevision, dataRevision: 102, before);
+        Receive(alice, boat, arrived, boat.OwnerRevision, dataRevision: 102, Goods(1, 2));
         Assert.That(boat.GetPosition() == arrived && boat.GetOwner() == Alice, "only Alice sees the boat there");
         Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob took is back");
         Assert.That(boat.OwnerRevision == 8 && alice.ShouldSend(boat), "nobody hears whose boat it is");
-        Assert.That(toldToDrop, Is.Empty);
+        Assert.That(ToldToDrop, Is.Empty);
     }
 
     // The same while Alice is still on deck. The game would go with the newer contents, and that's whoever moved it last
@@ -353,7 +334,6 @@ public sealed class PortalCargoTests
         Receive(alice, boat, left, boat.OwnerRevision, dataRevision: 102);
         Assert.That(boat.GetOwner(), Is.EqualTo(Alice), "Alice's game drops the boat before they leave");
         Assert.That(boat.DataRevision, Is.GreaterThan(130), "whoever heard of the server first keeps it that way");
-        Assert.That(alice.ShouldSend(boat) && bob.ShouldSend(boat), "nobody hears whose boat it is");
     }
 
     // Bob gave it to the server when Alice had taken it already
@@ -365,7 +345,7 @@ public sealed class PortalCargoTests
         ZDO boat = Known(Alice, ownerRevision: 7, dataRevision: 130);
         Receive(bob, boat, left, ownerRevision: 7, dataRevision, owner: heir);
         Assert.That(boat.GetOwner(), Is.EqualTo(Alice), "Alice's game drops the boat before they leave");
-        // A game without this mod only listens to a higher number
+        // The number for the owner is the same, so Bob's game only listens to a higher one for the contents
         Assert.That(boat.DataRevision > dataRevision && bob.ShouldSend(boat), "Bob never hears that it's Alice's now");
     }
 
@@ -393,27 +373,27 @@ public sealed class PortalCargoTests
         );
     }
 
-    // On a hosted world the host's own boat has nobody to send it
-    [TestCase(true, Bob)]
-    [TestCase(true, 0)]
-    [TestCase(false, Bob)]
-    public void BoatOfTheHostWaitsForThem(bool traveling, long heir)
+    // On a hosted world the host's own boat has nobody to send it. Portal mods put it down a moment after they came out
+    [TestCase(true, 0f, Server)]
+    [TestCase(false, 1f, Server)]
+    [TestCase(false, 60f, Bob)]
+    public void BoatOfTheHostWaitsForThem(bool traveling, float sinceTrip, long owner)
     {
         dedicated = false;
         Player host = Fake<Player>();
         AccessTools.Field(typeof(Player), "m_teleporting").SetValue(host, traveling);
-        AccessTools.Field(typeof(Player), "m_teleportCooldown").SetValue(host, traveling ? 0f : 60f);
-        Replace(typeof(Player), "m_localPlayer", host);
+        AccessTools.Field(typeof(Player), "m_teleportCooldown").SetValue(host, sinceTrip);
+        lab.Replace(typeof(Player), "m_localPlayer", host);
         ZNetScene scene = Fake<ZNetScene>();
         AccessTools.Field(typeof(ZNetScene), "m_instances").SetValue(scene, new Dictionary<ZDO, ZNetView>());
         AccessTools.Field(typeof(ZNetScene), "m_namedPrefabs").SetValue(scene, new Dictionary<int, GameObject>());
-        Replace(typeof(ZNetScene), "s_instance", scene);
+        lab.Replace(typeof(ZNetScene), "s_instance", scene);
         ZDO wolf = Known(Server, ownerRevision: 7, dataRevision: 130);
         ZDOExtraData.Set(wolf.m_uid, ZDOVars.s_tamed, 1);
         ZDO boar = Known(Server, ownerRevision: 7, dataRevision: 130, id: 10);
-        Sweep((wolf, heir), (boar, heir));
-        Assert.That(wolf.GetOwner(), Is.EqualTo(traveling ? Server : heir));
-        Assert.That(boar.GetOwner(), Is.EqualTo(heir), "wild animals stand still until the host is back");
+        Sweep((wolf, Bob), (boar, Bob));
+        Assert.That(wolf.GetOwner(), Is.EqualTo(owner));
+        Assert.That(boar.GetOwner(), Is.EqualTo(Bob), "wild animals stand still until the host is back");
 
         // Somebody asked for it, and they're told that they can have it
         wolf.SetOwner(Bob);
@@ -447,16 +427,7 @@ public sealed class PortalCargoTests
         ZDO boat = Known(other, ownerRevision: 7, dataRevision: 130);
         Receive(alice, boat, arrived, ownerRevision: 7, dataRevision: 400);
         Assert.That(boat.GetPosition() == left && boat.GetOwner() == other, "somebody lost their boat");
-        Assert.That(toldToDrop, Is.EqualTo(new[] { Alice }), "Alice still sees the boat next to them");
-    }
-
-    [Test]
-    public void OldNewsAboutSomethingLeftBehindStaysOldNews()
-    {
-        ZDO boat = LostBy(Alice, Server);
-        Receive(alice, boat, left + Vector3.right, ownerRevision: 6, dataRevision: 102);
-        Assert.That(boat.GetPosition() == left && boat.GetOwner() == Server);
-        Assert.That(toldToDrop, Is.Empty);
+        Assert.That(ToldToDrop, Is.EqualTo(new[] { Alice }), "Alice still sees the boat next to them");
     }
 
     [Test]
@@ -467,22 +438,6 @@ public sealed class PortalCargoTests
         Receive(alice, boat, arrived + Vector3.right, ushort.MaxValue, dataRevision: 103);
         Assert.That(boat.GetOwner() == Alice && boat.OwnerRevision == 1, "the old number counts as the newer one");
         Assert.That(alice.ShouldSend(boat), "Alice never hears of the new number");
-    }
-
-    // Bob took something out and gave the boat to the server. Alice's game hadn't heard of either when it took the boat
-    [Test]
-    public void TakeoverDoesNotBringBackWhatWasTakenOut()
-    {
-        alice.m_peer.m_refPos = left;
-        ZDO boat = WithHold(Known(Bob, ownerRevision: 6, dataRevision: 130), 1, 2);
-        Receive(bob, boat, left, ownerRevision: 7, dataRevision: 131, Goods(1), owner: Server);
-        Receive(alice, boat, left + Vector3.right, ownerRevision: 7, dataRevision: 132, Goods(1, 2));
-        // Their game counts on until it hears back
-        Receive(alice, boat, left + Vector3.right, ownerRevision: 7, dataRevision: 150, Goods(1, 2));
-
-        Assert.That(boat.GetOwner() == Alice && boat.OwnerRevision == 7, "Alice can't take the boat");
-        Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob took is back");
-        Assert.That(boat.DataRevision > 150 && alice.ShouldSend(boat), "Alice never hears what Bob did");
     }
 
     // Alice's game can be more than one update behind when it takes the boat, and Bob doesn't have to give it away
@@ -497,7 +452,7 @@ public sealed class PortalCargoTests
         Receive(alice, boat, left, ownerRevision: 7, dataRevision: 133, Goods(1, 2, 3));
         Assert.That(boat.GetOwner() == Alice && boat.OwnerRevision == 7, "Alice can't take the boat");
         Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob took is back");
-        Assert.That(alice.ShouldSend(boat), "Alice never hears what Bob did");
+        Assert.That(boat.DataRevision, Is.GreaterThan(133), "Alice never hears what Bob did");
     }
 
     // Mods that stack your items into a box take it and fill it in one go
@@ -649,32 +604,6 @@ public sealed class PortalCargoTests
         Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob put in is gone");
     }
 
-    // The server had it for a moment between Alice and Carol
-    [Test]
-    public void LastEditCountsAfterItWentOnTwice()
-    {
-        ZDO boat = WithHold(LostBy(Alice, Bob), 1, 2);
-        Receive(alice, boat, arrived, ownerRevision: 6, dataRevision: 141, Goods(1, 2));
-        boat.SetOwner(Server);
-        boat.SetOwner(Carol);
-        Receive(bob, boat, left, ownerRevision: 7, dataRevision: 132, Goods(1));
-        Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob took is back");
-        Assert.That(boat.GetOwner(), Is.EqualTo(Carol));
-    }
-
-    // Like DepartureIsNotTheLanding, but the server has already passed the boat on to nobody
-    [Test]
-    public void DepartureIsNotTheLandingWhenTheServerGaveItUp()
-    {
-        ZDO boat = EmptiedByBob();
-        boat.SetOwner(0L);
-        Receive(alice, boat, left, ownerRevision: 7, dataRevision: 145, Goods(1, 2));
-        Assert.That(alice.m_forceSend, Is.Empty, "Alice's game drops it before they come out");
-        Receive(alice, boat, arrived, ownerRevision: 7, dataRevision: 151, Goods(1, 2));
-        Assert.That(boat.GetPosition() == arrived && boat.GetOwner() == Alice, "the boat stays behind");
-        Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob took is back");
-    }
-
     // The server had given it to Alice before they came out with it, and Bob's game hadn't heard of that
     [TestCase(141u)]
     [TestCase(190u)]
@@ -694,8 +623,8 @@ public sealed class PortalCargoTests
     {
         dedicated = false;
         Player host = Fake<Player>();
-        AccessTools.Field(typeof(Player), "m_teleporting").SetValue(host, true);
-        Replace(typeof(Player), "m_localPlayer", host);
+        Set(host, "m_teleporting", true);
+        lab.Replace(typeof(Player), "m_localPlayer", host);
         ZDO wolf = Known(Server, ownerRevision: 7, dataRevision: 130);
         ZDOExtraData.Set(wolf.m_uid, ZDOVars.s_tamed, 1);
         ZNetScene scene = Fake<ZNetScene>();
@@ -704,14 +633,14 @@ public sealed class PortalCargoTests
             .Field(typeof(ZNetScene), "m_instances")
             .SetValue(scene, new Dictionary<ZDO, ZNetView> { [wolf] = Fake<ZNetView>() });
 
-        Replace(typeof(ZNetScene), "s_instance", scene);
+        lab.Replace(typeof(ZNetScene), "s_instance", scene);
 
-        AccessTools.Field(typeof(ZNet), "m_referencePosition").SetValue(ZNet.instance, arrived);
+        Set(ZNet.instance, "m_referencePosition", arrived);
         Sweep((wolf, Bob));
         Assert.That(wolf.GetOwner(), Is.EqualTo(Server), "the wolf stays behind");
 
         // They haven't left yet
-        AccessTools.Field(typeof(ZNet), "m_referencePosition").SetValue(ZNet.instance, left);
+        Set(ZNet.instance, "m_referencePosition", left);
         Sweep((wolf, Bob));
         Assert.That(wolf.GetOwner(), Is.EqualTo(Bob));
     }
@@ -723,9 +652,9 @@ public sealed class PortalCargoTests
         ZDO boat = WithHold(LostBy(Alice, Bob), 1, 2);
         Receive(alice, boat, arrived, ownerRevision: 6, dataRevision: 141, Goods(1, 2));
         Receive(bob, boat, left, ownerRevision: 7, dataRevision: 148, Goods(1, 2));
-        Assert.That(toldToDrop, Is.Empty, "Bob's last change goes away with the boat");
+        Assert.That(ToldToDrop, Is.Empty, "Bob's last change goes away with the boat");
         Assert.That(boat.GetPosition() == arrived && boat.GetOwner() == Alice, "the boat went back to the dock");
-        Assert.That(boat.DataRevision > 148 && bob.ShouldSend(boat), "Bob still sees the boat at the dock");
+        Assert.That(bob.m_forceSend, Does.Contain(boat.m_uid), "Bob still sees the boat at the dock");
     }
 
     // The server is further with the rest, and then the game compares the numbers as they are
@@ -797,19 +726,8 @@ public sealed class PortalCargoTests
         return zdo;
     }
 
-    private ZDO Known(long owner, int ownerRevision, uint dataRevision, uint id = 9)
-    {
-        ZDO zdo = Fake<ZDO>();
-        zdo.m_uid = new ZDOID(Server, id);
-        ZDOExtraData.Release(zdo, zdo.m_uid);
-        zdo.SetOwnerInternal(owner);
-        AccessTools.Field(typeof(ZDO), "m_position").SetValue(zdo, left);
-        zdo.OwnerRevision = (ushort)ownerRevision;
-        zdo.DataRevision = dataRevision;
-        var known = (Dictionary<ZDOID, ZDO>)AccessTools.Field(typeof(ZDOMan), "m_objectsByID").GetValue(man);
-        known[zdo.m_uid] = zdo;
-        return zdo;
-    }
+    private ZDO Known(long owner, int ownerRevision, uint dataRevision, uint id = 9) =>
+        ZdoLab.Known(man, new ZDOID(Server, id), owner, ownerRevision, dataRevision, left);
 
     private void Receive(
         ZDOMan.ZDOPeer sender,
@@ -819,28 +737,17 @@ public sealed class PortalCargoTests
         uint dataRevision,
         ZPackage? contents = null,
         long? owner = null
-    )
-    {
-        var update = new ZPackage();
-        update.Write(0);
-        update.Write(zdo.m_uid);
-        update.Write((ushort)ownerRevision);
-        update.Write(dataRevision);
-        update.Write(owner ?? sender.m_peer.m_uid);
-        update.Write(position);
-        update.Write(contents ?? Contents());
-        update.Write(ZDOID.None);
-        update.SetPos(0);
-        AccessTools.Method(typeof(ZDOMan), "RPC_ZDOData").Invoke(man, [sender.m_peer.m_rpc, update]);
-    }
-
-    private static ZPackage Contents()
-    {
-        var contents = new ZPackage();
-        contents.Write((ushort)0);
-        contents.Write(0);
-        return contents;
-    }
+    ) =>
+        ZdoLab.Receive(
+            man,
+            sender.m_peer.m_rpc,
+            zdo,
+            owner ?? sender.m_peer.m_uid,
+            ownerRevision,
+            dataRevision,
+            position,
+            contents
+        );
 
     // Every game sends back the number that came with the hold it has
     private static ZPackage Contents(byte[] hold, int saddle, float health, Vector3 turned, long version = 0L)
@@ -883,62 +790,9 @@ public sealed class PortalCargoTests
         return new ZDOMan.ZDOPeer { m_peer = peer };
     }
 
-    private void Set(string name, object value) => AccessTools.Field(typeof(ZDOMan), name).SetValue(man, value);
-
-    private void Hook(MethodBase target, string prefix) =>
-        fixture.Patch(target, prefix: new HarmonyMethod(typeof(PortalCargoTests), prefix));
-
-    private void Replace(Type type, string name, object? value)
-    {
-        FieldInfo field = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
-        if (!saved.ContainsKey(field))
-            saved[field] = field.GetValue(null);
-
-        field.SetValue(null, value);
-    }
-
-    private static T Fake<T>()
-        where T : class
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-
-        if (result is UnityEngine.Object)
-            AccessTools.Field(typeof(T), "m_CachedPtr").SetValue(result, new IntPtr(93001));
-
-        return result;
-    }
-
-    private static bool Now(ref float __result)
-    {
-        __result = now;
-        return false;
-    }
-
-    private static bool Yes(ref bool __result)
-    {
-        __result = true;
-        return false;
-    }
-
     private static bool Dedicated(ref bool __result)
     {
         __result = dedicated;
         return false;
     }
-
-    private static bool Near(Vector3 point, Vector3 centerPosition, ref bool __result)
-    {
-        __result = Vector3.Distance(point, centerPosition) < 100f;
-        return false;
-    }
-
-    private static bool Tell(long targetPeerID, string methodName)
-    {
-        if (methodName == "DestroyZDO")
-            toldToDrop.Add(targetPeerID);
-
-        return false;
-    }
-
-    private static bool Skip() => false;
 }

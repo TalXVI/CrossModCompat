@@ -4,10 +4,9 @@ using System.Reflection;
 
 namespace CrossModCompat
 {
-    // ValPerfMonitor times hooks by patching them.
-    // If a generic method only has classes as type arguments, Mono compiles it once and shares it.
-    // So timing VPO's InitAndSetPrefix took over the string one too.
-    // After that, saving text on a new ZDO (signs, portals, etc.) throws ArrayTypeMismatchException.
+    // ValPerfMonitor times hooks by patching them. If a generic method only has classes as type arguments, Mono
+    // compiles it once and shares it, so timing VPO's InitAndSetPrefix took over the string one too. After that, saving
+    // text on a new ZDO (signs, portals, etc.) throws ArrayTypeMismatchException.
     internal static class GenericHooksPatch
     {
         internal static readonly PatchGroup Group = new PatchGroup(

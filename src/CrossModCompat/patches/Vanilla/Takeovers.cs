@@ -25,7 +25,9 @@ namespace CrossModCompat
         Done,
     }
 
-    // What the server makes of an update about something it knows. TakeoverPatch has the story
+    // What the server makes of an update about something it knows. It gives away what you own as soon as you're far
+    // from it, even the boat your game is about to put down on the other side. That one stays yours unless somebody
+    // used it.
     internal static class Takeovers
     {
         // A game counts every move until it hears back, and ignores contents with a lower number than its own

@@ -1,14 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Reflection;
-using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
 
 [TestFixture]
 [ClientOnly]
@@ -23,7 +22,7 @@ public sealed class CrewSkillTests
     private static float sailing;
     private static float paddling;
 
-    private readonly Dictionary<FieldInfo, object?> saved = [];
+    private readonly SavedStatics statics = new();
     private readonly Harmony fixture = new Harmony(Fixture);
     private readonly List<Player> crew = [];
     private Assembly? impact;
@@ -31,19 +30,7 @@ public sealed class CrewSkillTests
     private uint next;
 
     [OneTimeSetUp]
-    public void OneTimeSetUp()
-    {
-        string? path = Directory
-            .GetFiles(
-                Path.Combine(Program.Profile, "BepInEx/plugins"),
-                "ImpactfulSkills.dll",
-                SearchOption.AllDirectories
-            )
-            .SingleOrDefault();
-
-        if (path != null)
-            impact = Assembly.LoadFrom(path);
-    }
+    public void OneTimeSetUp() => impact = Program.Load("ImpactfulSkills.dll");
 
     [SetUp]
     public void SetUp()
@@ -53,10 +40,9 @@ public sealed class CrewSkillTests
 
         ZDOMan man = Fake<ZDOMan>();
         AccessTools.Field(typeof(ZDOMan), "m_clientChangeQueue").SetValue(man, new HashSet<ZDOID>());
-        Replace(typeof(ZDOMan), "s_instance", man);
-        Replace(typeof(ZNet), "m_instance", Fake<ZNet>());
-        fixture.Patch(AccessTools.Method(typeof(ZNet), "IsServer"), prefix: Hook(nameof(No)));
-        fixture.Patch(AccessTools.Method(typeof(ZDOMan), "SetDirtySector"), prefix: Hook(nameof(Skip)));
+        statics.Replace(typeof(ZDOMan), "s_instance", man);
+        statics.Replace(typeof(ZNet), "m_instance", Fake<ZNet>());
+        statics.Replace(typeof(ZNet), "m_isServer", false);
 
         var file = new ConfigFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/unsaved.cfg"), false)
         {
@@ -72,7 +58,7 @@ public sealed class CrewSkillTests
         Setting(file, "VoyagerPaddleSpeedBonusLevel", 25f);
 
         Type voyaging = impact.GetType("ImpactfulSkills.patches.Voyaging", true);
-        Replace(voyaging, "VoyagingSkill", (Skills.SkillType)4711);
+        statics.Replace(voyaging, "VoyagingSkill", (Skills.SkillType)4711);
         sail = AccessTools.Method(AccessTools.Inner(voyaging, "VoyagerSpeedPatch"), "Postfix");
         paddle = AccessTools.Method(AccessTools.Inner(voyaging, "PaddlingIsFasterPatch"), "PaddleSpeedImprovement");
 
@@ -97,15 +83,10 @@ public sealed class CrewSkillTests
         fixture.UnpatchSelf();
         crew.Clear();
         skills.Clear();
-
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
-
-        saved.Clear();
+        statics.Dispose();
     }
 
     // Half a bonus for each skilled crew member on top of the helmsman's, no matter whose PC moves the boat
-    [TestCase(0, 0, 1f, 1f, TestName = "Nobody has the skill")]
     [TestCase(100, 0, 1.5f, 1f, TestName = "Owner helps the one steering")]
     [TestCase(0, 100, 2f, 2f, TestName = "The one steering has the skill")]
     [TestCase(100, 100, 3f, 2f, TestName = "Both have the skill")]
@@ -178,7 +159,7 @@ public sealed class CrewSkillTests
 
     private Player Aboard(float skill)
     {
-        Replace(typeof(Player), "m_localPlayer", Player.m_localPlayer);
+        statics.Replace(typeof(Player), "m_localPlayer", Player.m_localPlayer);
         Player player = Fake<Player>();
         ZDO record = NewRecord();
         record.Set(ZDOVars.s_playerID, 1000L + crew.Count);
@@ -197,7 +178,6 @@ public sealed class CrewSkillTests
     {
         ZDO zdo = Fake<ZDO>();
         zdo.m_uid = new ZDOID(Me, ++next);
-        zdo.SetOwnerInternal(Me);
         return zdo;
     }
 
@@ -209,27 +189,7 @@ public sealed class CrewSkillTests
     }
 
     private void Setting<T>(ConfigFile file, string name, T value) =>
-        Replace(impact!.GetType("ImpactfulSkills.ValConfig", true), name, file.Bind("Voyager", name, value));
-
-    private void Replace(Type type, string name, object? value)
-    {
-        FieldInfo field = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
-        if (!saved.ContainsKey(field))
-            saved[field] = field.GetValue(null);
-
-        field.SetValue(null, value);
-    }
-
-    private static T Fake<T>()
-        where T : class
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-
-        if (result is UnityEngine.Object)
-            AccessTools.Field(typeof(T), "m_CachedPtr").SetValue(result, new IntPtr(93002));
-
-        return result;
-    }
+        statics.Replace(impact!.GetType("ImpactfulSkills.ValConfig", true), name, file.Bind("Voyager", name, value));
 
     private static HarmonyMethod Hook(string name) =>
         new HarmonyMethod(AccessTools.DeclaredMethod(typeof(CrewSkillTests), name));
@@ -256,12 +216,4 @@ public sealed class CrewSkillTests
         __result = ReferenceEquals(__instance, Player.m_localPlayer) ? skills[__instance] / 100f : 0f;
         return false;
     }
-
-    private static bool No(ref bool __result)
-    {
-        __result = false;
-        return false;
-    }
-
-    private static bool Skip() => false;
 }

@@ -25,12 +25,9 @@ namespace CrossModCompat
         internal int VersionAt { get; } = versionAt;
     }
 
-    // Next to what's in a box or a hold the server keeps a number that changes with every change of it. A game sends back
-    // everything it has of an object, the number too, so every update says which contents its sender started from. Only
-    // a change to the contents the server has now counts.
-    //
-    // Whoever makes a change never hears back about it, so their game keeps sending the number it started with. The server
-    // remembers who that is.
+    // The server counts every change of a hold, and a game sends that number back with everything else. So an update
+    // says which contents it started from, and only a change to what the server has now counts. Whoever makes one never
+    // hears the new number and keeps sending the old one, so the server remembers who that was
     internal static class HoldVersion
     {
         private static readonly int Key = "itemsVersion".GetStableHashCode();
@@ -86,7 +83,6 @@ namespace CrossModCompat
             if (IsSame(theirs.Hold, Hold(zdo)))
                 return HoldChange.Same;
 
-            // A new box says that it's empty by not saying anything
             if (theirs.Hold == null)
                 return HoldChange.Behind;
 

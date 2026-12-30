@@ -35,8 +35,8 @@ public sealed class GenericHooksTests
     [TestCase(false)]
     public void TextStaysWritableWhileVpoHooksAreTimed(bool verifiedFirst)
     {
-        Assembly vpo = Load("ValheimPerformanceOptimizations.dll");
-        Assembly monitor = Load("ValPerfMonitor.dll");
+        Assembly vpo = Program.LoadOrIgnore("ValheimPerformanceOptimizations.dll");
+        Assembly monitor = Program.LoadOrIgnore("ValPerfMonitor.dll");
         Type hook = vpo.GetType("ValheimPerformanceOptimizations.Patches.ZDOHelperInitAndSetPatch", true)!;
         AccessTools.Method(hook, "Initialize").Invoke(null, [null, vpoOwner]);
 
@@ -80,16 +80,4 @@ public sealed class GenericHooksTests
 
     private static bool Timed(MethodInfo hook) =>
         Harmony.GetPatchInfo(hook)?.Owners.Contains(Mods.ValPerfMonitor) == true;
-
-    private static Assembly Load(string file)
-    {
-        string? path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), file, SearchOption.AllDirectories)
-            .SingleOrDefault();
-
-        if (path == null)
-            Assert.Ignore(file + " is not installed in PROFILE_PATH.");
-
-        return Assembly.LoadFrom(path!);
-    }
 }

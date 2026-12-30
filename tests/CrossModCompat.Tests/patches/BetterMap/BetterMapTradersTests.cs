@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using CrossModCompat;
 using HarmonyLib;
@@ -20,7 +18,6 @@ public sealed class BetterMapTradersTests
     private static readonly FieldInfo softRefName = AccessTools.Field(typeof(SoftReference<GameObject>), "m_name");
     private static readonly FieldInfo znetInstance = AccessTools.Field(typeof(ZNet), "m_instance");
     private static readonly FieldInfo znetIsServer = AccessTools.Field(typeof(ZNet), "m_isServer");
-    private static readonly FieldInfo cachedPtr = AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr");
     private static readonly FieldInfo zoneLocationIcons = AccessTools.Field(typeof(ZoneSystem), "m_locationIcons");
 
     private static readonly MethodInfo getLocationIcons = AccessTools.Method(
@@ -32,20 +29,13 @@ public sealed class BetterMapTradersTests
     private static Assembly? betterMap;
     private static ConfigFile config = null!;
     private static ConfigEntry<bool> revealTraders = null!;
-    private static readonly List<IntPtr> pointers = [];
+    private static readonly NativeFakes native = new();
 
     [OneTimeSetUp]
     public void LoadBetterMap()
     {
         string? path =
-            Environment.GetEnvironmentVariable("CROSSMODCOMPAT_BETTERMAP_PATH")
-            ?? Directory
-                .GetFiles(
-                    Path.Combine(Program.Profile, "BepInEx/plugins"),
-                    "BetterMap.dll",
-                    SearchOption.AllDirectories
-                )
-                .SingleOrDefault();
+            Environment.GetEnvironmentVariable("CROSSMODCOMPAT_BETTERMAP_PATH") ?? Program.FindPlugin("BetterMap.dll");
 
         betterMap = path is not null ? Assembly.LoadFrom(path) : null;
     }
@@ -82,7 +72,7 @@ public sealed class BetterMapTradersTests
             .Field(plugin, "autoPinMergeDistance")
             .SetValue(null, config.Bind("Auto Pins", "Merge Distance", 5f));
 
-        ZNet net = Fake<ZNet>();
+        ZNet net = native.Fake<ZNet>();
         znetInstance.SetValue(null, net);
         znetIsServer.SetValue(null, true);
         new Harmony(BetterMapOwner).PatchAll(betterMap);
@@ -96,10 +86,7 @@ public sealed class BetterMapTradersTests
         znetInstance.SetValue(null, null);
         znetIsServer.SetValue(null, true);
 
-        foreach (IntPtr pointer in pointers)
-            Marshal.FreeHGlobal(pointer);
-
-        pointers.Clear();
+        native.Dispose();
     }
 
     [Test]
@@ -189,7 +176,7 @@ public sealed class BetterMapTradersTests
 
     private static ZoneSystem NewZones()
     {
-        ZoneSystem zones = Fake<ZoneSystem>();
+        ZoneSystem zones = native.Fake<ZoneSystem>();
         zones.m_locationInstances = [];
         zoneLocationIcons.SetValue(zones, new Dictionary<Vector3, string>());
         return zones;
@@ -218,16 +205,5 @@ public sealed class BetterMapTradersTests
             m_position = pos,
             m_placed = placed,
         };
-    }
-
-    private static T Fake<T>()
-        where T : UnityEngine.Object
-    {
-        var instance = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        IntPtr pointer = Marshal.AllocHGlobal(8);
-        Marshal.WriteInt64(pointer, 1);
-        pointers.Add(pointer);
-        cachedPtr.SetValue(instance, pointer);
-        return instance;
     }
 }

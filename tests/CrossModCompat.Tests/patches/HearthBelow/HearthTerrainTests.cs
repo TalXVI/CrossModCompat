@@ -13,6 +13,7 @@ using HearthBelow;
 using HearthBelow.VoxelMagic;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
 
 [TestFixture]
 public sealed class HearthTerrainTests
@@ -46,6 +47,8 @@ public sealed class HearthTerrainTests
     private static float[] levels = null!;
     private static float[] smooths = null!;
     private static Assembly rune = null!;
+    private static Assembly terrain = null!;
+    private static Type operations = null!;
     private static Component precisionOwner = null!;
     private static Component precisionOverlay = null!;
     private static Type precisionOverlayType = null!;
@@ -67,12 +70,12 @@ public sealed class HearthTerrainTests
     private FieldInfo carveRadius = null!;
     private object? oldLimit;
     private object? oldRadius;
-    private HearthLab rig = null!;
+    private ConfigFile settings = null!;
+    private LogScope? logs;
 
     [OneTimeSetUp]
     public void SetUpFixture()
     {
-        bool server = Program.IsServer;
         fixture = new Harmony("CrossModCompat.Tests.HearthTerrain");
         oldMan = AccessTools.Field(typeof(ZDOMan), "s_instance").GetValue(null);
         oldNet = AccessTools.Field(typeof(ZNet), "m_instance").GetValue(null);
@@ -82,14 +85,10 @@ public sealed class HearthTerrainTests
         comps = (List<TerrainComp>)AccessTools.Field(typeof(TerrainComp), "s_instances").GetValue(null);
         zones = (IDictionary)AccessTools.Field(typeof(VoxelWorld), "Zones").GetValue(null);
 
-        var settings = new ConfigFile(
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox", "terrain.cfg"),
-            false
-        );
+        settings = new ConfigFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox", "terrain.cfg"), false);
 
         limit = AccessTools.Field(typeof(HearthBelowPlugin), "MaxOpsPerZone");
         carveRadius = AccessTools.Field(typeof(HearthBelowPlugin), "MaxPlayerCarveRadius");
-        rig = new HearthLab(Program.Profile, settings, limit, zones, server);
         Hook(fixture, typeof(BepInEx.ThreadingHelper), "StartSyncInvoke", nameof(Skip));
         threading.SetValue(null, Fake<BepInEx.ThreadingHelper>());
         oldLimit = limit.GetValue(null);
@@ -97,12 +96,11 @@ public sealed class HearthTerrainTests
         rune = Assembly.LoadFrom(
             Path.Combine(Program.Profile, "BepInEx/plugins/hyleanlegend-Rune_Magic/RuneMagic.dll")
         );
-        Guard.Build(
-            typeof(VoxelWorld).Assembly,
-            "99AB21C3D0923E1D7D4ED76B7EE14F76414E10CC81523BDBB1A3274A5DBCEB01",
-            "85E2F266C36EC916E714832C48B771F6FA61F80C7360DF095E813E21B372C5E1"
+        terrain = Assembly.LoadFrom(
+            Path.Combine(Program.Profile, "BepInEx/plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll")
         );
-        Guard.Build(rune, "618B66574C52F5E9C953BF75066A21C0542C4AF1814616AF0527C3C548123856");
+        operations = terrain.GetType("TerrainTools.Core.TerrainOperations", true)!;
+        Hook(fixture, terrain.GetType("Logging.Log", true)!, "LogInfo", nameof(Skip));
         limit.SetValue(null, settings.Bind("fixture", "operations", 20000));
         carveRadius.SetValue(null, settings.Bind("fixture", "carve radius", 3f));
         Hook(fixture, typeof(Component), "get_transform", nameof(TransformOf));
@@ -168,129 +166,18 @@ public sealed class HearthTerrainTests
         positions.Clear();
     }
 
-    [Test]
-    public void ConfiguredHeightLimitsGovernTerrainTools() => RunCase(rig.ConfiguredHeightLimitsGovernTerrainTools);
-
-    [Test]
-    public void RepairFollowsTerrainToolsSquareAndSurvivesReplay() =>
-        RunCase(rig.RepairFollowsTerrainToolsSquareAndSurvivesReplay);
-
-    [Test]
-    public void ExposedCutRepairSurvivesReplay() => RunCase(rig.ExposedCutRepairSurvivesReplay);
-
-    [Test]
-    public void DirectCutPlacementUsesSpinnerAndSquareFootprint() =>
-        RunCase(rig.DirectCutPlacementUsesSpinnerAndSquareFootprint);
-
-    [Test]
-    public void DirectCutOperationsRetainSquareThroughGameRouting() =>
-        RunCase(rig.DirectCutOperationsRetainSquareThroughGameRouting);
-
-    [Test]
-    public void ZeroStepDirectRaiseLeavesCutUnchanged() => RunCase(rig.ZeroStepDirectRaiseLeavesCutUnchanged);
-
-    [Test]
-    public void DirectCutRaiseKeepsSmallSelectedStep() => RunCase(rig.DirectCutRaiseKeepsSmallSelectedStep);
-
-    [Test]
-    public void IncompatibleRewriteStopsWritersAndPreservesSavedRepairs() =>
-        RunCase(rig.IncompatibleRewriteStopsWritersAndPreservesSavedRepairs);
-
-    [Test]
-    public void AbsentAndChangedModsInstallNoHooks() => RunCase(rig.AbsentAndChangedModsInstallNoHooks);
-
-    [Test]
-    public void HoeLevelFillsCutAndSavedReplayPreservesCaves() =>
-        RunCase(rig.HoeLevelFillsCutAndSavedReplayPreservesCaves);
-
-    [Test]
-    public void UntouchedSurfaceAndClosedCaveNeedNoRepair() => RunCase(rig.UntouchedSurfaceAndClosedCaveNeedNoRepair);
-
-    [Test]
-    public void SavedCutsLoadBeforeLevelingNewZone() => RunCase(rig.SavedCutsLoadBeforeLevelingNewZone);
-
-    [Test]
-    public void NormalSmoothingRetainsStepAndFalloff() => RunCase(rig.NormalSmoothingRetainsStepAndFalloff);
-
-    [Test]
-    public void FractionalRaisePreservesSolidSampleBelowCut() =>
-        RunCase(rig.FractionalRaisePreservesSolidSampleBelowCut);
-
-    [Test]
-    public void FoundationRepairsUnchangedHeightmapAndRetainsWaveFootprint() =>
-        RunCase(rig.FoundationRepairsUnchangedHeightmapAndRetainsWaveFootprint);
-
-    [Test]
-    public void FoundationUsesClampedHeightsAndLoweringSurvivesReplay() =>
-        RunCase(rig.FoundationUsesClampedHeightsAndLoweringSurvivesReplay);
-
-    [Test]
-    public void SuccessiveRaisesSurviveReplayAfterCutFilled() =>
-        RunCase(rig.SuccessiveRaisesSurviveReplayAfterCutFilled);
-
-    [Test]
-    public void NonownersWriteNothingAndOwnerTransferRetainsRepairs() =>
-        RunCase(rig.NonownersWriteNothingAndOwnerTransferRetainsRepairs);
-
-    [TestCase(true)]
-    [TestCase(false)]
-    public void HeightmapUnlimitedComposesWithInstallOrder(bool unlimitedFirst) =>
-        RunCase(() => rig.HeightmapUnlimitedComposesWithInstallOrder(unlimitedFirst));
-
-    [TestCase(true)]
-    [TestCase(false)]
-    public void HeightmapUnlimitedRaiseComposesWithInstallOrder(bool unlimitedFirst) =>
-        RunCase(() => rig.HeightmapUnlimitedRaiseComposesWithInstallOrder(unlimitedFirst));
-
-    [Test]
-    public void FailedVerificationRollsBackOnlyCompatibilityGroup() =>
-        RunCase(rig.FailedVerificationRollsBackOnlyCompatibilityGroup);
-
-    [Test]
-    public void RejectedRuneMagicLeavesSavedRepairDecodingInstalled() =>
-        RunCase(rig.RejectedRuneMagicLeavesSavedRepairDecodingInstalled);
-
-    [Test]
-    public void RuneMagicLimitProbeReadsLevelTerrainClamp() => RunCase(rig.RuneMagicLimitProbeReadsLevelTerrainClamp);
-
-    [Test]
-    public void LaterEditsByAnyWriterShowThroughRepair() => RunCase(rig.LaterEditsByAnyWriterShowThroughRepair);
-
-    [Test]
-    public void HoeRaiseOverCutMatchesEqualHeightmapPit() => RunCase(rig.HoeRaiseOverCutMatchesEqualHeightmapPit);
-
-    [Test]
-    public void LaterDiggingAndNativeRemovalKeepMeaning() => RunCase(rig.LaterDiggingAndNativeRemovalKeepMeaning);
-
-    [Test]
-    public void OneToolActionSavesRepairsOnceOrNotAtAll() => RunCase(rig.OneToolActionSavesRepairsOnceOrNotAtAll);
-
-    [Test]
-    public void PeerWithoutDecoderSeesOriginalCut() => RunCase(rig.PeerWithoutDecoderSeesOriginalCut);
-
-    [Test]
-    public void FillRecordsKeepDeepNorthCompatSaveTag() => RunCase(rig.FillRecordsKeepDeepNorthCompatSaveTag);
-
-    [Test]
-    public void ToolsFallBackAfterDecoderRollback() => RunCase(rig.ToolsFallBackAfterDecoderRollback);
-
-    [Test]
-    public void ReplayDecoderPassesOtherRecordsThroughUnchanged() =>
-        RunCase(rig.ReplayDecoderPassesOtherRecordsThroughUnchanged);
-
-    private static void RunCase(Action action)
+    [SetUp]
+    public void SetUp()
     {
         messages.Clear();
-        using var _ = LogScope.Capture(messages.Add, messages.Add, messages.Add);
+        logs = LogScope.Capture(messages.Add, messages.Add, messages.Add);
+    }
 
-        try
-        {
-            action();
-        }
-        finally
-        {
-            FreshTerrain();
-        }
+    [TearDown]
+    public void TearDown()
+    {
+        FreshTerrain();
+        logs?.Dispose();
     }
 
     private static int nextIdAsInt = 100000;
@@ -314,6 +201,117 @@ public sealed class HearthTerrainTests
             messages.Last().StartsWith("Terrain.HearthBelow: APPLIED;", StringComparison.Ordinal),
             "patch verification: " + messages.Last()
         );
+    }
+
+    private static void InstallPrecision()
+    {
+        FreshTerrain();
+        CompatibilityInstaller.Install(
+            guid =>
+                guid switch
+                {
+                    "Searica.Valheim.TerrainTools" => terrain,
+                    "Azumatt.HearthBelow" => typeof(VoxelWorld).Assembly,
+                    "hyleanlegend.RuneMagic" => rune,
+                    _ => null,
+                },
+            messages.Add,
+            messages.Add,
+            messages.Add
+        );
+        CompatibilityInstaller.Verify();
+    }
+
+    private void WithPrecisionRoute(Action check)
+    {
+        Type route = typeof(VoxelWorld).Assembly.GetType(
+            "HearthBelow.Patches.TerrainComp_InternalDoOperation_Patch",
+            true
+        )!;
+
+        FieldInfo painting = AccessTools.Field(typeof(HearthBelowPlugin), "UndergroundPainting");
+        object oldPainting = painting.GetValue(null);
+        var environment = new Harmony("CrossModCompat.Tests.PrecisionGameRoute");
+        try
+        {
+            Hook(
+                environment,
+                typeof(PrivateArea),
+                "CheckAccess",
+                nameof(True),
+                [typeof(Vector3), typeof(float), typeof(bool), typeof(bool)]
+            );
+            Hook(environment, typeof(Location), "IsInsideNoBuildLocation", nameof(False), [typeof(Vector3)]);
+            Hook(environment, typeof(Time), "get_time", nameof(FixedTime));
+            environment.Patch(
+                AccessTools.Method(typeof(TerrainComp), "InternalDoOperation"),
+                prefix: new HarmonyMethod(AccessTools.Method(route, "Prefix"))
+            );
+            painting.SetValue(null, settings.Bind("precision", "underground", HearthBelowPlugin.Toggle.Off));
+            InstallPrecision();
+            check();
+        }
+        finally
+        {
+            environment.UnpatchSelf();
+            painting.SetValue(null, oldPainting);
+        }
+    }
+
+    private void WithUnlimited(string target, string transpiler, bool unlimitedFirst, Action check)
+    {
+        var unlimited = Assembly.LoadFrom(
+            Path.Combine(
+                Program.Profile,
+                "BepInEx/plugins/Digitalroot-Heightmap_Unlimited_JvL/Digitalroot.HeightmapUnlimitedJvL.dll"
+            )
+        );
+
+        Type main = unlimited.GetType("Digitalroot.HeightmapUnlimitedJvL.Main", true)!;
+        Type hooks = unlimited.GetType("Digitalroot.HeightmapUnlimitedJvL.Patch+PatchTerrainComp", true)!;
+        FieldInfo instance = AccessTools.Field(main, "Instance");
+        FieldInfo min = AccessTools.Field(main, "MinHeight");
+        FieldInfo max = AccessTools.Field(main, "MaxHeight");
+        object oldInstance = instance.GetValue(null);
+        object oldMin = min.GetValue(null);
+        object oldMax = max.GetValue(null);
+        var unlimitedHarmony = new Harmony("CrossModCompat.Tests.Terrain.Unlimited");
+        try
+        {
+            instance.SetValue(null, FormatterServices.GetUninitializedObject(main));
+            min.SetValue(null, settings.Bind("fixture", "minimum", -100f));
+            max.SetValue(null, settings.Bind("fixture", "maximum", 100f));
+            HearthTerrainPatch.Group.Reset();
+
+            if (!unlimitedFirst)
+                Install();
+
+            unlimitedHarmony.Patch(
+                AccessTools.Method(typeof(TerrainComp), target),
+                transpiler: new HarmonyMethod(hooks, transpiler)
+            );
+
+            // HeightmapUnlimited skips ApplyToHeightmap on servers; LevelTerrain still has to keep its limits
+            if (!Program.IsServer)
+            {
+                unlimitedHarmony.Patch(
+                    AccessTools.Method(typeof(TerrainComp), "ApplyToHeightmap"),
+                    transpiler: new HarmonyMethod(hooks, "TerrainCompApplyToHeightmapTranspiler")
+                );
+            }
+
+            if (unlimitedFirst)
+                Install();
+
+            check();
+        }
+        finally
+        {
+            unlimitedHarmony.UnpatchSelf();
+            instance.SetValue(null, oldInstance);
+            min.SetValue(null, oldMin);
+            max.SetValue(null, oldMax);
+        }
     }
 
     private static void Reset()
@@ -363,31 +361,16 @@ public sealed class HearthTerrainTests
         return result;
     }
 
-    private static void Cut(float depth = .75f) =>
+    private static void Cut(float depth = .75f, float top = 10, float x = 0, float radius = 1.6f) =>
         Apply(
             new CarveOp
             {
                 Id = ++nextIdAsInt,
                 Type = 3,
                 Shape = 1,
-                Point = new Vector3(0, 10, 0),
-                Radius = 1.6f,
+                Point = new Vector3(x, top, 0),
+                Radius = radius,
                 Depth = depth,
-                Direction = Vector3.down,
-                FloorHeight = float.NegativeInfinity,
-            }
-        );
-
-    private static void TallCut() =>
-        Apply(
-            new CarveOp
-            {
-                Id = ++nextIdAsInt,
-                Type = 3,
-                Shape = 1,
-                Point = new Vector3(0, 20, 0),
-                Radius = 1.6f,
-                Depth = 10.75f,
                 Direction = Vector3.down,
                 FloorHeight = float.NegativeInfinity,
             }
@@ -495,11 +478,7 @@ public sealed class HearthTerrainTests
 
     private static void Restoration(object foundation)
     {
-        object restore = FormatterServices.GetUninitializedObject(
-            rune.GetType("ValheimMod.Monobehaviours.RestorationRune", true)!
-        );
-
-        SetPointer((UnityEngine.Object)restore);
+        object restore = Fake(rune.GetType("ValheimMod.Monobehaviours.RestorationRune", true)!);
         SetPosition((Component)restore, Vector3.zero);
         Set(restore, "terrainHolder", AccessTools.Field(foundation.GetType(), "terrainHolder").GetValue(foundation));
         Set(restore, "adjustmentSpeed", 100f);
@@ -522,11 +501,7 @@ public sealed class HearthTerrainTests
             new Dictionary<TerrainComp, float[]> { { comp, Enumerable.Repeat(10f, 289).ToArray() } }
         );
 
-        object foundation = FormatterServices.GetUninitializedObject(
-            rune.GetType("ValheimMod.Monobehaviours.FoundationRune", true)!
-        );
-
-        SetPointer((UnityEngine.Object)foundation);
+        object foundation = Fake(rune.GetType("ValheimMod.Monobehaviours.FoundationRune", true)!);
         SetPosition((Component)foundation, new Vector3(0, height, 0));
         Set(foundation, "terrainHolder", terrainHolder);
         Set(foundation, "effectRadius", 2f);
@@ -543,17 +518,6 @@ public sealed class HearthTerrainTests
         transforms[c] = t;
         positions[t] = position;
     }
-
-    private static T Fake<T>()
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        if (result is UnityEngine.Object obj)
-            SetPointer(obj);
-
-        return result;
-    }
-
-    private static void SetPointer(UnityEngine.Object obj) => Set(obj, "m_CachedPtr", new IntPtr(++nextId));
 
     private static void Set(object target, string field, object value) =>
         (
@@ -629,1400 +593,966 @@ public sealed class HearthTerrainTests
 
     private static bool Skip() => false;
 
-    private sealed class HearthLab
+    [Test]
+    public void ConfiguredHeightLimitsGovernTerrainTools()
     {
-        private readonly string lab;
-        private readonly ConfigFile settings;
-        private readonly FieldInfo limit;
-        private readonly IDictionary zones;
-        private readonly bool server;
+        var unlimited = Assembly.LoadFrom(
+            Path.Combine(
+                Program.Profile,
+                "BepInEx/plugins/Digitalroot-Heightmap_Unlimited_JvL/Digitalroot.HeightmapUnlimitedJvL.dll"
+            )
+        );
 
-        internal HearthLab(string lab, ConfigFile settings, FieldInfo limit, IDictionary zones, bool server)
+        Type main = unlimited.GetType("Digitalroot.HeightmapUnlimitedJvL.Main", true)!;
+        FieldInfo min = AccessTools.Field(main, "MinHeight");
+        FieldInfo max = AccessTools.Field(main, "MaxHeight");
+        object oldMin = min.GetValue(null);
+        object oldMax = max.GetValue(null);
+        try
         {
-            this.lab = lab;
-            this.settings = settings;
-            this.limit = limit;
-            this.zones = zones;
-            this.server = server;
-        }
-
-        internal void ConfiguredHeightLimitsGovernTerrainTools()
-        {
-            var terrain = Assembly.LoadFrom(
-                Path.Combine(lab, "BepInEx/plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll")
-            );
-
-            var unlimited = Assembly.LoadFrom(
-                Path.Combine(
-                    lab,
-                    "BepInEx/plugins/Digitalroot-Heightmap_Unlimited_JvL/Digitalroot.HeightmapUnlimitedJvL.dll"
-                )
-            );
-
-            Type operations = terrain.GetType("TerrainTools.Core.TerrainOperations", true)!;
-            Type logger = terrain.GetType("Logging.Log", true)!;
-            Type main = unlimited.GetType("Digitalroot.HeightmapUnlimitedJvL.Main", true)!;
-            FieldInfo min = AccessTools.Field(main, "MinHeight");
-            FieldInfo max = AccessTools.Field(main, "MaxHeight");
-            object oldMin = min.GetValue(null);
-            object oldMax = max.GetValue(null);
-            var quiet = new Harmony("CrossModCompat.Tests.PrecisionLog");
-            try
-            {
-                min.SetValue(null, settings.Bind("precision", "minimum", -100f));
-                max.SetValue(null, settings.Bind("precision", "maximum", 100f));
-                Hook(quiet, logger, "LogInfo", nameof(Skip));
-                FreshTerrain();
-                CompatibilityInstaller.Install(
-                    guid =>
-                        guid switch
-                        {
-                            "Searica.Valheim.TerrainTools" => terrain,
-                            "digitalroot.mods.heightmapunlimitedjvl" => unlimited,
-                            _ => null,
-                        },
-                    messages.Add,
-                    messages.Add,
-                    messages.Add
-                );
-                CompatibilityInstaller.Verify();
-                Reset();
-                Set(map, "m_heights", Enumerable.Repeat(17f, 289).ToList());
-
-                for (int i = 0; i < levels.Length; i++)
-                    levels[i] = 7;
-
-                Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 17, 0), 2f);
-                Near(levels[144], 9, "precision raise respects configured upper limit");
-                Reset();
-                Set(map, "m_heights", Enumerable.Repeat(3f, 289).ToList());
-
-                for (int i = 0; i < levels.Length; i++)
-                    levels[i] = -7;
-
-                Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 3, 0), -2f);
-                Near(levels[144], -9, "precision lowering respects configured lower limit");
-            }
-            finally
-            {
-                PrecisionLimitsPatch.Group.Reset();
-                quiet.UnpatchSelf();
-                min.SetValue(null, oldMin);
-                max.SetValue(null, oldMax);
-            }
-        }
-
-        internal void RepairFollowsTerrainToolsSquareAndSurvivesReplay()
-        {
-            var terrain = Assembly.LoadFrom(
-                Path.Combine(lab, "BepInEx/plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll")
-            );
-
-            Type operations = terrain.GetType("TerrainTools.Core.TerrainOperations", true)!;
-            Type logger = terrain.GetType("Logging.Log", true)!;
-            var quiet = new Harmony("CrossModCompat.Tests.PrecisionLog");
-            try
-            {
-                Hook(quiet, logger, "LogInfo", nameof(Skip));
-                FreshTerrain();
-                CompatibilityInstaller.Install(
-                    guid =>
-                        guid switch
-                        {
-                            "Searica.Valheim.TerrainTools" => terrain,
-                            "Azumatt.HearthBelow" => typeof(VoxelWorld).Assembly,
-                            "hyleanlegend.RuneMagic" => rune,
-                            _ => null,
-                        },
-                    messages.Add,
-                    messages.Add,
-                    messages.Add
-                );
-                CompatibilityInstaller.Verify();
-                Reset();
-                Cut();
-                Cave();
-                float[] before = (float[])zone.Density!.Clone();
-                Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 10, 0), 1f);
-                Near(Top(), 10.25f, "precision raise fills the cut by one step");
-                Near(Top(11, 9), 10f, "outside the two-meter square remains unchanged");
-                Reload();
-                Near(Top(), 11f, "raised heightmap buries the finite cut on replay");
-                PreservedBelow(before, 9);
-                Reset();
-                Cut(1.5f);
-                Cave();
-                before = (float[])zone.Density!.Clone();
-                Call(operations, "PreciseSmoothTerrain", comp, new Vector3(0, 10, 0));
-                Near(Top(), 9.5f, "precision smooth fills one meter");
-                Reload();
-                Near(Top(), 9.5f, "precision smooth repair replays");
-                PreservedBelow(before, 6);
-            }
-            finally
-            {
-                PrecisionTerrainPatch.Hearth.Reset();
-                quiet.UnpatchSelf();
-            }
-        }
-
-        internal void ExposedCutRepairSurvivesReplay()
-        {
-            var terrain = Assembly.LoadFrom(
-                Path.Combine(lab, "BepInEx/plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll")
-            );
-
-            Type operations = terrain.GetType("TerrainTools.Core.TerrainOperations", true)!;
-            Type logger = terrain.GetType("Logging.Log", true)!;
-            var quiet = new Harmony("CrossModCompat.Tests.PrecisionLog");
-            try
-            {
-                Hook(quiet, logger, "LogInfo", nameof(Skip));
-                FreshTerrain();
-                CompatibilityInstaller.Install(
-                    guid =>
-                        guid switch
-                        {
-                            "Searica.Valheim.TerrainTools" => terrain,
-                            "Azumatt.HearthBelow" => typeof(VoxelWorld).Assembly,
-                            "hyleanlegend.RuneMagic" => rune,
-                            _ => null,
-                        },
-                    messages.Add,
-                    messages.Add,
-                    messages.Add
-                );
-                CompatibilityInstaller.Verify();
-                Reset();
-                Cut(3);
-                float[] before = (float[])zone.Density!.Clone();
-                Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 8, 0), 1f);
-                Near(Top(), 8f, "precision raise repairs the exposed cut");
-                Assert.That(levels.All(value => value == 0), "the heightmap stays unchanged");
-                Reload();
-                Near(Top(), 8f, "exposed repair replays");
-                PreservedBelow(before, 6);
-            }
-            finally
-            {
-                PrecisionTerrainPatch.Hearth.Reset();
-                quiet.UnpatchSelf();
-            }
-        }
-
-        internal void DirectCutPlacementUsesSpinnerAndSquareFootprint()
-        {
-            var terrain = Assembly.LoadFrom(
-                Path.Combine(lab, "BepInEx/plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll")
-            );
-
-            Type route = typeof(VoxelWorld).Assembly.GetType("HearthBelow.Patches.TerrainOp_Awake_Patch", true)!;
-            Type spinner = terrain.GetType("TerrainTools.Core.GroundLevelSpinner", true)!;
-            FieldInfo remove = AccessTools.Field(typeof(HearthBelowPlugin), "RemoveModsClearsCaves");
-            object oldRemove = remove.GetValue(null);
-            object oldValue = AccessTools.Property(spinner, "Value").GetValue(null);
-            bool oldDisabled = TerrainOp.m_forceDisableTerrainOps;
-            var environment = new Harmony("CrossModCompat.Tests.PrecisionPlacement");
-            try
-            {
-                Hook(
-                    environment,
-                    typeof(PrivateArea),
-                    "CheckAccess",
-                    nameof(True),
-                    [typeof(Vector3), typeof(float), typeof(bool), typeof(bool)]
-                );
-                Hook(environment, typeof(Location), "IsInsideNoBuildLocation", nameof(False), [typeof(Vector3)]);
-                Hook(environment, typeof(Time), "get_time", nameof(FixedTime));
-                Hook(
-                    environment,
-                    typeof(Component),
-                    "GetComponentInChildren",
-                    nameof(PrecisionOverlay),
-                    [typeof(Type)]
-                );
-                MethodInfo awake = AccessTools.Method(typeof(TerrainOp), "Awake");
-                environment.Patch(awake, prefix: new HarmonyMethod(AccessTools.Method(route, "Prefix")));
-
-                environment.Patch(
-                    awake,
-                    prefix: new HarmonyMethod(AccessTools.Method(typeof(HearthTerrainTests), nameof(Skip)))
-                    {
-                        priority = Priority.Last,
-                    }
-                );
-
-                remove.SetValue(null, settings.Bind("precision", "remove caves", HearthBelowPlugin.Toggle.Off));
-                AccessTools.Property(spinner, "Value").SetValue(null, .5f);
-                TerrainOp.m_forceDisableTerrainOps = false;
-                FreshTerrain();
-                CompatibilityInstaller.Install(
-                    guid =>
-                        guid switch
-                        {
-                            "Searica.Valheim.TerrainTools" => terrain,
-                            "Azumatt.HearthBelow" => typeof(VoxelWorld).Assembly,
-                            "hyleanlegend.RuneMagic" => rune,
-                            _ => null,
-                        },
-                    messages.Add,
-                    messages.Add,
-                    messages.Add
-                );
-                CompatibilityInstaller.Verify();
-                Reset();
-                Cut();
-                TerrainOp placement = Fake<TerrainOp>();
-                SetPosition(placement, new Vector3(0, 9.25f, 0));
-
-                placement.m_settings = new TerrainOp.Settings
-                {
-                    m_raise = true,
-                    m_raiseDelta = 1f,
-                    m_raiseRadius = 2f,
-                    m_raisePower = 2,
-                    m_square = false,
-                    m_paintCleared = false,
-                };
-
-                precisionOwner = placement;
-                precisionOverlayType = terrain.GetType("TerrainTools.Visualization.OverlayVisualizer", true)!;
-                precisionOverlay = (Component)
-                    FormatterServices.GetUninitializedObject(
-                        terrain.GetType("TerrainTools.Visualization.RaiseGroundOverlayVisualizer", true)!
-                    );
-                SetPointer(precisionOverlay);
-                Call(placement, "Awake");
-                Near(Top(), 9.5f, "placement applies the selected half-meter spinner step");
-                Assert.That(Top(10, 10) > 9.5f, "placement reaches the square corner");
-                Near(Top(11, 9), 10f, "placement leaves the outside control");
-                Reload();
-                Near(Top(), 9.5f, "placement survives replay");
-            }
-            finally
-            {
-                environment.UnpatchSelf();
-                remove.SetValue(null, oldRemove);
-                AccessTools.Property(spinner, "Value").SetValue(null, oldValue);
-                TerrainOp.m_forceDisableTerrainOps = oldDisabled;
-                precisionOwner = precisionOverlay = null!;
-                precisionOverlayType = null!;
-            }
-        }
-
-        internal void DirectCutOperationsRetainSquareThroughGameRouting()
-        {
-            var terrain = Assembly.LoadFrom(
-                Path.Combine(lab, "BepInEx/plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll")
-            );
-
-            Type route = typeof(VoxelWorld).Assembly.GetType(
-                "HearthBelow.Patches.TerrainComp_InternalDoOperation_Patch",
-                true
-            )!;
-
-            FieldInfo painting = AccessTools.Field(typeof(HearthBelowPlugin), "UndergroundPainting");
-            object oldPainting = painting.GetValue(null);
-            var environment = new Harmony("CrossModCompat.Tests.PrecisionGameRoute");
-            try
-            {
-                Hook(
-                    environment,
-                    typeof(PrivateArea),
-                    "CheckAccess",
-                    nameof(True),
-                    [typeof(Vector3), typeof(float), typeof(bool), typeof(bool)]
-                );
-                Hook(environment, typeof(Location), "IsInsideNoBuildLocation", nameof(False), [typeof(Vector3)]);
-                Hook(environment, typeof(Time), "get_time", nameof(FixedTime));
-                environment.Patch(
-                    AccessTools.Method(typeof(TerrainComp), "InternalDoOperation"),
-                    prefix: new HarmonyMethod(AccessTools.Method(route, "Prefix"))
-                );
-                painting.SetValue(null, settings.Bind("precision", "underground", HearthBelowPlugin.Toggle.Off));
-                FreshTerrain();
-                CompatibilityInstaller.Install(
-                    guid =>
-                        guid switch
-                        {
-                            "Searica.Valheim.TerrainTools" => terrain,
-                            "Azumatt.HearthBelow" => typeof(VoxelWorld).Assembly,
-                            "hyleanlegend.RuneMagic" => rune,
-                            _ => null,
-                        },
-                    messages.Add,
-                    messages.Add,
-                    messages.Add
-                );
-                CompatibilityInstaller.Verify();
-                Reset();
-                Cut();
-
-                var modifier = new TerrainOp.Settings
-                {
-                    m_raise = true,
-                    m_raiseDelta = .5f,
-                    m_raiseRadius = float.NegativeInfinity,
-                    m_raisePower = 2,
-                    m_square = false,
-                };
-
-                Call(comp, "InternalDoOperation", new Vector3(0, 9.25f, 0), Vector3.zero, modifier);
-                Assert.That(Top() > 9.4f, "precision raise updates the cut center");
-                Assert.That(Top(10, 10) > 9.5f, "precision raise reaches the square corner through game routing");
-                Near(Top(11, 9), 10f, "precision raise leaves the outside control");
-                Reload();
-                Assert.That(Top(10, 10) > 9.5f, "routed precision raise survives replay");
-                Reset();
-                Cut();
-
-                modifier = new TerrainOp.Settings
-                {
-                    m_raise = true,
-                    m_raiseDelta = .5f,
-                    m_raiseRadius = 1f,
-                    m_raisePower = 2,
-                    m_square = true,
-                };
-
-                Call(comp, "InternalDoOperation", new Vector3(0, 9.25f, 0), Vector3.zero, modifier);
-                Near(Top(), 9.5f, "finite square raise keeps the TerrainTools center");
-                Near(Top(10, 10), 9.555555f, "finite square raise keeps the TerrainTools corner");
-                Reload();
-                Near(Top(10, 10), 9.555555f, "finite square raise replays");
-                Reset();
-                Cut();
-
-                modifier = new TerrainOp.Settings
-                {
-                    m_smooth = true,
-                    m_smoothRadius = float.NegativeInfinity,
-                    m_smoothPower = 3,
-                    m_levelOffset = .75f,
-                };
-
-                Call(comp, "InternalDoOperation", new Vector3(0, 9.25f, 0), Vector3.zero, modifier);
-                Assert.That(Top(10, 10) > 9.8f, "precision smooth reaches the square corner through game routing");
-                Near(Top(11, 9), 10f, "precision smooth leaves the outside control");
-                Reload();
-                Assert.That(Top(10, 10) > 9.8f, "routed precision smooth survives replay");
-            }
-            finally
-            {
-                environment.UnpatchSelf();
-                painting.SetValue(null, oldPainting);
-            }
-        }
-
-        internal void ZeroStepDirectRaiseLeavesCutUnchanged()
-        {
-            var terrain = Assembly.LoadFrom(
-                Path.Combine(lab, "BepInEx/plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll")
-            );
-
-            Type route = typeof(VoxelWorld).Assembly.GetType(
-                "HearthBelow.Patches.TerrainComp_InternalDoOperation_Patch",
-                true
-            )!;
-
-            FieldInfo painting = AccessTools.Field(typeof(HearthBelowPlugin), "UndergroundPainting");
-            object oldPainting = painting.GetValue(null);
-            var environment = new Harmony("CrossModCompat.Tests.PrecisionZero");
-            try
-            {
-                Hook(
-                    environment,
-                    typeof(PrivateArea),
-                    "CheckAccess",
-                    nameof(True),
-                    [typeof(Vector3), typeof(float), typeof(bool), typeof(bool)]
-                );
-                Hook(environment, typeof(Location), "IsInsideNoBuildLocation", nameof(False), [typeof(Vector3)]);
-                Hook(environment, typeof(Time), "get_time", nameof(FixedTime));
-                environment.Patch(
-                    AccessTools.Method(typeof(TerrainComp), "InternalDoOperation"),
-                    prefix: new HarmonyMethod(AccessTools.Method(route, "Prefix"))
-                );
-                painting.SetValue(null, settings.Bind("precision", "underground", HearthBelowPlugin.Toggle.Off));
-                FreshTerrain();
-                CompatibilityInstaller.Install(
-                    guid =>
-                        guid switch
-                        {
-                            "Searica.Valheim.TerrainTools" => terrain,
-                            "Azumatt.HearthBelow" => typeof(VoxelWorld).Assembly,
-                            "hyleanlegend.RuneMagic" => rune,
-                            _ => null,
-                        },
-                    messages.Add,
-                    messages.Add,
-                    messages.Add
-                );
-                CompatibilityInstaller.Verify();
-                Reset();
-                Cut();
-                float[] before = (float[])zone.Density!.Clone();
-
-                var modifier = new TerrainOp.Settings
-                {
-                    m_raise = true,
-                    m_raiseDelta = 0f,
-                    m_raiseRadius = float.NegativeInfinity,
-                    m_raisePower = 2,
-                    m_square = false,
-                };
-
-                Call(comp, "InternalDoOperation", new Vector3(0, 9.5f, 0), Vector3.zero, modifier);
-                Assert.That(
-                    zone.Density!.SequenceEqual(before),
-                    "zero-step precision raise leaves voxel density unchanged"
-                );
-                Assert.That(Saved().Count == 1, "zero-step precision raise adds no saved operation");
-                Reload();
-                Near(Top(), 9.25f, "zero-step precision raise leaves the cut unchanged after replay");
-            }
-            finally
-            {
-                environment.UnpatchSelf();
-                painting.SetValue(null, oldPainting);
-            }
-        }
-
-        internal void DirectCutRaiseKeepsSmallSelectedStep()
-        {
-            var terrain = Assembly.LoadFrom(
-                Path.Combine(lab, "BepInEx/plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll")
-            );
-
-            Type route = typeof(VoxelWorld).Assembly.GetType(
-                "HearthBelow.Patches.TerrainComp_InternalDoOperation_Patch",
-                true
-            )!;
-
-            FieldInfo painting = AccessTools.Field(typeof(HearthBelowPlugin), "UndergroundPainting");
-            object oldPainting = painting.GetValue(null);
-            var environment = new Harmony("CrossModCompat.Tests.PrecisionSmallStep");
-            try
-            {
-                Hook(
-                    environment,
-                    typeof(PrivateArea),
-                    "CheckAccess",
-                    nameof(True),
-                    [typeof(Vector3), typeof(float), typeof(bool), typeof(bool)]
-                );
-                Hook(environment, typeof(Location), "IsInsideNoBuildLocation", nameof(False), [typeof(Vector3)]);
-                Hook(environment, typeof(Time), "get_time", nameof(FixedTime));
-                environment.Patch(
-                    AccessTools.Method(typeof(TerrainComp), "InternalDoOperation"),
-                    prefix: new HarmonyMethod(AccessTools.Method(route, "Prefix"))
-                );
-                painting.SetValue(null, settings.Bind("precision", "underground", HearthBelowPlugin.Toggle.Off));
-                FreshTerrain();
-                CompatibilityInstaller.Install(
-                    guid =>
-                        guid switch
-                        {
-                            "Searica.Valheim.TerrainTools" => terrain,
-                            "Azumatt.HearthBelow" => typeof(VoxelWorld).Assembly,
-                            "hyleanlegend.RuneMagic" => rune,
-                            _ => null,
-                        },
-                    messages.Add,
-                    messages.Add,
-                    messages.Add
-                );
-                CompatibilityInstaller.Verify();
-                Reset();
-                Cut();
-
-                var modifier = new TerrainOp.Settings
-                {
-                    m_raise = true,
-                    m_raiseDelta = .05f,
-                    m_raiseRadius = float.NegativeInfinity,
-                    m_raisePower = 2,
-                    m_square = false,
-                };
-
-                Call(comp, "InternalDoOperation", new Vector3(0, 9.25f, 0), Vector3.zero, modifier);
-                Near(Top(), 9.285714f, "the 0.05 m step uses the selected delta in HearthBelow's density formula");
-                Reload();
-                Near(Top(), 9.285714f, "small precision step replays");
-            }
-            finally
-            {
-                environment.UnpatchSelf();
-                painting.SetValue(null, oldPainting);
-            }
-        }
-
-        internal void IncompatibleRewriteStopsWritersAndPreservesSavedRepairs()
-        {
-            var terrain = Assembly.LoadFrom(
-                Path.Combine(lab, "BepInEx/plugins/Searica-AdvancedTerrainModifiers/TerrainTools.dll")
-            );
-
-            Type operations = terrain.GetType("TerrainTools.Core.TerrainOperations", true)!;
-            Type logger = terrain.GetType("Logging.Log", true)!;
-            var quiet = new Harmony("CrossModCompat.Tests.PrecisionLog");
-            var foreign = new Harmony("CrossModCompat.Tests.PrecisionChangedIL");
-            try
-            {
-                Hook(quiet, logger, "LogInfo", nameof(Skip));
-                FreshTerrain();
-                CompatibilityInstaller.Install(
-                    guid =>
-                        guid switch
-                        {
-                            "Searica.Valheim.TerrainTools" => terrain,
-                            "Azumatt.HearthBelow" => typeof(VoxelWorld).Assembly,
-                            "hyleanlegend.RuneMagic" => rune,
-                            _ => null,
-                        },
-                    messages.Add,
-                    messages.Add,
-                    messages.Add
-                );
-                CompatibilityInstaller.Verify();
-                Reset();
-                Cut(3);
-                Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 8, 0), 1f);
-                Near(Top(), 8f, "repair exists before the foreign rewrite");
-                int firstMessage = messages.Count;
-
-                foreign.Patch(
-                    AccessTools.Method(typeof(VoxelWorld), "SmoothAt"),
-                    transpiler: new HarmonyMethod(typeof(HearthTerrainTests), nameof(AlterPrecisionRadius))
-                    {
-                        priority = Priority.First,
-                    }
-                );
-
-                Assert.That(
-                    messages
-                        .Skip(firstMessage)
-                        .Any(message => message.Contains("Terrain.HearthBelow.Precision: NO LONGER APPLIED")),
-                    "a later incompatible rewrite is reported"
-                );
-                Reload();
-                Near(Top(), 8f, "saved repair remains decodable");
-                Reset();
-                Cut();
-                Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 10, 0), 1f);
-                Near(Top(), 9.25f, "surface writer stops when the group loses its match");
-                Assert.That(Saved().Count == 1, "no new repair is written after the mismatch");
-            }
-            finally
-            {
-                foreign.UnpatchSelf();
-                quiet.UnpatchSelf();
-                PrecisionTerrainPatch.Hearth.Reset();
-            }
-        }
-
-        internal void AbsentAndChangedModsInstallNoHooks()
-        {
+            min.SetValue(null, settings.Bind("precision", "minimum", -100f));
+            max.SetValue(null, settings.Bind("precision", "maximum", 100f));
             FreshTerrain();
-            HearthTerrainPatch.Prepare(null, null);
-            Assert.That(
-                Harmony
-                    .GetPatchInfo(AccessTools.Method(typeof(TerrainComp), "LevelTerrain"))
-                    ?.Transpilers.All(p => p.owner != Owner) != false,
-                "absent hooks"
+            CompatibilityInstaller.Install(
+                guid =>
+                    guid switch
+                    {
+                        "Searica.Valheim.TerrainTools" => terrain,
+                        "digitalroot.mods.heightmapunlimitedjvl" => unlimited,
+                        _ => null,
+                    },
+                messages.Add,
+                messages.Add,
+                messages.Add
             );
-            HearthReplayPatch.Prepare(typeof(VoxelWorld).Assembly);
-            HearthTerrainPatch.Prepare(typeof(VoxelWorld).Assembly, null);
-            HearthReplayPatch.Verify();
-            HearthTerrainPatch.Verify();
-            Assert.That(
-                messages.Last().StartsWith("Terrain.HearthBelow: APPLIED;", StringComparison.Ordinal),
-                "Hoe integration works without RuneMagic"
+            CompatibilityInstaller.Verify();
+            Reset();
+            Set(map, "m_heights", Enumerable.Repeat(17f, 289).ToList());
+
+            for (int i = 0; i < levels.Length; i++)
+                levels[i] = 7;
+
+            Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 17, 0), 2f);
+            Near(levels[144], 9, "precision raise respects configured upper limit");
+            Reset();
+            Set(map, "m_heights", Enumerable.Repeat(3f, 289).ToList());
+
+            for (int i = 0; i < levels.Length; i++)
+                levels[i] = -7;
+
+            Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 3, 0), -2f);
+            Near(levels[144], -9, "precision lowering respects configured lower limit");
+        }
+        finally
+        {
+            min.SetValue(null, oldMin);
+            max.SetValue(null, oldMax);
+        }
+    }
+
+    [Test]
+    public void RepairFollowsTerrainToolsSquareAndSurvivesReplay()
+    {
+        InstallPrecision();
+        Reset();
+        Cut();
+        Cave();
+        float[] before = (float[])zone.Density!.Clone();
+        Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 10, 0), 1f);
+        Near(Top(), 10.25f, "precision raise fills the cut by one step");
+        Near(Top(11, 9), 10f, "outside the two-meter square remains unchanged");
+        Reload();
+        Near(Top(), 11f, "raised heightmap buries the finite cut on replay");
+        PreservedBelow(before, 9);
+        Reset();
+        Cut(1.5f);
+        Cave();
+        before = (float[])zone.Density!.Clone();
+        Call(operations, "PreciseSmoothTerrain", comp, new Vector3(0, 10, 0));
+        Near(Top(), 9.5f, "precision smooth fills one meter");
+        Reload();
+        Near(Top(), 9.5f, "precision smooth repair replays");
+        PreservedBelow(before, 6);
+    }
+
+    [Test]
+    public void ExposedCutRepairSurvivesReplay()
+    {
+        InstallPrecision();
+        Reset();
+        Cut(3);
+        float[] before = (float[])zone.Density!.Clone();
+        Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 8, 0), 1f);
+        Near(Top(), 8f, "precision raise repairs the exposed cut");
+        Assert.That(levels.All(value => value == 0), "the heightmap stays unchanged");
+        Reload();
+        Near(Top(), 8f, "exposed repair replays");
+        PreservedBelow(before, 6);
+    }
+
+    [Test]
+    public void DirectCutPlacementUsesSpinnerAndSquareFootprint()
+    {
+        Type route = typeof(VoxelWorld).Assembly.GetType("HearthBelow.Patches.TerrainOp_Awake_Patch", true)!;
+        Type spinner = terrain.GetType("TerrainTools.Core.GroundLevelSpinner", true)!;
+        FieldInfo remove = AccessTools.Field(typeof(HearthBelowPlugin), "RemoveModsClearsCaves");
+        object oldRemove = remove.GetValue(null);
+        object oldValue = AccessTools.Property(spinner, "Value").GetValue(null);
+        bool oldDisabled = TerrainOp.m_forceDisableTerrainOps;
+        var environment = new Harmony("CrossModCompat.Tests.PrecisionPlacement");
+        try
+        {
+            Hook(
+                environment,
+                typeof(PrivateArea),
+                "CheckAccess",
+                nameof(True),
+                [typeof(Vector3), typeof(float), typeof(bool), typeof(bool)]
             );
-            Assert.That(
-                Harmony
-                    .GetPatchInfo(
-                        AccessTools.Method(rune.GetType("ValheimMod.Monobehaviours.FoundationRune"), "adjustTerrain")
-                    )
-                    ?.Transpilers.All(p => p.owner != Owner) != false,
-                "absent rune has no hook"
+            Hook(environment, typeof(Location), "IsInsideNoBuildLocation", nameof(False), [typeof(Vector3)]);
+            Hook(environment, typeof(Time), "get_time", nameof(FixedTime));
+            Hook(environment, typeof(Component), "GetComponentInChildren", nameof(PrecisionOverlay), [typeof(Type)]);
+            MethodInfo awake = AccessTools.Method(typeof(TerrainOp), "Awake");
+            environment.Patch(awake, prefix: new HarmonyMethod(AccessTools.Method(route, "Prefix")));
+
+            environment.Patch(
+                awake,
+                prefix: new HarmonyMethod(AccessTools.Method(typeof(HearthTerrainTests), nameof(Skip)))
+                {
+                    priority = Priority.Last,
+                }
             );
 
-            try
+            remove.SetValue(null, settings.Bind("precision", "remove caves", HearthBelowPlugin.Toggle.Off));
+            AccessTools.Property(spinner, "Value").SetValue(null, .5f);
+            TerrainOp.m_forceDisableTerrainOps = false;
+            InstallPrecision();
+            Reset();
+            Cut();
+            TerrainOp placement = Fake<TerrainOp>();
+            SetPosition(placement, new Vector3(0, 9.25f, 0));
+
+            placement.m_settings = new TerrainOp.Settings
             {
-                HearthTerrainPatch.Group.Reset();
-                HearthTerrainPatch.Prepare(typeof(Plugin).Assembly, rune);
-                throw new Exception("changed mod accepted");
-            }
-            catch (NotSupportedException) { }
-        }
-
-        internal void HoeLevelFillsCutAndSavedReplayPreservesCaves()
-        {
-            Install();
-            Reset();
-            Cut();
-            Cave();
-            float[] before = (float[])zone.Density!.Clone();
-            Level(10);
-            Near(Top(), 10, "Hoe repairs cut");
-            PreservedBelow(before, 9);
-            Assert.That(Saved().Count > 2, "repair saved in HearthBelow payload");
-            Reload();
-            Near(Top(), 10, "Hoe repair survives replay");
-            PreservedBelow(before, 9);
-            int count = Saved().Count;
-            Level(10);
-            Assert.That(Saved().Count == count, "no duplicate saved repair");
-        }
-
-        internal void UntouchedSurfaceAndClosedCaveNeedNoRepair()
-        {
-            Install();
-            Reset();
-            Level(11);
-            Near(levels[144], 1, "ordinary heightmap leveling retained");
-            Assert.That(Saved().Count == 0 && zone.Density == null, "untouched ground stays on heightmap path");
-            Reset();
-            Cave();
-            float[] before = (float[])zone.Density!.Clone();
-            Level(10);
-            Call(Foundation(10), "adjustTerrain", comp);
-            Assert.That(
-                Saved().Count == 1 && before.SequenceEqual(zone.Density!),
-                "closed cave unchanged under level ground"
-            );
-        }
-
-        internal void SavedCutsLoadBeforeLevelingNewZone()
-        {
-            Install();
-            Reset();
-            Cut();
-            zone = Grid();
-            zones[map] = zone;
-            Level(10);
-            Reload();
-            Near(Top(), 10, "repair uses saved cut before HearthBelow's Update poll");
-        }
-
-        internal void NormalSmoothingRetainsStepAndFalloff()
-        {
-            Install();
-            Reset();
-            Cut(3);
-            Cave();
-            float previous = Top();
-            Call(comp, "SmoothTerrain", new Vector3(0, 10, 0), 2f, false, 3f);
-            Reload();
-            Assert.That(Top() > previous && Top() <= previous + 1.001f, "bounded smooth step");
-            Reset();
-            Cut();
-            Call(comp, "SmoothTerrain", new Vector3(0, 10, 0), 2f, false, 3f);
-            Reload();
-            Assert.That(Top(10, 9) < Top(), "radial falloff retained");
-            Assert.That(Top(10, 9) > 9.3f, "falloff also raises the adjacent cut");
-        }
-
-        internal void FractionalRaisePreservesSolidSampleBelowCut()
-        {
-            Install();
-            Reset();
-            Cut();
-            Cave();
-            float[] before = (float[])zone.Density!.Clone();
-            Call(Foundation(9.5f, .5f), "adjustTerrain", comp);
-            Near(Top(), 9.5f, "raise within one voxel");
-            PreservedBelow(before, 9);
-            Reload();
-            Near(Top(), 9.5f, "fractional repair after replay");
-        }
-
-        internal void FoundationRepairsUnchangedHeightmapAndRetainsWaveFootprint()
-        {
-            Install();
-            Reset();
-            Cut();
-            Cave();
-            float[] before = (float[])zone.Density!.Clone();
-            float outside = Top(10, 9);
-            object foundation = Foundation(10, 0.5f);
-            Assert.That((bool)Call(foundation, "adjustTerrain", comp)!, "voxel-only rune edit reports a change");
-            Near(Top(), 10, "Foundation raises cut");
-            Near(Top(10, 9), outside, "outside wave stays cut");
-            Assert.That(levels.All(v => v == 0), "vanilla deltas unchanged");
-            Reload();
-            Near(Top(), 10, "rune replay");
-            PreservedBelow(before, 9);
-        }
-
-        internal void FoundationUsesClampedHeightsAndLoweringSurvivesReplay()
-        {
-            Install();
-            Reset();
-            Cut();
-            Call(Foundation(40), "adjustTerrain", comp);
-            Near(levels[144], 8, "rune clamp retained");
-            Reload();
-            Near(Top(), 18, "clamped rune raise after replay");
-            Call(Foundation(10), "adjustTerrain", comp);
-            Reload();
-            Near(Top(), 10, "later level can lower the repair");
-        }
-
-        internal void SuccessiveRaisesSurviveReplayAfterCutFilled()
-        {
-            Install();
-
-            foreach (float depth in new[] { .75f, 1f })
-            {
-                Reset();
-                Cut(depth);
-                Call(Foundation(10), "adjustTerrain", comp);
-                Reload();
-                Near(Top(), 10, "first repair");
-                Call(Foundation(11), "adjustTerrain", comp);
-                Reload();
-                Near(Top(), 11, "second rune raise");
-                Level(12);
-                Reload();
-                Near(Top(), 12, "later Hoe raise");
-            }
-        }
-
-        internal void NonownersWriteNothingAndOwnerTransferRetainsRepairs()
-        {
-            Install();
-            Reset();
-            Cut();
-            owns = false;
-            Level(10);
-            Assert.That(Saved().Count == 1, "nonowner does not append");
-            Near(Top(), 9.25f, "nonowner density unchanged");
-            Set(man, "m_sessionID", 2L);
-            record.SetOwnerInternal(2);
-            Level(10);
-            Assert.That(record.GetOwner() == 2, "bridge never claims ownership");
-            byte[] bytes = record.GetByteArray(CarveData.ZdoKey, null!);
-            owns = false;
-            var packet = new ZPackage();
-            packet.Write((byte)0);
-
-            var op = new CarveOp
-            {
-                Id = ++nextIdAsInt,
-                Type = 2,
-                Point = new Vector3(0, 11, 0),
-                Radius = .5f,
-                FloorHeight = 9.25f,
+                m_raise = true,
+                m_raiseDelta = 1f,
+                m_raiseRadius = 2f,
+                m_raisePower = 2,
+                m_square = false,
+                m_paintCleared = false,
             };
 
-            op.Write(packet);
-            VoxelWorld.RPC_Carve(comp, 2, new ZPackage(packet.GetArray()));
-            Assert.That(record.GetByteArray(CarveData.ZdoKey, null!).SequenceEqual(bytes), "nonowner RPC ignored");
-            owns = true;
-            VoxelWorld.RPC_Carve(comp, 2, new ZPackage(packet.GetArray()));
-            Assert.That(Saved().Exists(savedOp => savedOp.Id == op.Id), "owner receives HearthBelow RPC");
+            precisionOwner = placement;
+            precisionOverlayType = terrain.GetType("TerrainTools.Visualization.OverlayVisualizer", true)!;
+            precisionOverlay = (Component)Fake(
+                terrain.GetType("TerrainTools.Visualization.RaiseGroundOverlayVisualizer", true)!
+            );
+            Call(placement, "Awake");
+            Near(Top(), 9.5f, "placement applies the selected half-meter spinner step");
+            Assert.That(Top(10, 10) > 9.5f, "placement reaches the square corner");
+            Near(Top(11, 9), 10f, "placement leaves the outside control");
             Reload();
-            Near(Top(), 11, "RPC repair replays");
+            Near(Top(), 9.5f, "placement survives replay");
+        }
+        finally
+        {
+            environment.UnpatchSelf();
+            remove.SetValue(null, oldRemove);
+            AccessTools.Property(spinner, "Value").SetValue(null, oldValue);
+            TerrainOp.m_forceDisableTerrainOps = oldDisabled;
+            precisionOwner = precisionOverlay = null!;
+            precisionOverlayType = null!;
+        }
+    }
+
+    [Test]
+    public void DirectCutOperationsRetainSquareThroughGameRouting()
+    {
+        WithPrecisionRoute(() =>
+        {
             Reset();
             Cut();
 
-            CarveOp fill = Versioned(
-                new CarveOp
-                {
-                    Id = ++nextIdAsInt,
-                    Type = 200,
-                    Point = new Vector3(0, 10, 0),
-                    Radius = .5f,
-                    FloorHeight = 9.25f,
-                },
-                1
-            );
-
-            packet = new ZPackage();
-            packet.Write((byte)0);
-            fill.Write(packet);
-            VoxelWorld.RPC_Carve(comp, 2, new ZPackage(packet.GetArray()));
-            Assert.That(
-                Saved().Exists(savedOp => savedOp.Id == fill.Id),
-                "owner saves a fill record from HearthBelow RPC"
-            );
-            Near(Top(), 10, "fill record applies on receipt");
-            Reload();
-            Near(Top(), 10, "fill record from RPC replays");
-        }
-
-        internal void HeightmapUnlimitedComposesWithInstallOrder(bool unlimitedFirst)
-        {
-            var unlimited = Assembly.LoadFrom(
-                Path.Combine(
-                    lab,
-                    "BepInEx/plugins/Digitalroot-Heightmap_Unlimited_JvL/Digitalroot.HeightmapUnlimitedJvL.dll"
-                )
-            );
-
-            Guard.Build(unlimited, "F7C2C869CA3CAE30309D657984197B700C9E541C6C18D264AE8E422A9969D4A9");
-            Type main = unlimited.GetType("Digitalroot.HeightmapUnlimitedJvL.Main", true)!;
-            Type hooks = unlimited.GetType("Digitalroot.HeightmapUnlimitedJvL.Patch+PatchTerrainComp", true)!;
-            FieldInfo instance = AccessTools.Field(main, "Instance");
-            FieldInfo min = AccessTools.Field(main, "MinHeight");
-            FieldInfo max = AccessTools.Field(main, "MaxHeight");
-            object oldInstance = instance.GetValue(null);
-            object oldMin = min.GetValue(null);
-            object oldMax = max.GetValue(null);
-            var unlimitedHarmony = new Harmony("CrossModCompat.Tests.Terrain.Unlimited");
-            try
+            var modifier = new TerrainOp.Settings
             {
-                instance.SetValue(null, FormatterServices.GetUninitializedObject(main));
-                min.SetValue(null, settings.Bind("fixture", "minimum", -100f));
-                max.SetValue(null, settings.Bind("fixture", "maximum", 100f));
-                HearthTerrainPatch.Group.Reset();
+                m_raise = true,
+                m_raiseDelta = .5f,
+                m_raiseRadius = float.NegativeInfinity,
+                m_raisePower = 2,
+                m_square = false,
+            };
 
-                if (!unlimitedFirst)
-                    Install();
+            Call(comp, "InternalDoOperation", new Vector3(0, 9.25f, 0), Vector3.zero, modifier);
+            Assert.That(Top() > 9.4f, "precision raise updates the cut center");
+            Assert.That(Top(10, 10) > 9.5f, "precision raise reaches the square corner through game routing");
+            Near(Top(11, 9), 10f, "precision raise leaves the outside control");
+            Reload();
+            Assert.That(Top(10, 10) > 9.5f, "routed precision raise survives replay");
+            Reset();
+            Cut();
 
-                unlimitedHarmony.Patch(
-                    AccessTools.Method(typeof(TerrainComp), "LevelTerrain"),
-                    transpiler: new HarmonyMethod(hooks, "TerrainCompLevelTerrainTranspiler")
-                );
+            modifier = new TerrainOp.Settings
+            {
+                m_raise = true,
+                m_raiseDelta = .5f,
+                m_raiseRadius = 1f,
+                m_raisePower = 2,
+                m_square = true,
+            };
 
-                // HeightmapUnlimited skips ApplyToHeightmap on servers; LevelTerrain still has to keep its limits
-                if (!server)
+            Call(comp, "InternalDoOperation", new Vector3(0, 9.25f, 0), Vector3.zero, modifier);
+            Near(Top(), 9.5f, "finite square raise keeps the TerrainTools center");
+            Near(Top(10, 10), 9.555555f, "finite square raise keeps the TerrainTools corner");
+            Reload();
+            Near(Top(10, 10), 9.555555f, "finite square raise replays");
+            Reset();
+            Cut();
+
+            modifier = new TerrainOp.Settings
+            {
+                m_smooth = true,
+                m_smoothRadius = float.NegativeInfinity,
+                m_smoothPower = 3,
+                m_levelOffset = .75f,
+            };
+
+            Call(comp, "InternalDoOperation", new Vector3(0, 9.25f, 0), Vector3.zero, modifier);
+            Assert.That(Top(10, 10) > 9.8f, "precision smooth reaches the square corner through game routing");
+            Near(Top(11, 9), 10f, "precision smooth leaves the outside control");
+            Reload();
+            Assert.That(Top(10, 10) > 9.8f, "routed precision smooth survives replay");
+        });
+    }
+
+    [Test]
+    public void ZeroStepDirectRaiseLeavesCutUnchanged()
+    {
+        WithPrecisionRoute(() =>
+        {
+            Reset();
+            Cut();
+            float[] before = (float[])zone.Density!.Clone();
+
+            var modifier = new TerrainOp.Settings
+            {
+                m_raise = true,
+                m_raiseDelta = 0f,
+                m_raiseRadius = float.NegativeInfinity,
+                m_raisePower = 2,
+                m_square = false,
+            };
+
+            Call(comp, "InternalDoOperation", new Vector3(0, 9.5f, 0), Vector3.zero, modifier);
+            Assert.That(
+                zone.Density!.SequenceEqual(before),
+                "zero-step precision raise leaves voxel density unchanged"
+            );
+            Assert.That(Saved().Count == 1, "zero-step precision raise adds no saved operation");
+            Reload();
+            Near(Top(), 9.25f, "zero-step precision raise leaves the cut unchanged after replay");
+        });
+    }
+
+    [Test]
+    public void DirectCutRaiseKeepsSmallSelectedStep()
+    {
+        WithPrecisionRoute(() =>
+        {
+            Reset();
+            Cut();
+
+            var modifier = new TerrainOp.Settings
+            {
+                m_raise = true,
+                m_raiseDelta = .05f,
+                m_raiseRadius = float.NegativeInfinity,
+                m_raisePower = 2,
+                m_square = false,
+            };
+
+            Call(comp, "InternalDoOperation", new Vector3(0, 9.25f, 0), Vector3.zero, modifier);
+            Near(Top(), 9.285714f, "the 0.05 m step uses the selected delta in HearthBelow's density formula");
+            Reload();
+            Near(Top(), 9.285714f, "small precision step replays");
+        });
+    }
+
+    [Test]
+    public void IncompatibleRewriteStopsWritersAndPreservesSavedRepairs()
+    {
+        var foreign = new Harmony("CrossModCompat.Tests.PrecisionChangedIL");
+        try
+        {
+            InstallPrecision();
+            Reset();
+            Cut(3);
+            Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 8, 0), 1f);
+            Near(Top(), 8f, "repair exists before the foreign rewrite");
+            int firstMessage = messages.Count;
+
+            foreign.Patch(
+                AccessTools.Method(typeof(VoxelWorld), "SmoothAt"),
+                transpiler: new HarmonyMethod(typeof(HearthTerrainTests), nameof(AlterPrecisionRadius))
                 {
-                    unlimitedHarmony.Patch(
-                        AccessTools.Method(typeof(TerrainComp), "ApplyToHeightmap"),
-                        transpiler: new HarmonyMethod(hooks, "TerrainCompApplyToHeightmapTranspiler")
-                    );
+                    priority = Priority.First,
                 }
+            );
 
-                if (unlimitedFirst)
-                    Install();
+            Assert.That(
+                messages
+                    .Skip(firstMessage)
+                    .Any(message => message.Contains("Terrain.HearthBelow.Precision: NO LONGER APPLIED")),
+                "a later incompatible rewrite is reported"
+            );
+            Reload();
+            Near(Top(), 8f, "saved repair remains decodable");
+            Reset();
+            Cut();
+            Call(operations, "PreciseRaiseTerrain", comp, new Vector3(0, 10, 0), 1f);
+            Near(Top(), 9.25f, "surface writer stops when the group loses its match");
+            Assert.That(Saved().Count == 1, "no new repair is written after the mismatch");
+        }
+        finally
+        {
+            foreign.UnpatchSelf();
+        }
+    }
 
+    [Test]
+    public void AbsentAndChangedModsInstallNoHooks()
+    {
+        FreshTerrain();
+        HearthTerrainPatch.Prepare(null, null);
+        Assert.That(
+            Harmony
+                .GetPatchInfo(AccessTools.Method(typeof(TerrainComp), "LevelTerrain"))
+                ?.Transpilers.All(p => p.owner != Owner) != false,
+            "absent hooks"
+        );
+        HearthReplayPatch.Prepare(typeof(VoxelWorld).Assembly);
+        HearthTerrainPatch.Prepare(typeof(VoxelWorld).Assembly, null);
+        HearthReplayPatch.Verify();
+        HearthTerrainPatch.Verify();
+        Assert.That(
+            messages.Last().StartsWith("Terrain.HearthBelow: APPLIED;", StringComparison.Ordinal),
+            "Hoe integration works without RuneMagic"
+        );
+        HearthTerrainPatch.Group.Reset();
+        _ = Assert.Catch<NotSupportedException>(
+            () => HearthTerrainPatch.Prepare(typeof(Plugin).Assembly, rune),
+            "changed mod accepted"
+        );
+    }
+
+    [Test]
+    public void HoeLevelFillsCutAndSavedReplayPreservesCaves()
+    {
+        Install();
+        Reset();
+        Cut();
+        Cave();
+        float[] before = (float[])zone.Density!.Clone();
+        Level(10);
+        Near(Top(), 10, "Hoe repairs cut");
+        PreservedBelow(before, 9);
+        Assert.That(Saved().Count > 2, "repair saved in HearthBelow payload");
+        Reload();
+        Near(Top(), 10, "Hoe repair survives replay");
+        PreservedBelow(before, 9);
+        int count = Saved().Count;
+        Level(10);
+        Assert.That(Saved().Count == count, "no duplicate saved repair");
+    }
+
+    [Test]
+    public void UntouchedSurfaceAndClosedCaveNeedNoRepair()
+    {
+        Install();
+        Reset();
+        Level(11);
+        Near(levels[144], 1, "ordinary heightmap leveling retained");
+        Assert.That(Saved().Count == 0 && zone.Density == null, "untouched ground stays on heightmap path");
+        Reset();
+        Cave();
+        float[] before = (float[])zone.Density!.Clone();
+        Level(10);
+        Call(Foundation(10), "adjustTerrain", comp);
+        Assert.That(
+            Saved().Count == 1 && before.SequenceEqual(zone.Density!),
+            "closed cave unchanged under level ground"
+        );
+    }
+
+    [Test]
+    public void SavedCutsLoadBeforeLevelingNewZone()
+    {
+        Install();
+        Reset();
+        Cut();
+        zone = Grid();
+        zones[map] = zone;
+        Level(10);
+        Reload();
+        Near(Top(), 10, "repair uses saved cut before HearthBelow's Update poll");
+    }
+
+    [Test]
+    public void NormalSmoothingRetainsStepAndFalloff()
+    {
+        Install();
+        Reset();
+        Cut(3);
+        Cave();
+        float previous = Top();
+        Call(comp, "SmoothTerrain", new Vector3(0, 10, 0), 2f, false, 3f);
+        Reload();
+        Assert.That(Top() > previous && Top() <= previous + 1.001f, "bounded smooth step");
+        Reset();
+        Cut();
+        Call(comp, "SmoothTerrain", new Vector3(0, 10, 0), 2f, false, 3f);
+        Reload();
+        Assert.That(Top(10, 9) < Top(), "radial falloff retained");
+        Assert.That(Top(10, 9) > 9.3f, "falloff also raises the adjacent cut");
+    }
+
+    [Test]
+    public void FractionalRaisePreservesSolidSampleBelowCut()
+    {
+        Install();
+        Reset();
+        Cut();
+        Cave();
+        float[] before = (float[])zone.Density!.Clone();
+        Call(Foundation(9.5f, .5f), "adjustTerrain", comp);
+        Near(Top(), 9.5f, "raise within one voxel");
+        PreservedBelow(before, 9);
+        Reload();
+        Near(Top(), 9.5f, "fractional repair after replay");
+    }
+
+    [Test]
+    public void FoundationRepairsUnchangedHeightmapAndRetainsWaveFootprint()
+    {
+        Install();
+        Reset();
+        Cut();
+        Cave();
+        float[] before = (float[])zone.Density!.Clone();
+        float outside = Top(10, 9);
+        object foundation = Foundation(10, 0.5f);
+        Assert.That((bool)Call(foundation, "adjustTerrain", comp)!, "voxel-only rune edit reports a change");
+        Near(Top(), 10, "Foundation raises cut");
+        Near(Top(10, 9), outside, "outside wave stays cut");
+        Assert.That(levels.All(v => v == 0), "vanilla deltas unchanged");
+        Reload();
+        Near(Top(), 10, "rune replay");
+        PreservedBelow(before, 9);
+    }
+
+    [Test]
+    public void FoundationUsesClampedHeightsAndLoweringSurvivesReplay()
+    {
+        Install();
+        Reset();
+        Cut();
+        Call(Foundation(40), "adjustTerrain", comp);
+        Near(levels[144], 8, "rune clamp retained");
+        Reload();
+        Near(Top(), 18, "clamped rune raise after replay");
+        Call(Foundation(10), "adjustTerrain", comp);
+        Reload();
+        Near(Top(), 10, "later level can lower the repair");
+    }
+
+    [Test]
+    public void SuccessiveRaisesSurviveReplayAfterCutFilled()
+    {
+        Install();
+
+        foreach (float depth in new[] { .75f, 1f })
+        {
+            Reset();
+            Cut(depth);
+            Call(Foundation(10), "adjustTerrain", comp);
+            Reload();
+            Near(Top(), 10, "first repair");
+            Call(Foundation(11), "adjustTerrain", comp);
+            Reload();
+            Near(Top(), 11, "second rune raise");
+            Level(12);
+            Reload();
+            Near(Top(), 12, "later Hoe raise");
+        }
+    }
+
+    [Test]
+    public void NonownersWriteNothingAndOwnerTransferRetainsRepairs()
+    {
+        Install();
+        Reset();
+        Cut();
+        owns = false;
+        Level(10);
+        Assert.That(Saved().Count == 1, "nonowner does not append");
+        Near(Top(), 9.25f, "nonowner density unchanged");
+        Set(man, "m_sessionID", 2L);
+        record.SetOwnerInternal(2);
+        Level(10);
+        Assert.That(record.GetOwner() == 2, "bridge never claims ownership");
+        Reset();
+        Cut();
+
+        CarveOp fill = Versioned(
+            new CarveOp
+            {
+                Id = ++nextIdAsInt,
+                Type = 200,
+                Point = new Vector3(0, 10, 0),
+                Radius = .5f,
+                FloorHeight = 9.25f,
+            },
+            1
+        );
+
+        var packet = new ZPackage();
+        packet.Write((byte)0);
+        fill.Write(packet);
+        VoxelWorld.RPC_Carve(comp, 2, new ZPackage(packet.GetArray()));
+        Assert.That(Saved().Exists(savedOp => savedOp.Id == fill.Id), "owner saves a fill record from HearthBelow RPC");
+        Near(Top(), 10, "fill record applies on receipt");
+        Reload();
+        Near(Top(), 10, "fill record from RPC replays");
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void HeightmapUnlimitedComposesWithInstallOrder(bool unlimitedFirst)
+    {
+        WithUnlimited(
+            "LevelTerrain",
+            "TerrainCompLevelTerrainTranspiler",
+            unlimitedFirst,
+            () =>
+            {
                 Reset();
                 Cut();
                 Level(21);
                 Near(levels[144], 11, "HeightmapUnlimited limit remains above eight meters");
                 Near(Top(), 21, "voxel repair uses the HeightmapUnlimited limit");
 
-                if (!server)
+                if (!Program.IsServer)
                 {
                     Reload();
                     Near(Top(), 21, "voxel repair and HeightmapUnlimited heightmap replay agree");
                 }
-
-                Assert.That(
-                    Harmony
-                        .GetPatchInfo(AccessTools.Method(typeof(TerrainComp), "LevelTerrain"))
-                        .Transpilers.Count(p => p.owner == Owner) == 1,
-                    "one compatibility hook"
-                );
             }
-            finally
+        );
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void HeightmapUnlimitedRaiseComposesWithInstallOrder(bool unlimitedFirst)
+    {
+        WithUnlimited(
+            "RaiseTerrain",
+            "TerrainCompRaiseTerrainTranspiler",
+            unlimitedFirst,
+            () =>
             {
-                unlimitedHarmony.UnpatchSelf();
-                instance.SetValue(null, oldInstance);
-                min.SetValue(null, oldMin);
-                max.SetValue(null, oldMax);
-            }
-        }
-
-        internal void HeightmapUnlimitedRaiseComposesWithInstallOrder(bool unlimitedFirst)
-        {
-            var unlimited = Assembly.LoadFrom(
-                Path.Combine(
-                    lab,
-                    "BepInEx/plugins/Digitalroot-Heightmap_Unlimited_JvL/Digitalroot.HeightmapUnlimitedJvL.dll"
-                )
-            );
-
-            Type main = unlimited.GetType("Digitalroot.HeightmapUnlimitedJvL.Main", true)!;
-            Type hooks = unlimited.GetType("Digitalroot.HeightmapUnlimitedJvL.Patch+PatchTerrainComp", true)!;
-            FieldInfo instance = AccessTools.Field(main, "Instance");
-            FieldInfo min = AccessTools.Field(main, "MinHeight");
-            FieldInfo max = AccessTools.Field(main, "MaxHeight");
-            object oldInstance = instance.GetValue(null);
-            object oldMin = min.GetValue(null);
-            object oldMax = max.GetValue(null);
-            var unlimitedHarmony = new Harmony("CrossModCompat.Tests.Terrain.Unlimited");
-            MethodInfo raise = AccessTools.Method(typeof(TerrainComp), "RaiseTerrain");
-            try
-            {
-                instance.SetValue(null, FormatterServices.GetUninitializedObject(main));
-                min.SetValue(null, settings.Bind("fixture", "minimum", -100f));
-                max.SetValue(null, settings.Bind("fixture", "maximum", 100f));
-                HearthTerrainPatch.Group.Reset();
-
-                if (!unlimitedFirst)
-                    Install();
-
-                unlimitedHarmony.Patch(
-                    raise,
-                    transpiler: new HarmonyMethod(hooks, "TerrainCompRaiseTerrainTranspiler")
-                );
-
-                if (!server)
-                {
-                    unlimitedHarmony.Patch(
-                        AccessTools.Method(typeof(TerrainComp), "ApplyToHeightmap"),
-                        transpiler: new HarmonyMethod(hooks, "TerrainCompApplyToHeightmapTranspiler")
-                    );
-                }
-
-                if (unlimitedFirst)
-                    Install();
-
                 // 10m raise from a 9.25m cut floor while heightmap jumps 10m -> 20m
                 // (needs to reach >20m or replay buries it)
                 Reset();
-                TallCut();
+                Cut(10.75f, top: 20);
                 Raise(10, 10);
                 Near(levels[144], 10, "HeightmapUnlimited limit remains above eight meters");
                 Near(Top(), 19.25f, "raised cut uses the HeightmapUnlimited limit");
 
-                if (!server)
+                if (!Program.IsServer)
                 {
                     Reload();
                     Near(Top(), 19.25f, "raised cut after replay");
                 }
-
-                Assert.That(
-                    Harmony.GetPatchInfo(raise).Transpilers.Count(p => p.owner == Owner) == 1,
-                    "one compatibility hook"
-                );
             }
-            finally
-            {
-                unlimitedHarmony.UnpatchSelf();
-                instance.SetValue(null, oldInstance);
-                min.SetValue(null, oldMin);
-                max.SetValue(null, oldMax);
-            }
-        }
+        );
+    }
 
-        internal void FailedVerificationRollsBackOnlyCompatibilityGroup()
+    [Test]
+    public void FailedVerificationRollsBackOnlyCompatibilityGroup()
+    {
+        Install();
+        MethodInfo target = AccessTools.Method(typeof(TerrainComp), "LevelTerrain");
+        Reset();
+        Cut();
+        Cave();
+        Level(10);
+        float[] before = (float[])zone.Density!.Clone();
+        HearthTerrainPatch.Group.Reset();
+        HearthTerrainPatch.Prepare(typeof(VoxelWorld).Assembly, rune);
+        List<CodeInstruction> input = PatchProcessor.GetOriginalInstructions(target);
+
+        int clamp = input.FindIndex(i =>
+            i.Calls(AccessTools.Method(typeof(Mathf), "Clamp", [typeof(float), typeof(float), typeof(float)]))
+        );
+
+        input[clamp - 4] = new CodeInstruction(OpCodes.Ldloc_S, (byte)8);
+
+        CodeInstruction[] output = (
+            (IEnumerable<CodeInstruction>)Call(typeof(HearthTerrainPatch), "RewriteLevel", input, target)!
+        ).ToArray();
+
+        Assert.That(input.SequenceEqual(output), "changed array index with the same clamp call is rejected intact");
+        HearthTerrainPatch.Verify();
+        Assert.That(Harmony.GetPatchInfo(target)?.Transpilers.All(p => p.owner != Owner) != false, "group rolled back");
+        Assert.That(messages.Exists(m => m.Contains("Terrain.HearthBelow: NOT APPLIED")), "visible rejection");
+        Reload();
+        Near(Top(), 10, "saved repair survives rejected tool hooks");
+        PreservedBelow(before, 9);
+    }
+
+    [Test]
+    public void RejectedRuneMagicLeavesSavedRepairDecodingInstalled()
+    {
+        Install();
+        Reset();
+        Cut();
+        Cave();
+        Level(10);
+        float[] before = (float[])zone.Density!.Clone();
+
+        HearthTerrainPatch.Group.Reset();
+        _ = Assert.Catch<NotSupportedException>(
+            () => HearthTerrainPatch.Prepare(typeof(VoxelWorld).Assembly, typeof(Plugin).Assembly),
+            "changed rune accepted"
+        );
+        HearthTerrainPatch.Verify();
+        Reload();
+        PreservedBelow(before, 9);
+        Assert.That(
+            Harmony
+                .GetPatchInfo(AccessTools.Method(typeof(TerrainComp), "LevelTerrain"))
+                ?.Transpilers.All(p => p.owner != Owner) != false,
+            "writer stays inactive"
+        );
+    }
+
+    [Test]
+    public void RuneMagicLimitProbeReadsLevelTerrainClamp()
+    {
+        // RuneMagic probes height limits by calling LevelTerrain on a dummy unnetworked TerrainComp
+        Install();
+        Heightmap probeMap = Fake<Heightmap>();
+        TerrainComp probe = Fake<TerrainComp>();
+        SetPosition(probeMap, Vector3.zero);
+        SetPosition(probe, Vector3.zero);
+        probeMap.m_width = 2;
+        probeMap.m_scale = 1;
+        Set(probeMap, "m_heights", Enumerable.Repeat(0f, 9).ToList());
+        float[] probeLevels = new float[9];
+        float[] probeSmooths = new float[9];
+        Set(probe, "m_hmap", probeMap);
+        Set(probe, "m_width", 2);
+        Set(probe, "m_modifiedHeight", new bool[9]);
+        Set(probe, "m_levelDelta", probeLevels);
+        Set(probe, "m_smoothDelta", probeSmooths);
+        probeSmooths[0] = 10000f;
+        Call(probe, "LevelTerrain", Vector3.zero, 1f, true);
+        Near(probeLevels[0], 8, "maximum probe");
+        probeSmooths[0] = -10000f;
+        Call(probe, "LevelTerrain", Vector3.zero, 1f, true);
+        Near(probeLevels[0], -8, "minimum probe");
+    }
+
+    [Test]
+    public void LaterEditsByAnyWriterShowThroughRepair()
+    {
+        Install();
+
+        for (int amount = 1; amount <= 3; amount++)
         {
-            Install();
-            MethodInfo target = AccessTools.Method(typeof(TerrainComp), "LevelTerrain");
             Reset();
             Cut();
-            Cave();
-            Level(10);
-            float[] before = (float[])zone.Density!.Clone();
-            HearthTerrainPatch.Group.Reset();
-            HearthTerrainPatch.Prepare(typeof(VoxelWorld).Assembly, rune);
-            List<CodeInstruction> input = PatchProcessor.GetOriginalInstructions(target);
-
-            int clamp = input.FindIndex(i =>
-                i.Calls(AccessTools.Method(typeof(Mathf), "Clamp", [typeof(float), typeof(float), typeof(float)]))
-            );
-
-            input[clamp - 4] = new CodeInstruction(OpCodes.Ldloc_S, (byte)8);
-
-            CodeInstruction[] output = (
-                (IEnumerable<CodeInstruction>)Call(typeof(HearthTerrainPatch), "RewriteLevel", input, target)!
-            ).ToArray();
-
-            Assert.That(input.SequenceEqual(output), "changed array index with the same clamp call is rejected intact");
-            HearthTerrainPatch.Verify();
-            Assert.That(
-                Harmony.GetPatchInfo(target)?.Transpilers.All(p => p.owner != Owner) != false,
-                "group rolled back"
-            );
-            Assert.That(messages.Exists(m => m.Contains("Terrain.HearthBelow: NOT APPLIED")), "visible rejection");
-            Reload();
-            Near(Top(), 10, "saved repair survives rejected tool hooks");
-            PreservedBelow(before, 9);
-        }
-
-        internal void RejectedRuneMagicLeavesSavedRepairDecodingInstalled()
-        {
-            Install();
-            Reset();
-            Cut();
-            Cave();
-            Level(10);
-            float[] before = (float[])zone.Density!.Clone();
-
-            try
-            {
-                HearthTerrainPatch.Group.Reset();
-                HearthTerrainPatch.Prepare(typeof(VoxelWorld).Assembly, typeof(Plugin).Assembly);
-                throw new Exception("changed rune accepted");
-            }
-            catch (NotSupportedException) { }
-
-            HearthTerrainPatch.Verify();
-            Reload();
-            PreservedBelow(before, 9);
-            Assert.That(
-                Harmony
-                    .GetPatchInfo(AccessTools.Method(typeof(TerrainComp), "LevelTerrain"))
-                    ?.Transpilers.All(p => p.owner != Owner) != false,
-                "writer stays inactive"
-            );
-        }
-
-        internal void RuneMagicLimitProbeReadsLevelTerrainClamp()
-        {
-            // RuneMagic probes height limits by calling LevelTerrain on a dummy unnetworked TerrainComp
-            Install();
-            Heightmap probeMap = Fake<Heightmap>();
-            TerrainComp probe = Fake<TerrainComp>();
-            SetPosition(probeMap, Vector3.zero);
-            SetPosition(probe, Vector3.zero);
-            probeMap.m_width = 2;
-            probeMap.m_scale = 1;
-            Set(probeMap, "m_heights", Enumerable.Repeat(0f, 9).ToList());
-            float[] probeLevels = new float[9];
-            float[] probeSmooths = new float[9];
-            Set(probe, "m_hmap", probeMap);
-            Set(probe, "m_width", 2);
-            Set(probe, "m_modifiedHeight", new bool[9]);
-            Set(probe, "m_levelDelta", probeLevels);
-            Set(probe, "m_smoothDelta", probeSmooths);
-            probeSmooths[0] = 10000f;
-            Call(probe, "LevelTerrain", Vector3.zero, 1f, true);
-            Near(probeLevels[0], 8, "maximum probe");
-            probeSmooths[0] = -10000f;
-            Call(probe, "LevelTerrain", Vector3.zero, 1f, true);
-            Near(probeLevels[0], -8, "minimum probe");
-        }
-
-        internal void LaterEditsByAnyWriterShowThroughRepair()
-        {
-            Install();
-
-            for (int amount = 1; amount <= 3; amount++)
-            {
-                Reset();
-                Cut();
-                Level(10);
-                Reload();
-                Raise(10, amount);
-                Reload();
-                Near(Top(), 10 + amount, "Hoe raise over a repair");
-            }
-
-            // Lowering rune etc. write m_levelDelta directly
-            Reset();
-            Cut();
-            Cave();
             Level(10);
             Reload();
-
-            for (int i = 0; i < levels.Length; i++)
-                levels[i] += 2;
-
+            Raise(10, amount);
             Reload();
-            Near(Top(), 12, "direct raise");
-            Assert.That(zone.D(9, 36, 9) < 0, "cave below the repair stays open");
-
-            for (int i = 0; i < levels.Length; i++)
-                levels[i] -= 3;
-
-            Reload();
-            Near(Top(), 9, "direct lowering");
-            Reset();
-            Cut();
-            Level(12);
-            Reload();
-            Near(Top(), 12, "repair before Restoration");
-            Restoration(Foundation(12));
-            Reload();
-            Near(levels[144], 0, "Restoration reset the heightmap");
-            Near(Top(), 10, "repair follows Restoration");
+            Near(Top(), 10 + amount, "Hoe raise over a repair");
         }
 
-        internal void HoeRaiseOverCutMatchesEqualHeightmapPit()
+        // Lowering rune etc. write m_levelDelta directly
+        Reset();
+        Cut();
+        Cave();
+        Level(10);
+        Reload();
+
+        for (int i = 0; i < levels.Length; i++)
+            levels[i] += 2;
+
+        Reload();
+        Near(Top(), 12, "direct raise");
+        Assert.That(zone.D(9, 36, 9) < 0, "cave below the repair stays open");
+
+        for (int i = 0; i < levels.Length; i++)
+            levels[i] -= 3;
+
+        Reload();
+        Near(Top(), 9, "direct lowering");
+        Reset();
+        Cut();
+        Level(12);
+        Reload();
+        Near(Top(), 12, "repair before Restoration");
+        Restoration(Foundation(12));
+        Reload();
+        Near(levels[144], 0, "Restoration reset the heightmap");
+        Near(Top(), 10, "repair follows Restoration");
+    }
+
+    [Test]
+    public void HoeRaiseOverCutMatchesEqualHeightmapPit()
+    {
+        Install();
+
+        foreach ((float y, float delta) input in new[] { (y: 10f, delta: 1f), (y: 8f, delta: 3f) })
         {
-            Install();
+            Reset();
+            Level(8);
+            Reload();
+            Raise(input.y, input.delta);
+            Reload();
+            float native = Top();
+            Near(native, input.y == 10 ? 9 : 11, "vanilla step limit");
+            Reset();
+            Cut(2);
+            Near(Top(), 8, "two meter cut");
+            Raise(input.y, input.delta);
+            Near(Top(), native, "immediate raise in the cut");
+            Reload();
+            Near(Top(), native, "raised cut after replay");
+        }
 
-            foreach ((float y, float delta) input in new[] { (y: 10f, delta: 1f), (y: 8f, delta: 3f) })
+        // Partial smooth leaves the cut 2m under the heightmap
+        Reset();
+        Cut(3);
+        Call(comp, "SmoothTerrain", new Vector3(0, 10, 0), 2f, false, 3f);
+        Reload();
+        Near(Top(), 8, "partial smooth");
+        Raise(10, 1);
+        Reload();
+        Near(Top(), 9, "raise over a partial repair");
+        // Shouldn't fill past the clamped height limit
+        Reset();
+        Level(17.25f);
+        Reload();
+        Raise(18, 1);
+        Reload();
+        float limited = Top();
+        Near(limited, 18, "vanilla height limit");
+        Reset();
+        Level(18);
+        Reload();
+        Cut(top: 18);
+        Raise(18, 1);
+        Near(Top(), limited, "immediate raise at the limit");
+        Reload();
+        Near(Top(), limited, "raise at the limit after replay");
+        // Neighbor on a slope: heightmap is above target so vanilla skips it,
+        // but the cut below still needs raising
+        Reset();
+        levels[145] = -2;
+        Reload();
+        Raise(10, 1);
+        Reload();
+        float slope = Top(10, 9);
+        Near(slope, 8.5f, "vanilla falloff step in a pit");
+        Reset();
+        levels[145] = 2;
+        Reload();
+
+        foreach (float y in new[] { 12f, 10f })
+            Cut(2, top: y, x: 1, radius: .5f);
+
+        Near(Top(10, 9), 8, "cut below a higher heightmap");
+        Raise(10, 1);
+        Near(Top(10, 9), slope, "immediate raise of a cut vanilla skips");
+        Reload();
+        Near(Top(10, 9), slope, "raise of a skipped cut after replay");
+        Near(levels[145], 2, "skipped heightmap unchanged");
+    }
+
+    [Test]
+    public void LaterDiggingAndNativeRemovalKeepMeaning()
+    {
+        Install();
+        Reset();
+        Cut();
+        Level(10);
+        Cut();
+        Reload();
+        Near(Top(), 9.25f, "later pickaxe cut survives replay");
+        Reset();
+        Cut();
+        int cut = Saved().Single().Id;
+        Level(10);
+        CarveOp repair = Saved().First(op => op.Id != cut && op.Point.x == 0 && op.Point.z == 0);
+        RemoveOps(repair.Id);
+        Reload();
+        Near(Top(), 9.25f, "restore removes the repair at the target");
+        Near(Top(10, 9), CutTop(10, 9), "and its whole action");
+        // Stale fill op over solid ground shouldn't carve a hole
+        Reset();
+        Cut(3);
+        cut = Saved().Single().Id;
+        Call(comp, "SmoothTerrain", new Vector3(0, 10, 0), 2f, false, 3f);
+        Reload();
+        Near(Top(), 8, "partial repair");
+        RemoveOps(cut);
+        Reload();
+        Near(Top(), 10, "partial repair over intact ground");
+        Assert.That(zone.Density == null, "a repair over intact ground keeps the zone on the heightmap");
+    }
+
+    [Test]
+    public void OneToolActionSavesRepairsOnceOrNotAtAll()
+    {
+        Install();
+        Reset();
+        Cut();
+        uint revision = record.DataRevision;
+        Level(10);
+        Assert.That(record.DataRevision == revision + 1, "one saved payload for the action");
+        Assert.That(Saved().Count > 2, "the action repaired several columns");
+        var entry = (ConfigEntry<int>)limit.GetValue(null);
+        try
+        {
+            Reset();
+            Cut();
+            entry.Value = 2;
+            Level(10);
+            Assert.That(Saved().Count == 1, "a batch over the operation limit saves nothing");
+            Near(levels[144], 0, "the heightmap edit still applies");
+            Reload();
+            Near(Top(), 9.25f, "cut retained");
+        }
+        finally
+        {
+            entry.Value = 20000;
+        }
+    }
+
+    [Test]
+    public void PeerWithoutDecoderSeesOriginalCut()
+    {
+        Install();
+        Reset();
+        Cut();
+        Cave();
+        float[] before = (float[])zone.Density!.Clone();
+        Level(10);
+        Reload();
+        Near(Top(), 10, "decoded");
+        List<CarveOp> saved = Saved();
+        for (int i = 0; i < saved.Count; i++)
+        {
+            if (saved[i].Type is not 3 and not 0)
+                saved[i] = Versioned(saved[i], 2);
+        }
+
+        record.Set(CarveData.ZdoKey, CarveData.Serialize(saved));
+        Reload();
+        Near(Top(), 9.25f, "an unknown record version is ignored");
+        PreservedBelow(before, 9);
+        Level(10);
+        HearthTerrainPatch.Group.Reset();
+        HearthReplayPatch.Group.Reset();
+        Reload();
+        Near(Top(), 9.25f, "HearthBelow-only replay leaves the cut");
+        PreservedBelow(before, 9);
+    }
+
+    // Worlds saved with DeepNorthCompat use type 200 and "DNC\x01", so new fills have to match them
+    [Test]
+    public void FillRecordsKeepDeepNorthCompatSaveTag()
+    {
+        Install();
+        Reset();
+        Cut();
+        Level(10);
+        var fills = Saved().Where(op => op.Type == 200).ToList();
+        Assert.That(
+            fills.Count > 0 && fills.TrueForAll(op => op.Sequence >> 32 == 0x444E4301L),
+            "fill records lost the DeepNorthCompat save tag"
+        );
+    }
+
+    [Test]
+    public void ToolsFallBackAfterDecoderRollback()
+    {
+        Install();
+        Reset();
+        Cut();
+        HearthReplayPatch.Group.Reset();
+        Assert.That(!HearthTerrainPatch.Group.Enabled, "the tool group ends with its decoder");
+        Level(10);
+        Assert.That(Saved().All(op => op.Type != 200), "no fill record without the decoder");
+        Near(levels[144], 0, "the heightmap edit still applies");
+        Reload();
+        Near(Top(), 9.25f, "HearthBelow keeps the cut");
+    }
+
+    [Test]
+    public void ReplayDecoderPassesOtherRecordsThroughUnchanged()
+    {
+        Install();
+        Reset();
+        Cut();
+        Cave();
+        Level(10);
+        Reload();
+        MethodInfo bounds = AccessTools.Method(typeof(VoxelZone), "ComputeOpBounds");
+        MethodInfo density = AccessTools.Method(typeof(VoxelZone), "ApplyOpDensity");
+        var others = Saved().Where(op => op.Type != 200).ToList();
+        for (byte type = 0; type <= 5; type++)
+        {
+            foreach (byte brush in new byte[] { 0, 1, 2 })
             {
-                Reset();
-                Level(8);
-                Reload();
-                Raise(input.y, input.delta);
-                Reload();
-                float native = Top();
-                Near(native, input.y == 10 ? 9 : 11, "vanilla step limit");
-                Reset();
-                Cut(2);
-                Near(Top(), 8, "two meter cut");
-                Raise(input.y, input.delta);
-                Near(Top(), native, "immediate raise in the cut");
-                Reload();
-                Near(Top(), native, "raised cut after replay");
-            }
-
-            // Partial smooth leaves the cut 2m under the heightmap
-            Reset();
-            Cut(3);
-            Call(comp, "SmoothTerrain", new Vector3(0, 10, 0), 2f, false, 3f);
-            Reload();
-            Near(Top(), 8, "partial smooth");
-            Raise(10, 1);
-            Reload();
-            Near(Top(), 9, "raise over a partial repair");
-            // Shouldn't fill past the clamped height limit
-            Reset();
-            Level(17.25f);
-            Reload();
-            Raise(18, 1);
-            Reload();
-            float limited = Top();
-            Near(limited, 18, "vanilla height limit");
-            Reset();
-            Level(18);
-            Reload();
-
-            Apply(
-                new CarveOp
-                {
-                    Id = ++nextIdAsInt,
-                    Type = 3,
-                    Shape = 1,
-                    Point = new Vector3(0, 18, 0),
-                    Radius = 1.6f,
-                    Depth = .75f,
-                    Direction = Vector3.down,
-                    FloorHeight = float.NegativeInfinity,
-                }
-            );
-
-            Raise(18, 1);
-            Near(Top(), limited, "immediate raise at the limit");
-            Reload();
-            Near(Top(), limited, "raise at the limit after replay");
-            // Neighbor on a slope: heightmap is above target so vanilla skips it,
-            // but the cut below still needs raising
-            Reset();
-            levels[145] = -2;
-            Reload();
-            Raise(10, 1);
-            Reload();
-            float slope = Top(10, 9);
-            Near(slope, 8.5f, "vanilla falloff step in a pit");
-            Reset();
-            levels[145] = 2;
-            Reload();
-
-            foreach (float y in new[] { 12f, 10f })
-            {
-                Apply(
+                others.Add(
                     new CarveOp
                     {
-                        Id = ++nextIdAsInt,
-                        Type = 3,
-                        Shape = 1,
-                        Point = new Vector3(1, y, 0),
-                        Radius = .5f,
-                        Depth = 2,
-                        Direction = Vector3.down,
+                        Type = type,
+                        Shape = brush,
+                        Point = new Vector3(1.3f, 8.6f, -2.2f),
+                        Radius = 1.7f,
+                        Depth = 1.2f,
+                        Direction = new Vector3(.3f, -1, .2f),
                         FloorHeight = float.NegativeInfinity,
                     }
                 );
             }
-
-            Near(Top(10, 9), 8, "cut below a higher heightmap");
-            Raise(10, 1);
-            Near(Top(10, 9), slope, "immediate raise of a cut vanilla skips");
-            Reload();
-            Near(Top(10, 9), slope, "raise of a skipped cut after replay");
-            Near(levels[145], 2, "skipped heightmap unchanged");
         }
 
-        internal void LaterDiggingAndNativeRemovalKeepMeaning()
+        string Results()
         {
-            Install();
-            Reset();
-            Cut();
-            Level(10);
-            Cut();
-            Reload();
-            Near(Top(), 9.25f, "later pickaxe cut survives replay");
-            Reset();
-            Cut();
-            int cut = Saved().Single().Id;
-            Level(10);
-            CarveOp repair = Saved().First(op => op.Id != cut && op.Point.x == 0 && op.Point.z == 0);
-            RemoveOps(repair.Id);
-            Reload();
-            Near(Top(), 9.25f, "restore removes the repair at the target");
-            Near(Top(10, 9), CutTop(10, 9), "and its whole action");
-            // Stale fill op over solid ground shouldn't carve a hole
-            Reset();
-            Cut(3);
-            cut = Saved().Single().Id;
-            Call(comp, "SmoothTerrain", new Vector3(0, 10, 0), 2f, false, 3f);
-            Reload();
-            Near(Top(), 8, "partial repair");
-            RemoveOps(cut);
-            Reload();
-            Near(Top(), 10, "partial repair over intact ground");
-            Assert.That(zone.Density == null, "a repair over intact ground keeps the zone on the heightmap");
-        }
-
-        internal void OneToolActionSavesRepairsOnceOrNotAtAll()
-        {
-            Install();
-            Reset();
-            Cut();
-            uint revision = record.DataRevision;
-            Level(10);
-            Assert.That(record.DataRevision == revision + 1, "one saved payload for the action");
-            Assert.That(Saved().Count > 2, "the action repaired several columns");
-            var entry = (ConfigEntry<int>)limit.GetValue(null);
-            try
+            var text = new System.Text.StringBuilder();
+            foreach (CarveOp op in others)
             {
-                Reset();
-                Cut();
-                entry.Value = 2;
-                Level(10);
-                Assert.That(Saved().Count == 1, "a batch over the operation limit saves nothing");
-                Near(levels[144], 0, "the heightmap edit still applies");
-                Reload();
-                Near(Top(), 9.25f, "cut retained");
-            }
-            finally
-            {
-                entry.Value = 20000;
-            }
-        }
-
-        internal void PeerWithoutDecoderSeesOriginalCut()
-        {
-            try
-            {
-                Install();
-                Reset();
-                Cut();
-                Cave();
-                float[] before = (float[])zone.Density!.Clone();
-                Level(10);
-                Reload();
-                Near(Top(), 10, "decoded");
-                List<CarveOp> saved = Saved();
-                for (int i = 0; i < saved.Count; i++)
+                foreach (bool owned in new[] { false, true })
                 {
-                    if (saved[i].Type is not 3 and not 0)
-                        saved[i] = Versioned(saved[i], 2);
-                }
-
-                record.Set(CarveData.ZdoKey, CarveData.Serialize(saved));
-                Reload();
-                Near(Top(), 9.25f, "an unknown record version is ignored");
-                PreservedBelow(before, 9);
-                Level(10);
-                HearthTerrainPatch.Group.Reset();
-                HearthReplayPatch.Group.Reset();
-                Reload();
-                Near(Top(), 9.25f, "HearthBelow-only replay leaves the cut");
-                PreservedBelow(before, 9);
-            }
-            finally
-            {
-                Install();
-            }
-        }
-
-        // Worlds saved with DeepNorthCompat use type 200 and "DNC\x01", so new fills have to match them
-        internal void FillRecordsKeepDeepNorthCompatSaveTag()
-        {
-            Install();
-            Reset();
-            Cut();
-            Level(10);
-            var fills = Saved().Where(op => op.Type == 200).ToList();
-            Assert.That(
-                fills.Count > 0 && fills.TrueForAll(op => op.Sequence >> 32 == 0x444E4301L),
-                "fill records lost the DeepNorthCompat save tag"
-            );
-        }
-
-        internal void ToolsFallBackAfterDecoderRollback()
-        {
-            try
-            {
-                Install();
-                Reset();
-                Cut();
-                HearthReplayPatch.Group.Reset();
-                Assert.That(!HearthTerrainPatch.Group.Enabled, "the tool group ends with its decoder");
-                Level(10);
-                Assert.That(Saved().All(op => op.Type != 200), "no fill record without the decoder");
-                Near(levels[144], 0, "the heightmap edit still applies");
-                Reload();
-                Near(Top(), 9.25f, "HearthBelow keeps the cut");
-            }
-            finally
-            {
-                Install();
-            }
-        }
-
-        internal void ReplayDecoderPassesOtherRecordsThroughUnchanged()
-        {
-            Install();
-            Reset();
-            Cut();
-            Cave();
-            Level(10);
-            Reload();
-            MethodInfo bounds = AccessTools.Method(typeof(VoxelZone), "ComputeOpBounds");
-            MethodInfo density = AccessTools.Method(typeof(VoxelZone), "ApplyOpDensity");
-            var others = Saved().Where(op => op.Type != 200).ToList();
-            for (byte type = 0; type <= 5; type++)
-            {
-                foreach (byte brush in new byte[] { 0, 1, 2 })
-                {
-                    others.Add(
-                        new CarveOp
-                        {
-                            Type = type,
-                            Shape = brush,
-                            Point = new Vector3(1.3f, 8.6f, -2.2f),
-                            Radius = 1.7f,
-                            Depth = 1.2f,
-                            Direction = new Vector3(.3f, -1, .2f),
-                            FloorHeight = float.NegativeInfinity,
-                        }
-                    );
+                    object?[] args = [op, 0, 18, 0, 18, owned, null, null, null, null, null, null];
+                    text.Append(bounds.Invoke(zone, args)).Append(string.Join(",", args.Skip(6))).Append(';');
                 }
             }
 
-            string Results()
-            {
-                var text = new System.Text.StringBuilder();
-                foreach (CarveOp op in others)
-                {
-                    foreach (bool owned in new[] { false, true })
-                    {
-                        object?[] args = [op, 0, 18, 0, 18, owned, null, null, null, null, null, null];
-                        text.Append(bounds.Invoke(zone, args)).Append(string.Join(",", args.Skip(6))).Append(';');
-                    }
-                }
+            // Planes still touch floor columns on dryRun, skip them here
+            foreach (CarveOp op in others.Where(op => !op.IsPlane))
+                text.Append(density.Invoke(zone, [op, 0, 18, 0, 18, true])).Append(';');
 
-                // Planes still touch floor columns on dryRun, skip them here
-                foreach (CarveOp op in others.Where(op => !op.IsPlane))
-                    text.Append(density.Invoke(zone, [op, 0, 18, 0, 18, true])).Append(';');
-
-                return text.ToString();
-            }
-
-            string decoded = Results();
-            HearthTerrainPatch.Group.Reset();
-            HearthReplayPatch.Group.Reset();
-
-            try
-            {
-                Assert.That(Results() == decoded, "other records match HearthBelow without the decoder");
-            }
-            finally
-            {
-                Install();
-            }
+            return text.ToString();
         }
+
+        string decoded = Results();
+        HearthTerrainPatch.Group.Reset();
+        HearthReplayPatch.Group.Reset();
+        Assert.That(Results() == decoded, "other records match HearthBelow without the decoder");
     }
 }

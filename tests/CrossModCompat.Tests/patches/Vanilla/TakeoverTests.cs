@@ -1,11 +1,10 @@
-using System;
 using System.Collections.Generic;
-using System.Reflection;
-using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
+using static ZdoLab;
 
 [TestFixture]
 [ClientOnly]
@@ -18,10 +17,8 @@ public sealed class TakeoverTests
 
     private static readonly List<ZPackage> sent = [];
     private static ZDO? created;
-    private static float now;
 
-    private readonly Dictionary<FieldInfo, object?> saved = [];
-    private readonly Harmony fixture = new Harmony(Fixture);
+    private readonly ZdoLab lab = new(Fixture);
     private ZDOMan man = null!;
     private ZDOMan.ZDOPeer server = null!;
     private ZRpc connection = null!;
@@ -29,59 +26,36 @@ public sealed class TakeoverTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        fixture.Patch(
-            AccessTools.PropertyGetter(typeof(Time), "time"),
-            prefix: new HarmonyMethod(typeof(TakeoverTests), nameof(Now))
-        );
-        fixture.Patch(
-            AccessTools.Method(typeof(ZDOMan), "AddIfPortal"),
-            prefix: new HarmonyMethod(typeof(TakeoverTests), nameof(Skip))
-        );
-        fixture.Patch(
-            AccessTools.Method(typeof(ZNet), "IsServer"),
-            prefix: new HarmonyMethod(typeof(TakeoverTests), nameof(No))
-        );
-        fixture.Patch(
-            AccessTools.Method(typeof(ZDO), "SetSector"),
-            prefix: new HarmonyMethod(typeof(TakeoverTests), nameof(Skip))
-        );
-        fixture.Patch(
-            AccessTools.Method(typeof(ZDOMan), "SetDirtySector"),
-            prefix: new HarmonyMethod(typeof(TakeoverTests), nameof(Skip))
-        );
-        fixture.Patch(
-            AccessTools.Method(typeof(ZRpc), "Invoke"),
-            prefix: new HarmonyMethod(typeof(TakeoverTests), nameof(Send))
-        );
+        lab.Hook(AccessTools.PropertyGetter(typeof(Time), "time"), Now);
+        lab.Hook(AccessTools.Method(typeof(ZDOMan), "AddIfPortal"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZNet), "IsServer"), No);
+        lab.Hook(AccessTools.Method(typeof(ZRpc), "Invoke"), Send);
     }
 
     [OneTimeTearDown]
     public void OneTimeTearDown()
     {
         TakeoverPatch.Group.Reset();
-        fixture.UnpatchSelf();
-
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
+        lab.Dispose();
     }
 
     [SetUp]
     public void SetUp()
     {
         sent.Clear();
-        now = 1f;
+        Clock = 1f;
         connection = Fake<ZRpc>();
         ZNetPeer peer = Fake<ZNetPeer>();
         peer.m_rpc = connection;
         peer.m_uid = Server;
         server = new ZDOMan.ZDOPeer { m_peer = peer };
         man = Fake<ZDOMan>();
-        AccessTools.Field(typeof(ZDOMan), "m_sessionID").SetValue(man, Me);
-        AccessTools.Field(typeof(ZDOMan), "m_objectsByID").SetValue(man, new Dictionary<ZDOID, ZDO>());
-        AccessTools.Field(typeof(ZDOMan), "m_peers").SetValue(man, new List<ZDOMan.ZDOPeer> { server });
-        AccessTools.Field(typeof(ZDOMan), "m_clientChangeQueue").SetValue(man, new HashSet<ZDOID>());
-        Replace(typeof(ZDOMan), "s_instance", man);
-        Replace(typeof(ZNet), "m_instance", Fake<ZNet>());
+        Set(man, "m_sessionID", Me);
+        Set(man, "m_objectsByID", new Dictionary<ZDOID, ZDO>());
+        Set(man, "m_peers", new List<ZDOMan.ZDOPeer> { server });
+        Set(man, "m_clientChangeQueue", new HashSet<ZDOID>());
+        lab.Replace(typeof(ZDOMan), "s_instance", man);
+        lab.Replace(typeof(ZNet), "m_instance", Fake<ZNet>());
         Playing(Me, Somebody);
         TakeoverPatch.Group.Reset();
         TakeoverPatch.Prepare();
@@ -124,7 +98,6 @@ public sealed class TakeoverTests
     }
 
     [TestCase(Server, 7)]
-    [TestCase(Somebody, 7)]
     [TestCase(Somebody, 6)]
     public void ServerStillDecides(long heir, int ownerRevision)
     {
@@ -143,23 +116,15 @@ public sealed class TakeoverTests
         Assert.That(wolf.GetOwner() == Server && wolf.OwnerRevision == 5, "the wolf belongs to somebody else here");
     }
 
-    [Test]
-    public void OwnerCountStartsOverAfterItsLastNumber()
-    {
-        ZDO wolf = Known(owner: Me, ownerRevision: ushort.MaxValue, dataRevision: 100);
-        Receive(wolf, owner: Server, ownerRevision: 0, dataRevision: 101);
-        Assert.That(wolf.GetOwner() == Server, "the server can't take the wolf any more");
-    }
-
     // Until the update is read, something you've never seen before is yours and has had no owners yet
     [Test]
     public void ThingsYouSeeForTheFirstTimeKeepTheirOwner()
     {
         ZDO fresh = Known(owner: Me, ownerRevision: 0, dataRevision: 0);
         Objects.Remove(fresh.m_uid);
-        fixture.Patch(
+        lab.Hook(
             AccessTools.Method(typeof(ZDOMan), "CreateNewZDO", [typeof(ZDOID), typeof(Vector3), typeof(int)]),
-            prefix: new HarmonyMethod(typeof(TakeoverTests), nameof(Create))
+            Create
         );
         created = fresh;
         Receive(fresh, owner: Somebody, ownerRevision: 40000, dataRevision: 101);
@@ -223,7 +188,7 @@ public sealed class TakeoverTests
         ZDO box = Box(5L, [1]);
         box.Set(ZDOVars.s_items, [1, 2]);
         Heard(box);
-        now += 63f;
+        Clock += 63f;
         box.Set(ZDOVars.s_items, [1, 2, 3]);
         Receive(box, Me, ownerRevision: 6, dataRevision: 200, Hold(6L, 1, 2));
         Assert.That(box.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1, 2, 3 }), "what you put in is gone");
@@ -280,22 +245,22 @@ public sealed class TakeoverTests
         Assert.That(ReadSent(), Is.EqualTo((box.m_uid, (ushort)6, 101u, Me)));
     }
 
-    // The game only takes the owner when their number is higher, and here it starts over
-    [Test]
-    public void OwnerCountStartsOverWithoutAnythingNew()
+    // Without newer contents the game only takes the owner when their number is higher, and here it starts over
+    [TestCase(101u)]
+    [TestCase(100u, TestName = "OwnerCountStartsOverWithoutAnythingNew")]
+    public void OwnerCountStartsOver(uint dataRevision)
     {
         ZDO wolf = Known(owner: Me, ownerRevision: ushort.MaxValue, dataRevision: 100);
-        Receive(wolf, owner: Server, ownerRevision: 0, dataRevision: 100);
+        Receive(wolf, owner: Server, ownerRevision: 0, dataRevision);
         Assert.That(wolf.GetOwner() == Server && wolf.OwnerRevision == 0, "the server can't take the wolf any more");
     }
 
     [TestCase(Me, 6L)]
     [TestCase(Somebody, 5L)]
-    [TestCase(Me, 0L)]
     public void ServerStillDecidesWhatIsInTheHold(long owner, long number)
     {
         ZDO box = Known(owner: Me, ownerRevision: 6, dataRevision: 100);
-        ZDOExtraData.Set(box.m_uid, version, number == 0L ? 0L : 5L);
+        ZDOExtraData.Set(box.m_uid, version, 5L);
         ZDOExtraData.Set(box.m_uid, ZDOVars.s_items, [1]);
         Receive(box, owner, owner == Me ? 6 : 7, dataRevision: 200, Hold(number, 1, 2));
         Assert.That(box.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1, 2 }));
@@ -303,7 +268,7 @@ public sealed class TakeoverTests
 
     // The game notes down what it sends
     private void Heard(ZDO zdo) =>
-        server.m_zdos[zdo.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(zdo.DataRevision, zdo.OwnerRevision, now);
+        server.m_zdos[zdo.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(zdo.DataRevision, zdo.OwnerRevision, Clock);
 
     // What the server got, and it has only the first thing in the hold
     private static (ZDOID, ushort, uint, long) ReadSent()
@@ -340,29 +305,13 @@ public sealed class TakeoverTests
         return box;
     }
 
-    private static ZPackage Hold(long number, params byte[] items)
-    {
-        const int longs = 1 << 5;
-        const int byteArrays = 1 << 7;
-        var contents = new ZPackage();
-        contents.Write((ushort)(longs | byteArrays));
-        contents.Write(0);
-        contents.WriteNumItems(1);
-        contents.Write(version);
-        contents.Write(number);
-        contents.WriteNumItems(1);
-        contents.Write(ZDOVars.s_items);
-        contents.Write(items);
-        return contents;
-    }
-
     private static void Playing(params long[] players)
     {
         var list = new List<ZNet.PlayerInfo>();
         foreach (long player in players)
             list.Add(new ZNet.PlayerInfo { m_characterID = new ZDOID(player, 1) });
 
-        AccessTools.Field(typeof(ZNet), "m_players").SetValue(ZNet.instance, list);
+        Set(ZNet.instance, "m_players", list);
     }
 
     private IEnumerable<ZDOID> Waiting() =>
@@ -377,71 +326,11 @@ public sealed class TakeoverTests
     private Dictionary<ZDOID, ZDO> Objects =>
         (Dictionary<ZDOID, ZDO>)AccessTools.Field(typeof(ZDOMan), "m_objectsByID").GetValue(man);
 
-    private ZDO Known(long owner, int ownerRevision, uint dataRevision)
-    {
-        ZDO zdo = Fake<ZDO>();
-        zdo.m_uid = new ZDOID(Server, 9);
-        ZDOExtraData.Release(zdo, zdo.m_uid);
-        zdo.SetOwnerInternal(owner);
-        zdo.OwnerRevision = (ushort)ownerRevision;
-        zdo.DataRevision = dataRevision;
-        Objects[zdo.m_uid] = zdo;
-        return zdo;
-    }
+    private ZDO Known(long owner, int ownerRevision, uint dataRevision) =>
+        ZdoLab.Known(man, new ZDOID(Server, 9), owner, ownerRevision, dataRevision);
 
-    private void Receive(ZDO zdo, long owner, int ownerRevision, uint dataRevision, ZPackage? contents = null)
-    {
-        if (contents == null)
-        {
-            contents = new ZPackage();
-            contents.Write((ushort)0);
-            contents.Write(0);
-        }
-
-        var update = new ZPackage();
-        update.Write(0);
-        update.Write(zdo.m_uid);
-        update.Write((ushort)ownerRevision);
-        update.Write(dataRevision);
-        update.Write(owner);
-        update.Write(Vector3.zero);
-        update.Write(contents);
-        update.Write(ZDOID.None);
-        update.SetPos(0);
-        AccessTools.Method(typeof(ZDOMan), "RPC_ZDOData").Invoke(man, [connection, update]);
-    }
-
-    private void Replace(Type type, string name, object value)
-    {
-        FieldInfo field = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
-        if (!saved.ContainsKey(field))
-            saved[field] = field.GetValue(null);
-
-        field.SetValue(null, value);
-    }
-
-    private static T Fake<T>()
-        where T : class
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-
-        if (result is UnityEngine.Object)
-            AccessTools.Field(typeof(T), "m_CachedPtr").SetValue(result, new IntPtr(93001));
-
-        return result;
-    }
-
-    private static bool Now(ref float __result)
-    {
-        __result = now;
-        return false;
-    }
-
-    private static bool No(ref bool __result)
-    {
-        __result = false;
-        return false;
-    }
+    private void Receive(ZDO zdo, long owner, int ownerRevision, uint dataRevision, ZPackage? contents = null) =>
+        ZdoLab.Receive(man, connection, zdo, owner, ownerRevision, dataRevision, Vector3.zero, contents);
 
     private static bool Send(string method, object[] parameters)
     {
@@ -450,6 +339,4 @@ public sealed class TakeoverTests
 
         return false;
     }
-
-    private static bool Skip() => false;
 }

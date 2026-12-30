@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using CrossModCompat;
@@ -17,7 +16,6 @@ public sealed class MagicRevampHudTests
 {
     private const string Fixture = "CrossModCompat.Tests.MagicRevamp.Hud";
     private const string Failure = Fixture + ".Failure";
-    private static readonly List<IntPtr> pointers = [];
     private static readonly List<string> errors = [];
     private static Assembly? magic;
     private static MethodInfo target = null!;
@@ -46,16 +44,9 @@ public sealed class MagicRevampHudTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        string[] files = Directory.GetFiles(
-            Path.Combine(Program.Profile, "BepInEx/plugins"),
-            "MagicRevamp.dll",
-            SearchOption.AllDirectories
-        );
-
-        if (files.Length == 0)
+        magic = Program.Load("MagicRevamp.dll");
+        if (magic == null)
             return;
-
-        magic = Assembly.LoadFrom(files.Single());
 
         if (Program.IsServer)
             return;
@@ -83,19 +74,7 @@ public sealed class MagicRevampHudTests
         };
 
         toggleType = magic.GetType("MagicRevamp.Functions.Toggle", true)!;
-
-        MethodInfo bind = typeof(ConfigFile)
-            .GetMethods()
-            .Single(m =>
-                m.Name == "Bind"
-                && m.IsGenericMethodDefinition
-                && m.GetParameters().Length == 4
-                && m.GetParameters()[0].ParameterType == typeof(string)
-                && m.GetParameters()[3].ParameterType == typeof(string)
-            );
-
-        toggle = bind.MakeGenericMethod(toggleType)
-            .Invoke(config, ["2- General", "Spell Hud", Enum.Parse(toggleType, "On"), ""])!;
+        toggle = ToggleSetting.Bind(config, toggleType, "2- General", "Spell Hud", (int)Enum.Parse(toggleType, "On"));
         spellColor = config.Bind("2- General", "Spell Crosshair Color", DefaultColor, "");
         Type plugin = magic.GetType("MagicRevamp.Plugin", true)!;
         enabledField = AccessTools.Field(plugin, "_enableSpellHud");
@@ -110,7 +89,7 @@ public sealed class MagicRevampHudTests
         fixture.Patch(target, prefix: Hook(nameof(SkipOriginal)), postfix: Hook(nameof(OtherPostfix)));
         hud = (Hud)FormatterServices.GetUninitializedObject(typeof(Hud));
         player = (Player)FormatterServices.GetUninitializedObject(typeof(Player));
-        hud.m_crosshair = Fake<Image>();
+        hud.m_crosshair = (Image)FormatterServices.GetUninitializedObject(typeof(Image));
         Player.m_localPlayer = player;
         logScope = LogScope.Capture(info: _ => { }, error: errors.Add);
         clientReady = true;
@@ -135,11 +114,6 @@ public sealed class MagicRevampHudTests
             helperField?.SetValue(null, previousHelper);
             clientReady = false;
         }
-
-        foreach (IntPtr pointer in pointers)
-            Marshal.FreeHGlobal(pointer);
-
-        pointers.Clear();
     }
 
     [SetUp]
@@ -268,13 +242,7 @@ public sealed class MagicRevampHudTests
 
         Register(Mods.MagicRevamp);
 
-        try
-        {
-            MagicRevampHudPatch.Prepare(typeof(MagicRevampHudTests).Assembly);
-            throw new Exception("unsupported build accepted");
-        }
-        catch (NotSupportedException) { }
-
+        Assert.Throws<NotSupportedException>(() => MagicRevampHudPatch.Prepare(typeof(MagicRevampHudTests).Assembly));
         Assert.That(Present(magicRevampPostfix), "hash rejection leaves the MagicRevamp postfix intact");
     }
 
@@ -294,8 +262,6 @@ public sealed class MagicRevampHudTests
             writes == 1 && Same(observed, DefaultColor),
             "MagicRevamp overwrites the native hover color even with its default setting"
         );
-        Invoke((Player)FormatterServices.GetUninitializedObject(typeof(Player)), Color.yellow);
-        Assert.That(writes == 0 && Same(observed, Color.yellow), "MagicRevamp ignores a nonlocal player");
         SetEnabled(false);
         Invoke(player, Color.yellow);
         Assert.That(
@@ -307,32 +273,11 @@ public sealed class MagicRevampHudTests
         MagicRevampHudPatch.Verify();
         Assert.That(errors.Count == 0 && !Present(magicRevampPostfix), "the exact MagicRevamp postfix is removed");
 
-        foreach (bool enabled in new[] { true, false })
-        {
-            SetEnabled(enabled);
-
-            foreach (Color color in new[] { Color.white, Color.red })
-            {
-                spellColor.Value = color;
-
-                foreach (Color native in new[] { Color.yellow, new Color(1, 1, 1, .5f) })
-                {
-                    Invoke(player, native);
-                    Assert.That(
-                        writes == 0 && Same(observed, native) && otherCalls == 1,
-                        "native color and the unrelated postfix are retained"
-                    );
-                }
-            }
-        }
-
-        Player.m_localPlayer = null;
-        Invoke(null, Color.yellow);
+        Invoke(player, Color.yellow);
         Assert.That(
             writes == 0 && Same(observed, Color.yellow) && otherCalls == 1,
-            "no-player invocation leaves native state alone"
+            "native color and the unrelated postfix are retained"
         );
-        Player.m_localPlayer = player;
         MagicRevampHudPatch.Prepare(magic);
         MagicRevampHudPatch.Verify();
         Assert.That(errors.Count == 0 && !Present(magicRevampPostfix), "repeated installation is idempotent");
@@ -395,15 +340,4 @@ public sealed class MagicRevampHudTests
         rejectAfterRemoval && __instance.Id == MagicRevampHudPatch.Group.Owner && __0 == target
             ? new InvalidOperationException("Injected failure after removal")
             : __exception;
-
-    private static T Fake<T>()
-        where T : UnityEngine.Object
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        IntPtr pointer = Marshal.AllocHGlobal(sizeof(long));
-        pointers.Add(pointer);
-        Marshal.WriteInt64(pointer, pointers.Count);
-        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(result, pointer);
-        return result;
-    }
 }

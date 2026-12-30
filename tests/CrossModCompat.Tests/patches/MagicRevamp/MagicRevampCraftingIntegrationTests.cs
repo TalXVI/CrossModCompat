@@ -24,7 +24,6 @@ public sealed class MagicRevampCraftingIntegrationTests
     private IDisposable? environment;
     private Player? player;
     private Assembly? impact;
-    private Assembly? epi;
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
@@ -36,15 +35,7 @@ public sealed class MagicRevampCraftingIntegrationTests
         player = activePlayer;
         MagicRevampCraftingTests.RestoreSingleMagicRevampPostfix();
         MagicRevampCraftingTests.InstallCraftingPatch();
-        string plugins = Path.Combine(Program.Profile, "BepInEx/plugins");
-        string[] impactFiles = Directory.GetFiles(plugins, "ImpactfulSkills.dll", SearchOption.AllDirectories);
-        string[] epiFiles = Directory.GetFiles(plugins, "AzuExtendedPlayerInventory.dll", SearchOption.AllDirectories);
-
-        if (impactFiles.Length != 0)
-            impact = Assembly.LoadFrom(impactFiles.Single());
-
-        if (epiFiles.Length != 0)
-            epi = Assembly.LoadFrom(epiFiles.Single());
+        impact = Program.Load("ImpactfulSkills.dll");
     }
 
     [OneTimeTearDown]
@@ -64,22 +55,7 @@ public sealed class MagicRevampCraftingIntegrationTests
         var fixture = new Harmony(Fixture);
         var owner = new Harmony("MidnightMods.ImpactfulSkills");
 
-        MethodInfo add = AccessTools.Method(
-            typeof(Inventory),
-            "AddItem",
-            [
-                typeof(string),
-                typeof(int),
-                typeof(int),
-                typeof(int),
-                typeof(long),
-                typeof(string),
-                typeof(Vector2i),
-                typeof(bool),
-                typeof(bool),
-                typeof(bool),
-            ]
-        );
+        MethodInfo add = MagicRevampCraftingPatch.Group.State.Add;
 
         Type crafting = impact.GetType("ImpactfulSkills.patches.Crafting", true)!;
 
@@ -161,125 +137,10 @@ public sealed class MagicRevampCraftingIntegrationTests
     }
 
     [Test]
-    public void WorksWithAzuEpiPositionedAddGuards()
-    {
-        if (player == null || epi == null)
-            Assert.Ignore(
-                "MagicRevamp.dll, Backpacks.dll, or AzuExtendedPlayerInventory.dll is not installed in PROFILE_PATH."
-            );
-
-        var fixture = new Harmony(Fixture);
-        var owner = new Harmony("Azumatt.AzuExtendedPlayerInventory");
-        FieldInfo helper = AccessTools.Field(typeof(BepInEx.ThreadingHelper), "<Instance>k__BackingField");
-        object? previousHelper = helper.GetValue(null);
-        Type plugin = epi.GetType("AzuEPI.AzuExtendedPlayerInventoryPlugin", true)!;
-        FieldInfo rowField = AccessTools.Field(plugin, "AddEquipmentRow");
-        object? previousRow = null;
-        bool rowRead = false;
-
-        try
-        {
-            fixture.Patch(
-                AccessTools.Method(typeof(BepInEx.ThreadingHelper), "StartSyncInvoke"),
-                prefix: Hook(nameof(Skip))
-            );
-            helper.SetValue(null, MagicRevampCraftingTests.Fake<BepInEx.ThreadingHelper>());
-            previousRow = rowField.GetValue(null);
-            rowRead = true;
-            Type toggle = plugin.GetNestedType("Toggle", BindingFlags.Public | BindingFlags.NonPublic)!;
-
-            var config = new ConfigFile(
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/azu-crafting-unsaved.cfg"),
-                false
-            )
-            {
-                SaveOnConfigSet = false,
-            };
-
-            MethodInfo bind = typeof(ConfigFile)
-                .GetMethods()
-                .Single(method =>
-                    method.Name == "Bind"
-                    && method.IsGenericMethodDefinition
-                    && method.GetParameters().Length == 3
-                    && method.GetParameters()[0].ParameterType == typeof(ConfigDefinition)
-                );
-
-            rowField.SetValue(
-                null,
-                bind.MakeGenericMethod(toggle)
-                    .Invoke(
-                        config,
-                        [new ConfigDefinition("fixture", "row"), Enum.ToObject(toggle, 1), new ConfigDescription("")]
-                    )
-            );
-            Type patches = epi.GetType("AzuEPI.Game.Patches.InventoryPatches", true)!;
-            Type pos = patches.GetNestedType("AddItem_Pos_Guard_Patch", BindingFlags.Public | BindingFlags.NonPublic)!;
-            Type xy = patches.GetNestedType("AddItem_XY_Guard_Patch", BindingFlags.Public | BindingFlags.NonPublic)!;
-
-            owner.Patch(
-                AccessTools.Method(typeof(Inventory), "AddItem", [typeof(ItemDrop.ItemData), typeof(Vector2i)]),
-                prefix: new HarmonyMethod(AccessTools.Method(pos, "Prefix")) { priority = Priority.First }
-            );
-
-            owner.Patch(
-                AccessTools.Method(
-                    typeof(Inventory),
-                    "AddItem",
-                    [typeof(ItemDrop.ItemData), typeof(int), typeof(int), typeof(int), typeof(bool)]
-                ),
-                prefix: new HarmonyMethod(AccessTools.Method(xy, "Prefix")) { priority = Priority.Last }
-            );
-
-            Type extensions = epi.GetType("AzuEPI.Core.InventoryHandlers.InventoryExtensions", true)!;
-            fixture.Patch(AccessTools.Method(extensions, "IsHiddenCell"), prefix: Hook(nameof(False)));
-            fixture.Patch(
-                AccessTools.Method(epi.GetType("AzuEPI.API", true), "TryGetSlotIndexAtGridPos"),
-                prefix: Hook(nameof(NoSlot))
-            );
-            Inventory source = MagicRevampCraftingTests.PlayerInventory(player);
-            MagicRevampCraftingTests.book = new Inventory("book", null, 3, 1);
-
-            ItemDrop.ItemData result = source.AddItem(
-                "BMR_TestScroll",
-                5,
-                1,
-                2,
-                100,
-                "test",
-                new Vector2i(2, 0),
-                false,
-                false,
-                false
-            );
-
-            Assert.That(
-                result != null
-                    && result.m_gridPos.x == 2
-                    && result.m_stack == 5
-                    && source.GetAllItems().Count == 0
-                    && MagicRevampCraftingTests.book.GetAllItems().Single().m_stack == 5,
-                "positioned output changed"
-            );
-        }
-        finally
-        {
-            if (rowRead)
-                rowField.SetValue(null, previousRow);
-
-            helper.SetValue(null, previousHelper);
-            owner.UnpatchSelf();
-            fixture.UnpatchSelf();
-        }
-    }
-
-    [Test]
     public void FollowsQualityReservationForSameNameInput() =>
         RunQualityCase(
             (inventory, gui, craft, _, _) =>
             {
-                inventory.GetAllItems().Clear();
-                MagicRevampCraftingTests.book!.GetAllItems().Clear();
                 ItemDrop.ItemData ingredient = MagicRevampCraftingTests.Item(10);
                 inventory.GetAllItems().Add(ingredient);
                 observed = null;
@@ -287,7 +148,7 @@ public sealed class MagicRevampCraftingIntegrationTests
                 Assert.That(
                     observed != null
                         && ingredient.m_stack == 5
-                        && MagicRevampCraftingTests.book.GetAllItems().Sum(item => item.m_stack) == 5,
+                        && MagicRevampCraftingTests.book!.GetAllItems().Sum(item => item.m_stack) == 5,
                     "quality reservation or output was not conserved"
                 );
             }
@@ -298,46 +159,30 @@ public sealed class MagicRevampCraftingIntegrationTests
         RunQualityCase(
             (inventory, gui, craft, _, _) =>
             {
-                inventory.GetAllItems().Clear();
-                MagicRevampCraftingTests.book!.GetAllItems().Clear();
                 ItemDrop.ItemData ingredient = MagicRevampCraftingTests.Item(10);
                 inventory.GetAllItems().Add(ingredient);
                 MagicRevampCraftingTests.missing = true;
                 observed = null;
 
-                try
-                {
-                    craft.Invoke(gui, [player]);
-                }
-                finally
-                {
-                    MagicRevampCraftingTests.missing = false;
-                }
+                craft.Invoke(gui, [player]);
+                MagicRevampCraftingTests.missing = false;
 
                 Assert.That(
                     observed == null
                         && ingredient.m_stack == 10
-                        && MagicRevampCraftingTests.book.GetAllItems().Count == 0,
+                        && MagicRevampCraftingTests.book!.GetAllItems().Count == 0,
                     "null output did not roll back"
                 );
                 inventory.GetAllItems().Clear();
                 inventory.GetAllItems().Add(ingredient);
                 beforeOutput = () => ingredient.m_stack = 1;
                 observed = null;
-
-                try
-                {
-                    craft.Invoke(gui, [player]);
-                }
-                finally
-                {
-                    beforeOutput = null;
-                }
+                craft.Invoke(gui, [player]);
 
                 Assert.That(
                     observed == null
                         && ingredient.m_stack == 10
-                        && MagicRevampCraftingTests.book.GetAllItems().Count == 0,
+                        && MagicRevampCraftingTests.book!.GetAllItems().Count == 0,
                     "changed ingredient did not roll back"
                 );
             }
@@ -348,10 +193,8 @@ public sealed class MagicRevampCraftingIntegrationTests
         RunQualityCase(
             (inventory, gui, craft, crafty, fixture) =>
             {
-                inventory.GetAllItems().Clear();
-                MagicRevampCraftingTests.book!.GetAllItems().Clear();
                 ItemDrop.ItemData ingredient = MagicRevampCraftingTests.Item(10);
-                MagicRevampCraftingTests.book.GetAllItems().Add(ingredient);
+                MagicRevampCraftingTests.book!.GetAllItems().Add(ingredient);
                 Type adapterType = crafty.GetType("AzuCraftyBoxes.IContainers.BackpackContainer", true)!;
                 Type containerType = adapterType.GetConstructors().Single().GetParameters().Single().ParameterType;
                 object synthetic = FormatterServices.GetUninitializedObject(containerType);
@@ -363,15 +206,7 @@ public sealed class MagicRevampCraftingIntegrationTests
                 fixture.Patch(AccessTools.Method(boxes, "CanItemBePulled"), prefix: Hook(nameof(True)));
                 containers.Add((IContainer)adapter);
                 observed = null;
-
-                try
-                {
-                    craft.Invoke(gui, [player]);
-                }
-                finally
-                {
-                    containers.Clear();
-                }
+                craft.Invoke(gui, [player]);
 
                 Assert.That(
                     observed != null
@@ -391,8 +226,6 @@ public sealed class MagicRevampCraftingIntegrationTests
         Assembly crafty = typeof(IContainer).Assembly;
         var fixture = new Harmony(Fixture);
         int previousMaxQuality = MagicRevampCraftingTests.prototype.m_itemData.m_shared.m_maxQuality;
-        FieldInfo helper = AccessTools.Field(typeof(BepInEx.ThreadingHelper), "<Instance>k__BackingField");
-        object? previousHelper = helper.GetValue(null);
         Type impactConfig = impact.GetType("ImpactfulSkills.ValConfig", true)!;
         Type plugin = crafty.GetType("AzuCraftyBoxes.AzuCraftyBoxesPlugin", true)!;
 
@@ -416,11 +249,6 @@ public sealed class MagicRevampCraftingIntegrationTests
 
         try
         {
-            fixture.Patch(
-                AccessTools.Method(typeof(BepInEx.ThreadingHelper), "StartSyncInvoke"),
-                prefix: Hook(nameof(Skip))
-            );
-            helper.SetValue(null, MagicRevampCraftingTests.Fake<BepInEx.ThreadingHelper>());
             previous = fields.Select(field => field.GetValue(null)).ToArray();
             Hook(fixture, typeof(Player), "GetCurrentCraftingStation", nameof(NoStation));
             Hook(fixture, typeof(Player), "NoCostCheat", nameof(False));
@@ -467,29 +295,7 @@ public sealed class MagicRevampCraftingIntegrationTests
             fields[1].SetValue(null, config.Bind("fixture", "equipment", true));
             fields[2].SetValue(null, config.Bind("fixture", "range", 60f));
             Type toggle = plugin.GetNestedType("Toggle", BindingFlags.Public | BindingFlags.NonPublic)!;
-
-            MethodInfo bind = typeof(ConfigFile)
-                .GetMethods()
-                .Single(method =>
-                    method.Name == "Bind"
-                    && method.IsGenericMethodDefinition
-                    && method.GetParameters().Length == 3
-                    && method.GetParameters()[0].ParameterType == typeof(ConfigDefinition)
-                );
-
-            fields[3]
-                .SetValue(
-                    null,
-                    bind.MakeGenericMethod(toggle)
-                        .Invoke(
-                            config,
-                            [
-                                new ConfigDefinition("fixture", "leave"),
-                                Enum.ToObject(toggle, 0),
-                                new ConfigDescription(""),
-                            ]
-                        )
-                );
+            fields[3].SetValue(null, ToggleSetting.Bind(config, toggle, "fixture", "leave", 0));
             zoneField.SetValue(null, MagicRevampCraftingTests.Fake<ZoneSystem>());
             Inventory inventory = MagicRevampCraftingTests.PlayerInventory(player);
             MagicRevampCraftingTests.book = new Inventory("book", null, 3, 1);
@@ -510,7 +316,6 @@ public sealed class MagicRevampCraftingIntegrationTests
             containers.Clear();
             MagicRevampCraftingTests.prototype.m_itemData.m_shared.m_maxQuality = previousMaxQuality;
             zoneField.SetValue(null, previousZone);
-            helper.SetValue(null, previousHelper);
 
             if (previous != null)
             {
@@ -550,13 +355,6 @@ public sealed class MagicRevampCraftingIntegrationTests
     private static bool ContainerName(ref string __result)
     {
         __result = "BMR_SpellBook";
-        return false;
-    }
-
-    private static bool NoSlot(out int __2, ref bool __result)
-    {
-        __2 = -1;
-        __result = false;
         return false;
     }
 

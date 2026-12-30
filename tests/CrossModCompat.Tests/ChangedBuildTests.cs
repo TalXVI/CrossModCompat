@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
@@ -12,6 +11,9 @@ public sealed class ChangedBuildTests
 {
     private const string Fixture = "CrossModCompat.Tests.ChangedBuild";
     private const string Game = "assembly_valheim.dll";
+
+    // Doesn't hook anything in the game, so it doesn't care which build that is
+    private const string NoGameCheck = "PlanBuild.Chests";
 
     // Everything a fix was written against. The ones for players only never get this far on a server.
     private static readonly (string Fix, bool PlayersOnly, string[] Files)[] fixes =
@@ -29,6 +31,7 @@ public sealed class ChangedBuildTests
         ("Network.Takeovers", false, []),
         ("NoSmokeStayLit.Leaving", false, ["NoSmokeStayLit.dll"]),
         ("OdinArchitect.Elevators", true, ["OdinArchitect.dll"]),
+        (NoGameCheck, true, ["PlanBuild.dll", "AzuCraftyBoxes.dll"]),
         ("QuickTeleport.BlockedPortals", true, ["QuickTeleport.dll"]),
         ("RuneMagic.IceCopies", false, ["RuneMagic.dll"]),
         ("StarLevelSystem.LovePotion", false, ["StarLevelSystem.dll", "ValheimCommunityPatch.dll"]),
@@ -52,6 +55,8 @@ public sealed class ChangedBuildTests
         [Mods.MyLittleUi] = "MyLittleUI.dll",
         [Mods.NoSmokeStayLit] = "NoSmokeStayLit.dll",
         [Mods.OdinArchitect] = "OdinArchitect.dll",
+        [Mods.PlanBuild] = "PlanBuild.dll",
+        [Mods.CraftyBoxes] = "AzuCraftyBoxes.dll",
         [Mods.QuickTeleport] = "QuickTeleport.dll",
         [Mods.RuneMagic] = "RuneMagic.dll",
         [Mods.StarLevelSystem] = "StarLevelSystem.dll",
@@ -92,8 +97,11 @@ public sealed class ChangedBuildTests
         changed = file;
 
         string[] expected = fixes
-            .Where(fix => (file == Game || fix.Files.Contains(file)) && !(fix.PlayersOnly && Program.IsServer))
-            .Where(fix => fix.Files.All(needed => Find(needed) != null))
+            .Where(fix =>
+                (file == Game ? fix.Fix != NoGameCheck : fix.Files.Contains(file))
+                && !(fix.PlayersOnly && Program.IsServer)
+            )
+            .Where(fix => fix.Files.All(needed => Program.FindPlugin(needed) != null))
             .Select(fix => fix.Fix)
             .ToArray();
 
@@ -105,7 +113,7 @@ public sealed class ChangedBuildTests
         var errors = new List<string>();
         using var _ = LogScope.Capture(error: _ => { });
         CompatibilityInstaller.Install(
-            guid => files.TryGetValue(guid, out string? name) && wanted.Contains(name) ? Load(name) : null,
+            guid => files.TryGetValue(guid, out string? name) && wanted.Contains(name) ? Program.Load(name) : null,
             _ => { },
             _ => { },
             errors.Add
@@ -122,13 +130,6 @@ public sealed class ChangedBuildTests
 
     private static bool Rejects(string error, string fix) =>
         error.StartsWith(fix + ": NOT APPLIED", StringComparison.Ordinal) && error.Contains("build changed");
-
-    private static string? Find(string file) =>
-        Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), file, SearchOption.AllDirectories)
-            .SingleOrDefault();
-
-    private static Assembly Load(string file) => Assembly.LoadFrom(Find(file)!);
 
     private static void Elsewhere(ref string __result)
     {

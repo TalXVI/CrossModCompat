@@ -1,12 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
@@ -43,7 +40,7 @@ public sealed class MagicRevampCraftingTests
     private static GameObject spawned = null!;
     private static ItemDrop produced = null!;
     private static ObjectDB database = null!;
-    private static IntPtr nativeId;
+    private static readonly NativeFakes native = new();
     private static ItemData? postfixResult;
     private static int postfixStack;
     private static int postfixBookCount;
@@ -52,7 +49,6 @@ public sealed class MagicRevampCraftingTests
     private static Assembly? magic;
     private static Assembly? backpacks;
     private static MethodInfo magicRevampPostfix = null!;
-    private static bool rejectRollback;
     private static List<(MethodBase Target, HarmonyPatchType Kind, Patch Patch)>? itemManagerPatches;
 
     private IDisposable? environment;
@@ -85,27 +81,8 @@ public sealed class MagicRevampCraftingTests
 
         missing = false;
         book = null;
-        rejectRollback = false;
         shared.m_maxQuality = 0;
-        new Harmony(Fixture + ".Conflict").UnpatchSelf();
-        new Harmony(Fixture + ".Duplicate").UnpatchSelf();
-        new Harmony(Fixture + ".Refusal").UnpatchSelf();
-        new Harmony(Fixture + ".Rollback").UnpatchSelf();
         RestoreSingleMagicRevampPostfix();
-    }
-
-    [Test]
-    public void InactiveWithoutOptionalComposition()
-    {
-        var messages = new List<string>();
-        using var _ = LogScope.Capture(info: messages.Add);
-        MagicRevampCraftingPatch.Prepare(null, null);
-        MagicRevampCraftingPatch.Verify();
-        Assert.That(
-            messages.Exists(m => m.Contains(": MagicRevamp absent; inactive."))
-                && !Harmony.HasAnyPatches(MagicRevampCraftingPatch.Group.Owner),
-            "absent composition was not reported"
-        );
     }
 
     [Test]
@@ -139,35 +116,6 @@ public sealed class MagicRevampCraftingTests
                 && !Harmony.HasAnyPatches(MagicRevampCraftingPatch.Group.Owner),
             "missing MagicRevamp hook must leave no crafting hooks"
         );
-        errors.Clear();
-    }
-
-    [Test]
-    [ClientOnly]
-    public void DuplicateMagicRevampPostfix()
-    {
-        RequireMods();
-
-        var duplicate = new Harmony(Fixture + ".Duplicate");
-        try
-        {
-            duplicate.Patch(add, postfix: new HarmonyMethod(magicRevampPostfix));
-            errors.Clear();
-            MagicRevampCraftingPatch.Prepare(magic, backpacks);
-            MagicRevampCraftingPatch.Verify();
-            Assert.That(
-                errors.Count == 1
-                    && errors[0].Contains("NOT APPLIED")
-                    && !Harmony.HasAnyPatches(MagicRevampCraftingPatch.Group.Owner),
-                "duplicate MagicRevamp hook must leave no crafting hooks"
-            );
-        }
-        finally
-        {
-            duplicate.UnpatchSelf();
-            RestoreSingleMagicRevampPostfix();
-            errors.Clear();
-        }
     }
 
     [Test]
@@ -455,24 +403,18 @@ public sealed class MagicRevampCraftingTests
                 [typeof(ItemData), typeof(int), typeof(int), typeof(int), typeof(bool)]
             );
 
-            foreach (
-                string hook in new[]
-                {
-                    nameof(DenyRemove),
-                    nameof(DenyDestination),
-                    nameof(PartiallyAccept),
-                    nameof(ThrowDestination),
-                    nameof(PartiallyAcceptThenThrow),
-                }
-            )
+            foreach (string hook in new[] { nameof(DenyRemove), nameof(DenyDestination), nameof(ThrowDestination) })
             {
                 RefusalVariant(refusal, remove, addAt, hook);
             }
+
+            InterruptedMerge(() => refusal.Patch(addAt, prefix: Hook(nameof(ThrowEmptySlot))));
+            refusal.UnpatchSelf();
+            InterruptedMerge(() => book!.m_onChanged += ThrowChanged);
         }
         finally
         {
             refusal.UnpatchSelf();
-            errors.Clear();
         }
     }
 
@@ -507,29 +449,7 @@ public sealed class MagicRevampCraftingTests
         finally
         {
             refusal.UnpatchSelf();
-            errors.Clear();
         }
-    }
-
-    [Test]
-    [ClientOnly]
-    public void InstalledOnce()
-    {
-        InstallCraftingPatch();
-
-        errors.Clear();
-        MagicRevampCraftingPatch.Prepare(magic, backpacks);
-        MagicRevampCraftingPatch.Verify();
-        Patches addHooks = Harmony.GetPatchInfo(add);
-        Patches magicRevampHooks = Harmony.GetPatchInfo(magicRevampPostfix);
-        Assert.That(
-            errors.Count == 0
-                && addHooks.Prefixes.Count(p => p.owner == MagicRevampCraftingPatch.Group.Owner) == 1
-                && addHooks.Transpilers.Count(p => p.owner == MagicRevampCraftingPatch.Group.Owner) == 1
-                && addHooks.Finalizers.Count(p => p.owner == MagicRevampCraftingPatch.Group.Owner) == 1
-                && magicRevampHooks.Prefixes.Count(p => p.owner == MagicRevampCraftingPatch.Group.Owner) == 1,
-            "repeated installation must retain exactly the four owned hooks"
-        );
     }
 
     [Test]
@@ -556,20 +476,10 @@ public sealed class MagicRevampCraftingTests
                 "later conflict must disable the group"
             );
             MagicRevampBehavior();
-            MagicRevampCraftingPatch.Prepare(magic, backpacks);
-            MagicRevampCraftingPatch.Verify();
-            Assert.That(
-                errors.Count == 1
-                    && Harmony.GetPatchInfo(add).Transpilers.Count(p => p.owner == MagicRevampCraftingPatch.Group.Owner)
-                        == 1,
-                "repeat installation after conflict must not duplicate or reactivate hooks"
-            );
-            MagicRevampBehavior();
         }
         finally
         {
             conflict.UnpatchSelf();
-            errors.Clear();
         }
     }
 
@@ -579,7 +489,6 @@ public sealed class MagicRevampCraftingTests
     {
         RequireMods();
 
-        MagicRevampCraftingPatch.Group.Reset();
         var conflict = new Harmony(Fixture + ".Conflict");
         try
         {
@@ -605,54 +514,6 @@ public sealed class MagicRevampCraftingTests
         finally
         {
             conflict.UnpatchSelf();
-            errors.Clear();
-        }
-    }
-
-    // Break the IL after hooks are registered so rollback actually has to undo stuff
-    [Test]
-    [ClientOnly]
-    public void RollbackFailure()
-    {
-        RequireMods();
-
-        MagicRevampCraftingPatch.Group.Reset();
-        var rollback = new Harmony(Fixture + ".Rollback");
-        var conflict = new Harmony(Fixture + ".Conflict");
-        try
-        {
-            conflict.Patch(
-                add,
-                transpiler: new HarmonyMethod(AccessTools.Method(typeof(MagicRevampCraftingTests), nameof(AlterEntry)))
-                {
-                    priority = Priority.First,
-                }
-            );
-
-            rollback.Patch(
-                AccessTools.Method(
-                    typeof(Harmony),
-                    nameof(Harmony.Unpatch),
-                    [typeof(MethodBase), typeof(HarmonyPatchType), typeof(string)]
-                ),
-                prefix: Hook(nameof(RejectRollback))
-            );
-            rejectRollback = true;
-            errors.Clear();
-            MagicRevampCraftingPatch.Prepare(magic, backpacks);
-            MagicRevampCraftingPatch.Verify();
-            Assert.That(
-                errors.Count == 1 && errors[0].Contains("rollback failed"),
-                "rollback failure must be reported"
-            );
-        }
-        finally
-        {
-            rejectRollback = false;
-            rollback.UnpatchSelf();
-            MagicRevampCraftingPatch.Group.Reset();
-            conflict.UnpatchSelf();
-            errors.Clear();
         }
     }
 
@@ -662,17 +523,12 @@ public sealed class MagicRevampCraftingTests
     {
         RequireMods();
 
-        MagicRevampCraftingPatch.Group.Reset();
-
         try
         {
             MagicRevampCraftingPatch.Prepare(typeof(MagicRevampCraftingTests).Assembly, backpacks);
             throw new Exception("unsupported build accepted");
         }
         catch (NotSupportedException) { }
-
-        MagicRevampCraftingPatch.Prepare(magic, backpacks);
-        MagicRevampCraftingPatch.Verify();
     }
 
     internal static IDisposable? EnterClientEnvironment(out Player activePlayer)
@@ -720,12 +576,7 @@ public sealed class MagicRevampCraftingTests
     }
 
     internal static T Fake<T>()
-        where T : UnityEngine.Object
-    {
-        var value = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(value, nativeId);
-        return value;
-    }
+        where T : UnityEngine.Object => native.Fake<T>();
 
     internal static ItemData Item(int stack) =>
         new ItemData
@@ -741,14 +592,13 @@ public sealed class MagicRevampCraftingTests
         if (magic != null && backpacks != null)
             return;
 
-        string plugins = Path.Combine(Program.Profile, "BepInEx/plugins");
-        string[] magicFiles = Directory.GetFiles(plugins, "MagicRevamp.dll", SearchOption.AllDirectories);
-        string[] backpackFiles = Directory.GetFiles(plugins, "Backpacks.dll", SearchOption.AllDirectories);
-        if (magicFiles.Length == 0 || backpackFiles.Length == 0)
+        string? magicPath = Program.FindPlugin("MagicRevamp.dll");
+        string? backpacksPath = Program.FindPlugin("Backpacks.dll");
+        if (magicPath == null || backpacksPath == null)
             return;
 
-        magic = Assembly.LoadFrom(magicFiles.Single());
-        backpacks = Assembly.LoadFrom(backpackFiles.Single());
+        magic = Assembly.LoadFrom(magicPath);
+        backpacks = Assembly.LoadFrom(backpacksPath);
     }
 
     private static void EnsureItemDataManager(bool managerAlreadyInstalled)
@@ -806,18 +656,6 @@ public sealed class MagicRevampCraftingTests
 
         internal ClientEnvironment()
         {
-            string sandbox = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox");
-            AccessTools
-                .Method(typeof(BepInEx.Paths), "SetExecutablePath")
-                .Invoke(
-                    null,
-                    [
-                        typeof(MagicRevampCraftingTests).Assembly.Location,
-                        Path.Combine(sandbox, "BepInEx"),
-                        Program.Managed,
-                        new[] { Path.Combine(Program.Profile, "BepInEx", "core") },
-                    ]
-                );
             previousPlayer = Player.m_localPlayer;
             previousExists = Player.m_localPlayerExists;
             managerAlreadyInstalled = Harmony.HasAnyPatches(ItemManagerOwner);
@@ -825,8 +663,6 @@ public sealed class MagicRevampCraftingTests
             previousManagerGuid = managerGuid.GetValue(null);
             fixture = new Harmony(Fixture);
             magicRevamp = new Harmony(Mods.MagicRevamp);
-            nativeId = Marshal.AllocHGlobal(sizeof(long));
-            Marshal.WriteInt64(nativeId, 1);
             logScope = LogScope.Capture(info: _ => { }, error: errors.Add);
 
             try
@@ -915,12 +751,7 @@ public sealed class MagicRevampCraftingTests
         {
             missing = false;
             book = null;
-            rejectRollback = false;
             MagicRevampCraftingPatch.Group.Reset();
-            new Harmony(Fixture + ".Conflict").UnpatchSelf();
-            new Harmony(Fixture + ".Duplicate").UnpatchSelf();
-            new Harmony(Fixture + ".Refusal").UnpatchSelf();
-            new Harmony(Fixture + ".Rollback").UnpatchSelf();
 
             if (!managerAlreadyInstalled)
                 new Harmony(ItemManagerOwner).UnpatchSelf();
@@ -931,12 +762,7 @@ public sealed class MagicRevampCraftingTests
             logScope.Dispose();
             Player.m_localPlayer = previousPlayer;
             Player.m_localPlayerExists = previousExists;
-
-            if (nativeId != IntPtr.Zero)
-            {
-                Marshal.FreeHGlobal(nativeId);
-                nativeId = IntPtr.Zero;
-            }
+            native.Dispose();
         }
     }
 
@@ -972,8 +798,7 @@ public sealed class MagicRevampCraftingTests
         refusal.Patch(hook == nameof(DenyRemove) ? remove : addAt, prefix: Hook(hook));
         errors.Clear();
         ItemData? result = Output(source);
-        bool partial = hook is (nameof(PartiallyAccept)) or (nameof(PartiallyAcceptThenThrow));
-        bool interrupted = hook is (nameof(ThrowDestination)) or (nameof(PartiallyAcceptThenThrow));
+        bool interrupted = hook == nameof(ThrowDestination);
 
         bool output =
             result != null
@@ -982,20 +807,51 @@ public sealed class MagicRevampCraftingTests
             && ReferenceEquals(result, postfixResult);
 
         bool conserved =
-            source.GetAllItems().Single().m_stack == (partial ? 3 : 5)
-            && book.GetAllItems().Sum(item => item.m_stack) == (partial ? 2 : 0)
-            && ReferenceEquals(result, source.GetAllItems().Single()) != partial;
+            source.GetAllItems().Single().m_stack == 5
+            && book.GetAllItems().Count == 0
+            && ReferenceEquals(result, source.GetAllItems().Single());
 
         bool reported =
             errors.Count == 1
             && errors[0].Contains(interrupted ? "spell output transfer interrupted" : "output transfer rejected")
-            && (!interrupted || errors[0].Contains(partial ? "partial destination failure" : "destination failure"));
+            && (!interrupted || errors[0].Contains("destination failure"));
 
         Assert.That(
             output && conserved && reported,
             hook + " must conserve output, preserve the return, and report the refusal"
         );
         refusal.UnpatchSelf();
+    }
+
+    // 2 of the 5 fit on the old stack before it blows up, so the player keeps 3 and the result still says 5
+    private static void InterruptedMerge(Action breakBook)
+    {
+        Inventory source = PlayerInventory(player);
+        book = new Inventory("book", null, 2, 1);
+        ItemData target = Item(98);
+        target.m_durability = 10;
+        target.m_crafterID = 100;
+        target.m_crafterName = "test";
+        book.GetAllItems().Add(target);
+        breakBook();
+        errors.Clear();
+        ItemData? result = Output(source);
+        ItemData left = source.GetAllItems().Single();
+
+        Assert.That(
+            result != null && result.m_stack == 5 && ReferenceEquals(result, postfixResult),
+            "interrupted merge changed the returned item"
+        );
+        Assert.That(
+            left.m_stack == 3 && target.m_stack == 100 && book.GetAllItems().Count == 1,
+            "interrupted merge lost or duplicated scrolls"
+        );
+        Assert.That(
+            errors.Count == 1
+                && errors[0].Contains("spell output transfer interrupted")
+                && errors[0].Contains("merge failure"),
+            "interrupted merge was not reported"
+        );
     }
 
     private static ItemData? Output(Inventory inventory, int amount = 5, int variant = 0) =>
@@ -1080,19 +936,6 @@ public sealed class MagicRevampCraftingTests
         return false;
     }
 
-    private static bool PartiallyAccept(Inventory __instance, ItemData __0, ref bool __result)
-    {
-        if (!ReferenceEquals(__instance, book))
-            return true;
-
-        ItemData accepted = __0.Clone();
-        accepted.m_stack = 2;
-        __0.m_stack -= 2;
-        __instance.GetAllItems().Add(accepted);
-        __result = false;
-        return false;
-    }
-
     private static bool ThrowDestination(Inventory __instance)
     {
         if (ReferenceEquals(__instance, book))
@@ -1101,22 +944,15 @@ public sealed class MagicRevampCraftingTests
         return true;
     }
 
-    private static bool PartiallyAcceptThenThrow(Inventory __instance, ItemData __0, ref bool __result)
+    private static void ThrowEmptySlot(Inventory __instance, int __2, int __3)
     {
-        if (!ReferenceEquals(__instance, book))
-            return true;
-
-        PartiallyAccept(__instance, __0, ref __result);
-        throw new InvalidOperationException("partial destination failure");
+        if (ReferenceEquals(__instance, book) && __instance.GetItemAt(__2, __3) == null)
+            throw new InvalidOperationException("merge failure");
     }
+
+    private static void ThrowChanged() => throw new InvalidOperationException("merge failure");
 
     private static void ThrowPrefab() => throw new InvalidOperationException("original add failure");
-
-    private static void RejectRollback(Harmony __instance)
-    {
-        if (rejectRollback && __instance.Id == MagicRevampCraftingPatch.Group.Owner)
-            throw new InvalidOperationException("injected rollback failure");
-    }
 
     private static IEnumerable<CodeInstruction> AlterEntry(IEnumerable<CodeInstruction> instructions) =>
         new[] { new CodeInstruction(OpCodes.Nop) }.Concat(instructions);

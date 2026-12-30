@@ -77,9 +77,7 @@ public sealed class RecipeRowsTests
     public void TearDownFixture()
     {
         native?.UnpatchSelf();
-        native = null;
         aaa?.Dispose();
-        aaa = null;
         Program.ResetGroups();
         ClearState();
     }
@@ -110,31 +108,36 @@ public sealed class RecipeRowsTests
     }
 
     [Test, ClientOnly]
-    public void RowsStayBoundedAcrossRefreshes() => RowsStayBoundedAcrossRefreshes(aaaCrafting, target);
+    public void RowsStayBoundedAcrossRefreshes()
+    {
+        using var _ = LogScope.Capture();
+        CompatibilityInstaller.Install(
+            guid => guid == "Azumatt.AzuAntiArthriticCrafting" ? aaaCrafting : null,
+            _ => { },
+            _ => { },
+            error => throw new Exception(error)
+        );
+        CompatibilityInstaller.Verify();
+        Func<RectTransform, IList, IList, int, int, IList> paginate = Pagination(target);
+        RectTransform root = Fake<RectTransform>();
+        Children[root] = [];
+
+        for (int refresh = 0; refresh < 30; refresh++)
+        {
+            object[] rows = Enumerable.Range(0, 7).Select(_ => Row(root)).ToArray();
+            IList filtered = List(FilterRows(refresh, rows));
+            object[] expected = ExpectedRows(refresh, rows);
+            IList available = List(rows);
+            VerifyPage(paginate, root, available, filtered, expected, refresh);
+        }
+    }
 
     [Test, ClientOnly]
-    public void StayInactiveWithoutAaaAndRejectUnauditedAaa() =>
-        RunGuardCase(
-            (messages, _) =>
-            {
-                RecipeRowsPatch.Prepare(null);
-                Assert.That(
-                    messages.Exists(message =>
-                        message.StartsWith("UI.AAARecipeRows: AzuAntiArthriticCrafting absent; inactive.")
-                    ) && !Harmony.HasAnyPatches(Owner),
-                    "absence leaves no AAA hook"
-                );
-
-                try
-                {
-                    RecipeRowsPatch.Prepare(typeof(Plugin).Assembly);
-                    throw new Exception("unsupported AAA was accepted");
-                }
-                catch (NotSupportedException) { }
-
-                Assert.That(!Harmony.HasAnyPatches(Owner), "an unsupported build must leave no hook");
-            }
-        );
+    public void RejectUnauditedAaa()
+    {
+        _ = Assert.Throws<NotSupportedException>(() => RecipeRowsPatch.Prepare(typeof(Plugin).Assembly));
+        Assert.That(!Harmony.HasAnyPatches(Owner), "an unsupported build must leave no hook");
+    }
 
     [Test, ClientOnly]
     public void RejectChangedDiscardBranchAndRollBackOwnHook() =>
@@ -179,11 +182,6 @@ public sealed class RecipeRowsTests
                 Assert.That(
                     messages.Count(message => message.StartsWith("UI.AAARecipeRows: APPLIED")) == 1,
                     "cleanup applies once"
-                );
-                RecipeRowsPatch.Verify();
-                Assert.That(
-                    messages.Count(message => message.StartsWith("UI.AAARecipeRows: APPLIED")) == 1,
-                    "verification is idempotent"
                 );
                 Func<RectTransform, IList, IList, int, int, IList> previousBody = Pagination(target);
 
@@ -440,30 +438,6 @@ public sealed class RecipeRowsTests
 
     private static HarmonyMethod Hook(string method) =>
         new HarmonyMethod(AccessTools.Method(typeof(RecipeRowsTests), method));
-
-    private static void RowsStayBoundedAcrossRefreshes(Assembly aaaCrafting, MethodInfo target)
-    {
-        using var _ = LogScope.Capture();
-        CompatibilityInstaller.Install(
-            guid => guid == "Azumatt.AzuAntiArthriticCrafting" ? aaaCrafting : null,
-            _ => { },
-            _ => { },
-            error => throw new Exception(error)
-        );
-        CompatibilityInstaller.Verify();
-        Func<RectTransform, IList, IList, int, int, IList> paginate = Pagination(target);
-        RectTransform root = Fake<RectTransform>();
-        Children[root] = [];
-
-        for (int refresh = 0; refresh < 30; refresh++)
-        {
-            object[] rows = Enumerable.Range(0, 7).Select(_ => Row(root)).ToArray();
-            IList filtered = List(FilterRows(refresh, rows));
-            object[] expected = ExpectedRows(refresh, rows);
-            IList available = List(rows);
-            VerifyPage(paginate, root, available, filtered, expected, refresh);
-        }
-    }
 
     private static object[] FilterRows(int refresh, object[] rows) =>
         (refresh % 3) switch

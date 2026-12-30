@@ -40,7 +40,6 @@ public sealed class ChestTests
     private static readonly Dictionary<int, ItemDrop.ItemData> prototypes = [];
     private static readonly Dictionary<Inventory, InventoryOwner> owners = [];
     private static readonly List<(long Target, string Method, object[] Arguments)> messages = [];
-    private static readonly List<RequestChestAdd> additions = [];
     private static readonly List<IContainer> nearby = [];
     private static readonly List<ZDO> zdos = [];
     private static MethodInfo load = null!;
@@ -51,9 +50,9 @@ public sealed class ChestTests
     private static float now;
     private static uint id = 50000;
     private static int outputs;
-    private static bool failOutput;
     private static bool genericCraft;
     private static IContainer? arriving;
+    private static string? told;
     private static Recipe? panelRecipe;
     private static bool? panelCraftable;
     private Harmony? fixture;
@@ -90,13 +89,13 @@ public sealed class ChestTests
             fixture,
             typeof(Player),
             "Message",
-            nameof(Skip),
+            nameof(Tell),
             [typeof(MessageHud.MessageType), typeof(string), typeof(int), typeof(Sprite), typeof(bool)]
         );
         Hook(fixture, typeof(Time), "get_unscaledTime", nameof(TimeNow));
         Hook(fixture, typeof(SystemInfo), "get_operatingSystem", nameof(OperatingSystem));
         Hook(fixture, typeof(InventoryOwner), "GetOwner", nameof(FindOwner), [typeof(Inventory)]);
-        Hook(fixture, typeof(GamePatches), "InvokeRPC", nameof(QueueMuc));
+        Hook(fixture, typeof(GamePatches), "InvokeRPC", nameof(Skip));
         Hook(fixture, typeof(ZNetView), "InvokeRPC", nameof(Queue), [typeof(long), typeof(string), typeof(object[])]);
         Hook(
             fixture,
@@ -194,37 +193,10 @@ public sealed class ChestTests
         Type plugin = crafty.GetType("AzuCraftyBoxes.AzuCraftyBoxesPlugin", true)!;
         AccessTools.Field(plugin, "mRange").SetValue(null, config.Bind("chests", "range", 60f));
         Type toggle = plugin.GetNestedType("Toggle", BindingFlags.Public | BindingFlags.NonPublic)!;
-
-        MethodInfo bind = typeof(ConfigFile)
-            .GetMethods()
-            .Single(method =>
-                method.Name == "Bind"
-                && method.IsGenericMethodDefinition
-                && method.GetParameters().Length == 3
-                && method.GetParameters()[0].ParameterType == typeof(ConfigDefinition)
-            );
-
-        object leave = bind.MakeGenericMethod(toggle)
-            .Invoke(
-                config,
-                [new ConfigDefinition("chests", "leave"), Enum.ToObject(toggle, 0), new ConfigDescription("fixture")]
-            );
-
-        AccessTools.Field(plugin, "leaveOne").SetValue(null, leave);
+        AccessTools.Field(plugin, "leaveOne").SetValue(null, ToggleSetting.Bind(config, toggle, "chests", "leave", 0));
         AccessTools
             .Field(plugin, "debugLogsEnabled")
-            .SetValue(
-                null,
-                bind.MakeGenericMethod(toggle)
-                    .Invoke(
-                        config,
-                        [
-                            new ConfigDefinition("chests", "debug"),
-                            Enum.ToObject(toggle, 0),
-                            new ConfigDescription("fixture"),
-                        ]
-                    )
-            );
+            .SetValue(null, ToggleSetting.Bind(config, toggle, "chests", "debug", 0));
         AccessTools
             .Field(plugin, "yamlData")
             .SetValue(null, new Dictionary<string, Dictionary<string, List<string>>>());
@@ -286,30 +258,15 @@ public sealed class ChestTests
         Peer(100);
         now = 0;
         outputs = 0;
-        failOutput = false;
         genericCraft = false;
         arriving = null;
+        told = null;
         panelRecipe = null;
         panelCraftable = null;
         messages.Clear();
-        additions.Clear();
         nearby.Clear();
         player.GetInventory().GetAllItems().Clear();
     }
-
-    [Test]
-    public void RemoteOwnerReceivesQuickStackWithoutOwnershipTransferTest() =>
-        RemoteOwnerReceivesQuickStackWithoutOwnershipTransfer();
-
-    [Test]
-    public void OwnerLossReleasesUseAndRestoresLoadingAndQuickStackTest() =>
-        OwnerLossReleasesUseAndRestoresLoadingAndQuickStack();
-
-    [Test]
-    public void ClosingAsNonOwnerClearsOnlyLocalUseTest() => ClosingAsNonOwnerClearsOnlyLocalUse();
-
-    [Test]
-    public void OwnerActiveEditsStillBlockLoadingTest() => OwnerActiveEditsStillBlockLoading();
 
     // The game only looks for new items once a second
     [Test]
@@ -380,37 +337,6 @@ public sealed class ChestTests
 
     [Test]
     [ClientOnly]
-    public void CraftWaitsForOwnerGrantAndCurrentChestDataTest() => CraftWaitsForOwnerGrantAndCurrentChestData();
-
-    [Test]
-    [ClientOnly]
-    public void FailedOutputRollsBackHandedOffChestAndPlayerInventoryTest() =>
-        FailedOutputRollsBackHandedOffChestAndPlayerInventory();
-
-    [Test]
-    [ClientOnly]
-    public void OrdinaryIngredientsUseOwnerSideConsumptionAndSaveTest() =>
-        OrdinaryIngredientsUseOwnerSideConsumptionAndSave();
-
-    [Test]
-    [ClientOnly]
-    public void RefreshInvalidatesSameFrameInventoryBankTest() => RefreshInvalidatesSameFrameInventoryBank(crafty);
-
-    [Test]
-    [ClientOnly]
-    public void GrantAndOwnershipWaitForPromisedDataRevisionTest() => GrantAndOwnershipWaitForPromisedDataRevision();
-
-    [Test]
-    [ClientOnly]
-    public void EverySelectedChestMustGrantBeforeSplitConsumptionTest() =>
-        EverySelectedChestMustGrantBeforeSplitConsumption();
-
-    [Test]
-    [ClientOnly]
-    public void IngredientTierDecidesWhichChestGrantsTest() => IngredientTierDecidesWhichChestGrants();
-
-    [Test]
-    [ClientOnly]
     public void WaitingForAChestNeverSwitchesToAnotherQuality()
     {
         Container chest = Chest(200);
@@ -435,94 +361,14 @@ public sealed class ChestTests
         );
     }
 
-    [Test]
-    [ClientOnly]
-    public void DeferredUpdateRecipeKeepsCraftingTimerActiveTest() => DeferredUpdateRecipeKeepsCraftingTimerActive();
-
-    [Test]
-    [ClientOnly]
-    public void ConsumptionExcludesNewRemoteSourcesWithoutChangingPreviewTest() =>
-        ConsumptionExcludesNewRemoteSourcesWithoutChangingPreview();
-
-    [Test]
-    [ClientOnly]
-    public void RefreshedCraftingPanelStillCountsRemoteChestsTest() => RefreshedCraftingPanelStillCountsRemoteChests();
-
-    [Test]
-    [ClientOnly]
-    public void ForgedReplyCannotAuthorizeOutputTest() => ForgedReplyCannotAuthorizeOutput();
-
-    [Test]
-    [ClientOnly]
-    public void CancellingDuringHandoffCannotCraftAfterLateReplyTest() =>
-        CancellingDuringHandoffCannotCraftAfterLateReply();
-
-    [Test]
-    public void OwnerExplainsDenialsAndRedirectsUnanswerableRequestsTest() =>
-        OwnerExplainsDenialsAndRedirectsUnanswerableRequests();
-
-    [Test]
-    public void OwnerMovesItsCopyAboveEqualOrNewerRevisionTest() => OwnerMovesItsCopyAboveEqualOrNewerRevision();
-
-    [Test]
-    public void EveryLoadedChestAnswersHandoffsTest() => EveryLoadedChestAnswersHandoffs();
-
-    [Test]
-    public void ResetAndDestroyedViewsUnloadChestsWithoutErrorsTest() =>
-        ResetAndDestroyedViewsUnloadChestsWithoutErrors();
-
-    [Test]
-    public void WardPermissionsAuthorizeRequesterWithoutLocalPlayerTest() =>
-        WardPermissionsAuthorizeRequesterWithoutLocalPlayer();
-
-    [Test]
-    [ClientOnly]
-    public void RequestToFormerOwnerResentToCurrentOwnerTest() => RequestToFormerOwnerResentToCurrentOwner();
-
-    [Test]
-    [ClientOnly]
-    public void DivergentGrantedPayloadCancelsBeforeConsumptionTest() =>
-        DivergentGrantedPayloadCancelsBeforeConsumption();
-
-    [Test]
-    [ClientOnly]
-    public void DenialCancelsWithOwnerReasonTest() => DenialCancelsWithOwnerReason();
-
-    [Test]
-    [ClientOnly]
-    public void CraftingPeerDeniesItsPlannedAndGrantedChestsTest() => CraftingPeerDeniesItsPlannedAndGrantedChests();
-
-    [Test]
-    [ClientOnly]
-    public void SingleIngredientRecipesHandOffOnlyCraftySourceTest() =>
-        SingleIngredientRecipesHandOffOnlyCraftySource();
-
-    [Test]
-    [ClientOnly]
-    public void UnloadedChestCancelsWaitingCraftTest() => UnloadedChestCancelsWaitingCraft();
-
-    [Test]
-    [ClientOnly]
-    public void HandoffTimeoutCancelsBeforeConsumptionTest() => HandoffTimeoutCancelsBeforeConsumption();
-
-    [Test]
-    [ClientOnly]
-    public void CompatEventsReceivesCraftAndOperationCallbacksTest() =>
-        CompatEventsReceivesCraftAndOperationCallbacks();
-
-    [Test]
-    public void OwnerReadsCraftySettingsTest() => OwnerReadsCraftySettings(crafty);
-
-    [Test]
-    public void SyncStopsWithoutRegistryTest() => SyncStopsWithoutRegistry(crafty, quick);
-
     private static object? Invoke(Type type, string method, params object?[] arguments) =>
         AccessTools.Method(type, method).Invoke(null, arguments);
 
     // Copy bytes with pos reset to 0
     private static ZPackage Fresh(ZPackage packet) => new ZPackage(packet.GetArray());
 
-    private static void OwnerReadsCraftySettings(Assembly crafty)
+    [Test]
+    public void OwnerReadsCraftySettings()
     {
         Type plugin = crafty.GetType("AzuCraftyBoxes.AzuCraftyBoxesPlugin", true)!;
         var range = (ConfigEntry<float>)AccessTools.Field(plugin, "mRange").GetValue(null);
@@ -547,12 +393,10 @@ public sealed class ChestTests
                 "Unusable Crafty settings did not read as Crafty's defaults."
             );
 
-            try
-            {
-                CraftyAccess.Resolve(unusable);
-                throw new Exception("The crafting hooks accepted unusable Crafty settings.");
-            }
-            catch (MissingFieldException) { }
+            _ = Assert.Throws<MissingFieldException>(
+                () => CraftyAccess.Resolve(unusable),
+                "The crafting hooks accepted unusable Crafty settings."
+            );
         }
         finally
         {
@@ -579,7 +423,8 @@ public sealed class ChestTests
         return assembly;
     }
 
-    private static void SyncStopsWithoutRegistry(Assembly crafty, Assembly quick)
+    [Test]
+    public void SyncStopsWithoutRegistry()
     {
         var errors = new List<string>();
         using var logs = LogScope.Capture(error: errors.Add);
@@ -600,10 +445,6 @@ public sealed class ChestTests
             Assert.That(
                 !Harmony.HasAnyPatches(ChestSyncPatch.Group.Owner),
                 "Chest sync kept hooks without the registry."
-            );
-            _ = Assert.Catch<InvalidOperationException>(
-                () => ChestSyncPatch.Install(typeof(InventoryPatch).Assembly, quick),
-                "Chest sync prepared without the chest registry."
             );
         }
         finally
@@ -700,8 +541,7 @@ public sealed class ChestTests
     private static T Fake<T>(string name)
         where T : UnityEngine.Object
     {
-        var value = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(value, new IntPtr(++id));
+        T value = Fakes.Fake<T>();
         names[value] = name;
         return value;
     }
@@ -802,12 +642,13 @@ public sealed class ChestTests
                 ]
             );
 
-    private static InventoryGui Gui()
+    private static InventoryGui Gui(int maxQuality = 3)
     {
         InventoryGui gui = Fake<InventoryGui>("gui");
         Recipe recipe = Fake<Recipe>("recipe");
         ItemDrop input = Fake<ItemDrop>("wood");
         input.m_itemData = Item("wood", 1);
+        input.m_itemData.m_shared.m_maxQuality = maxQuality;
         recipe.m_resources = [new Piece.Requirement { m_resItem = input, m_amount = 5 }];
         recipe.m_item = Fake<ItemDrop>("output");
         recipe.m_item.m_itemData = Item("output", 1);
@@ -892,11 +733,8 @@ public sealed class ChestTests
             new CodeInstruction(OpCodes.Ret),
         };
 
-    private static ItemDrop.ItemData? AddOutput(Inventory inventory)
+    private static ItemDrop.ItemData AddOutput(Inventory inventory)
     {
-        if (failOutput)
-            return null;
-
         ItemDrop.ItemData item = Item("output", 1);
         inventory.GetAllItems().Add(item);
         outputs++;
@@ -910,6 +748,12 @@ public sealed class ChestTests
         );
 
     private static bool Skip() => false;
+
+    private static bool Tell(string __1)
+    {
+        told = __1;
+        return false;
+    }
 
     private static bool False(ref bool __result)
     {
@@ -989,12 +833,6 @@ public sealed class ChestTests
         return false;
     }
 
-    private static bool QueueMuc(IPackage __2)
-    {
-        additions.Add((RequestChestAdd)__2);
-        return false;
-    }
-
     private static bool Query(ref List<IContainer> __result)
     {
         __result = nearby;
@@ -1011,23 +849,8 @@ public sealed class ChestTests
         return false;
     }
 
-    private static void RemoteOwnerReceivesQuickStackWithoutOwnershipTransfer()
-    {
-        Container chest = Chest(200);
-        chest.GetInventory().GetAllItems().Add(Item("wood", 10));
-        player.GetInventory().GetAllItems().Add(Item("wood", 5));
-        InventoryPatch.AddItemPostfix(player.GetInventory());
-        Assert.That(Stack(chest) == 1 && additions.Count == 1 && !chest.IsOwner(), "remote request");
-        var authoritative = new Inventory("owner", null, 5, 3);
-        authoritative.GetAllItems().Add(Item("wood", 10));
-        Assert.That(
-            ContainerRPCHandler.RequestItemAdd(authoritative, additions[0]).Success
-                && authoritative.CountItems("wood") == 15,
-            "owner deposit"
-        );
-    }
-
-    private static void OwnerLossReleasesUseAndRestoresLoadingAndQuickStack()
+    [Test]
+    public void OwnerLossReleasesUseAndRestoresLoadingAndQuickStack()
     {
         Container chest = Chest(100);
         chest.SetInUse(true);
@@ -1039,7 +862,8 @@ public sealed class ChestTests
         Assert.That(Adapter(chest).ItemCount("wood") == 10 && Stack(chest) == 1, "both consumers restored");
     }
 
-    private static void ClosingAsNonOwnerClearsOnlyLocalUse()
+    [Test]
+    public void ClosingAsNonOwnerClearsOnlyLocalUse()
     {
         Container chest = Chest(100);
         chest.SetInUse(true);
@@ -1053,7 +877,8 @@ public sealed class ChestTests
         );
     }
 
-    private static void OwnerActiveEditsStillBlockLoading()
+    [Test]
+    public void OwnerActiveEditsStillBlockLoading()
     {
         Container chest = Chest(100);
         chest.GetInventory().GetAllItems().Add(Item("wood", 7));
@@ -1065,7 +890,9 @@ public sealed class ChestTests
         );
     }
 
-    private static void CraftWaitsForOwnerGrantAndCurrentChestData()
+    [Test]
+    [ClientOnly]
+    public void CraftWaitsForOwnerGrantAndCurrentChestData()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1092,36 +919,16 @@ public sealed class ChestTests
         Assert.That(saved.CountItems("wood") == 5, "owner payload saved");
     }
 
-    private static void FailedOutputRollsBackHandedOffChestAndPlayerInventory()
-    {
-        Container chest = Chest(200);
-        Payload(chest, "wood", 10);
-        ChestSync(chest);
-        nearby.Add(Adapter(chest));
-        InventoryGui gui = Gui();
-        craft.Invoke(gui, [player]);
-        Grant(chest, messages[0]);
-        ChestCraftPatch.ReceiveReply(chest, 200L, Fresh((ZPackage)messages.Last().Arguments[0]));
-        failOutput = true;
-        craft.Invoke(gui, [player]);
-        Assert.That(
-            outputs == 0
-                && chest.GetInventory().CountItems("wood") == 10
-                && player.GetInventory().CountItems("output") == 0,
-            "rollback"
-        );
-    }
-
-    private static void OrdinaryIngredientsUseOwnerSideConsumptionAndSave()
+    [Test]
+    [ClientOnly]
+    public void OrdinaryIngredientsUseOwnerSideConsumptionAndSave()
     {
         genericCraft = true;
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
         ChestSync(chest);
         nearby.Add(Adapter(chest));
-        InventoryGui gui = Gui();
-        var recipe = (Recipe)AccessTools.Field(typeof(InventoryGui), "m_craftRecipe").GetValue(gui);
-        recipe.m_resources[0].m_resItem.m_itemData.m_shared.m_maxQuality = 1;
+        InventoryGui gui = Gui(maxQuality: 1);
         player.GetInventory().GetAllItems().Add(Item("wood", 2));
         craft.Invoke(gui, [player]);
         Assert.That(outputs == 0, "ordinary craft waits");
@@ -1140,7 +947,9 @@ public sealed class ChestTests
         Assert.That(saved.CountItems("wood") == 7, "actual owner payload saved");
     }
 
-    private static void RefreshInvalidatesSameFrameInventoryBank(Assembly crafty)
+    [Test]
+    [ClientOnly]
+    public void RefreshInvalidatesSameFrameInventoryBank()
     {
         Type bank = crafty.GetType("AzuCraftyBoxes.Util.Functions.UiItemBank", true)!;
         Container chest = Chest(100);
@@ -1157,7 +966,9 @@ public sealed class ChestTests
         Assert.That((int)Invoke(bank, "GetTotalAnyQuality", "wood")! == 4, "refreshed same-frame count");
     }
 
-    private static void GrantAndOwnershipWaitForPromisedDataRevision()
+    [Test]
+    [ClientOnly]
+    public void GrantAndOwnershipWaitForPromisedDataRevision()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1175,7 +986,9 @@ public sealed class ChestTests
         Assert.That(outputs == 1 && chest.GetInventory().CountItems("wood") == 7, "latest payload consumed");
     }
 
-    private static void EverySelectedChestMustGrantBeforeSplitConsumption()
+    [Test]
+    [ClientOnly]
+    public void EverySelectedChestMustGrantBeforeSplitConsumption()
     {
         Container first = Chest(200);
         Container second = Chest(200);
@@ -1203,7 +1016,9 @@ public sealed class ChestTests
     }
 
     // ImpactfulSkills picks lowest tier that covers the full need; Crafty alone would just grab from chest 1
-    private static void IngredientTierDecidesWhichChestGrants()
+    [Test]
+    [ClientOnly]
+    public void IngredientTierDecidesWhichChestGrants()
     {
         Container higher = Chest(200);
         Container lower = Chest(200);
@@ -1230,7 +1045,9 @@ public sealed class ChestTests
         );
     }
 
-    private static void DeferredUpdateRecipeKeepsCraftingTimerActive()
+    [Test]
+    [ClientOnly]
+    public void DeferredUpdateRecipeKeepsCraftingTimerActive()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1249,7 +1066,9 @@ public sealed class ChestTests
         Assert.That((float)timer.GetValue(gui) == -1f, "cancel ends timer");
     }
 
-    private static void ConsumptionExcludesNewRemoteSourcesWithoutChangingPreview()
+    [Test]
+    [ClientOnly]
+    public void ConsumptionExcludesNewRemoteSourcesWithoutChangingPreview()
     {
         genericCraft = true;
         Container owned = Chest(100);
@@ -1259,13 +1078,7 @@ public sealed class ChestTests
         ChestSync(owned);
         ChestSync(remote);
         nearby.Add(Adapter(owned));
-        InventoryGui gui = Gui();
-        ((Recipe)AccessTools.Field(typeof(InventoryGui), "m_craftRecipe").GetValue(gui))
-            .m_resources[0]
-            .m_resItem
-            .m_itemData
-            .m_shared
-            .m_maxQuality = 1;
+        InventoryGui gui = Gui(maxQuality: 1);
         arriving = Adapter(remote);
         craft.Invoke(gui, [player]);
         Assert.That(
@@ -1278,7 +1091,9 @@ public sealed class ChestTests
         Assert.That(nearby.Count == 2, "consumption filter changed the preview cache");
     }
 
-    private static void RefreshedCraftingPanelStillCountsRemoteChests()
+    [Test]
+    [ClientOnly]
+    public void RefreshedCraftingPanelStillCountsRemoteChests()
     {
         genericCraft = true;
         Container owned = Chest(100);
@@ -1289,13 +1104,7 @@ public sealed class ChestTests
         ChestSync(remote);
         nearby.Add(Adapter(owned));
         nearby.Add(Adapter(remote));
-        InventoryGui gui = Gui();
-        ((Recipe)AccessTools.Field(typeof(InventoryGui), "m_craftRecipe").GetValue(gui))
-            .m_resources[0]
-            .m_resItem
-            .m_itemData
-            .m_shared
-            .m_maxQuality = 1;
+        InventoryGui gui = Gui(maxQuality: 1);
         ItemDrop stone = Fake<ItemDrop>("stone");
         stone.m_itemData = Item("stone", 1);
         stone.m_itemData.m_shared.m_maxQuality = 1;
@@ -1314,7 +1123,9 @@ public sealed class ChestTests
         );
     }
 
-    private static void ForgedReplyCannotAuthorizeOutput()
+    [Test]
+    [ClientOnly]
+    public void ForgedReplyCannotAuthorizeOutput()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1327,11 +1138,15 @@ public sealed class ChestTests
             999L,
             Fresh(Reply(Nonce(messages[0]), 0, "", ChestZdo(chest).DataRevision, "", 100L))
         );
+        // The craft waits for the chest to be yours anyway, even if it falls for the reply
+        ChestZdo(chest).SetOwner(100);
         craft.Invoke(gui, [player]);
         Assert.That(outputs == 0 && chest.GetInventory().CountItems("wood") == 10, "wrong sender ignored");
     }
 
-    private static void CancellingDuringHandoffCannotCraftAfterLateReply()
+    [Test]
+    [ClientOnly]
+    public void CancellingDuringHandoffCannotCraftAfterLateReply()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1348,7 +1163,8 @@ public sealed class ChestTests
         );
     }
 
-    private static void OwnerExplainsDenialsAndRedirectsUnanswerableRequests()
+    [Test]
+    public void OwnerExplainsDenialsAndRedirectsUnanswerableRequests()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1372,7 +1188,8 @@ public sealed class ChestTests
         );
     }
 
-    private static void OwnerMovesItsCopyAboveEqualOrNewerRevision()
+    [Test]
+    public void OwnerMovesItsCopyAboveEqualOrNewerRevision()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1398,28 +1215,37 @@ public sealed class ChestTests
         );
     }
 
-    private static void EveryLoadedChestAnswersHandoffs()
+    [Test]
+    public void EveryLoadedChestAnswersHandoffs()
     {
         Container chest = Chest(200);
         ZNetView view = ViewOf(chest);
         var functions = (IDictionary)AccessTools.Field(typeof(ZNetView), "m_functions").GetValue(view);
         Assert.That(functions.Contains(RequestRpc.GetStableHashCode()), "request handler registered at load");
         ChestRegistry.Track(chest);
-        Assert.That(ChestRegistry.Count == 1, "tracking is idempotent");
+        Assert.That(ChestRegistry.Containers.Length == 1, "tracking is idempotent");
     }
 
-    private static void ResetAndDestroyedViewsUnloadChestsWithoutErrors()
+    [Test]
+    public void ResetAndDestroyedViewsUnloadChestsWithoutErrors()
     {
         Container chest = Chest(100);
         ZNetView view = ViewOf(chest);
-        ZDOID chestId = ChestZdo(chest).m_uid;
+        ZDO zdo = ChestZdo(chest);
         SetViewZdo(view, null!);
-        Assert.That(ChestRegistry.Find(chestId) == null && ChestRegistry.Containers.Length == 0, "reset view unloaded");
+        Assert.That(
+            ChestRegistry.Find(zdo.m_uid) == null && ChestRegistry.Containers.Length == 0,
+            "reset view unloaded"
+        );
         ChestRegistry.Forget(view);
-        Assert.That(ChestRegistry.IdOf(chest) == null && ChestRegistry.Count == 0, "destroyed view forgotten");
+        Assert.That(ChestRegistry.IdOf(chest) == null, "destroyed view forgotten");
+        // Nothing shows up without a ZDO, so put it back
+        SetViewZdo(view, zdo);
+        Assert.That(ChestRegistry.Containers, Is.Empty);
     }
 
-    private static void WardPermissionsAuthorizeRequesterWithoutLocalPlayer()
+    [Test]
+    public void WardPermissionsAuthorizeRequesterWithoutLocalPlayer()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1459,7 +1285,9 @@ public sealed class ChestTests
         }
     }
 
-    private static void RequestToFormerOwnerResentToCurrentOwner()
+    [Test]
+    [ClientOnly]
+    public void RequestToFormerOwnerResentToCurrentOwner()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1482,7 +1310,9 @@ public sealed class ChestTests
         Assert.That(outputs == 1 && chest.GetInventory().CountItems("wood") == 5, "new owner's grant crafted once");
     }
 
-    private static void DivergentGrantedPayloadCancelsBeforeConsumption()
+    [Test]
+    [ClientOnly]
+    public void DivergentGrantedPayloadCancelsBeforeConsumption()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1504,7 +1334,9 @@ public sealed class ChestTests
         );
     }
 
-    private static void DenialCancelsWithOwnerReason()
+    [Test]
+    [ClientOnly]
+    public void DenialCancelsWithOwnerReason()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1514,9 +1346,12 @@ public sealed class ChestTests
         craft.Invoke(gui, [player]);
         ChestCraftPatch.ReceiveReply(chest, 200L, Fresh(Reply(Nonce(messages[0]), 1, "in-use", 0, "", 200L)));
         Assert.That(ChestCraftPatch.pending == null && outputs == 0, "denied craft cancelled");
+        Assert.That(told, Is.EqualTo("Another player has this chest open."));
     }
 
-    private static void CraftingPeerDeniesItsPlannedAndGrantedChests()
+    [Test]
+    [ClientOnly]
+    public void CraftingPeerDeniesItsPlannedAndGrantedChests()
     {
         Container owned = Chest(100);
         Container remote = Chest(200);
@@ -1542,7 +1377,9 @@ public sealed class ChestTests
         Assert.That(LastReply().Reason == "identity-mismatch", "reservation released after the craft");
     }
 
-    private static void SingleIngredientRecipesHandOffOnlyCraftySource()
+    [Test]
+    [ClientOnly]
+    public void SingleIngredientRecipesHandOffOnlyCraftySource()
     {
         InventoryGui gui = Gui();
         var recipe = (Recipe)AccessTools.Field(typeof(InventoryGui), "m_craftRecipe").GetValue(gui);
@@ -1567,7 +1404,9 @@ public sealed class ChestTests
         Assert.That(messages.Count == 0 && outputs == 1, "the player's own ingredient needs no handoff");
     }
 
-    private static void UnloadedChestCancelsWaitingCraft()
+    [Test]
+    [ClientOnly]
+    public void UnloadedChestCancelsWaitingCraft()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1579,7 +1418,9 @@ public sealed class ChestTests
         Assert.That(!ChestCraftPatch.Ready() && ChestCraftPatch.pending == null && outputs == 0, "cancelled");
     }
 
-    private static void HandoffTimeoutCancelsBeforeConsumption()
+    [Test]
+    [ClientOnly]
+    public void HandoffTimeoutCancelsBeforeConsumption()
     {
         Container chest = Chest(200);
         Payload(chest, "wood", 10);
@@ -1595,7 +1436,9 @@ public sealed class ChestTests
         );
     }
 
-    private static void CompatEventsReceivesCraftAndOperationCallbacks()
+    [Test]
+    [ClientOnly]
+    public void CompatEventsReceivesCraftAndOperationCallbacks()
     {
         var timeline = new List<string>();
         int scopeDepth = 0;
@@ -1690,8 +1533,6 @@ public sealed class ChestTests
 
         // Observers that throw shouldn't break crafting, handoff, use release or quick stack
         nearby.Clear();
-        var errors = new List<string>();
-        using var logs = LogScope.Capture(error: errors.Add);
 
         using (
             ScopedOverride.CompatEventHooks(

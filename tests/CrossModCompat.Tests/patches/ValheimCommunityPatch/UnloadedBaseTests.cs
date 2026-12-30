@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using BepInEx.Configuration;
@@ -9,6 +8,7 @@ using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
 using Object = UnityEngine.Object;
 
 [TestFixture]
@@ -21,10 +21,9 @@ public sealed class UnloadedBaseTests
     private const int ForgeCooler = 4;
 
     private static readonly Dictionary<(Object Owner, Type Type), Component> components = [];
-    private static int nextPointer = 99000;
 
     private readonly Harmony fixture = new Harmony(Fixture);
-    private readonly Dictionary<FieldInfo, object?> saved = [];
+    private readonly SavedStatics statics = new();
     private readonly Vector3 home = new Vector3(100f, 30f, -40f);
     private readonly Dictionary<int, GameObject> prefabs = [];
     private readonly Dictionary<ZDO, ZNetView> loaded = [];
@@ -36,8 +35,8 @@ public sealed class UnloadedBaseTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        vcp = Load("ValheimCommunityPatch.dll");
-        tweaks = Load("AzuWorkbenchTweaks.dll");
+        vcp = Program.Load("ValheimCommunityPatch.dll");
+        tweaks = Program.Load("AzuWorkbenchTweaks.dll");
         Hook(AccessTools.Method(typeof(GameObject), "GetComponent", [typeof(Type)]));
         Hook(AccessTools.Method(typeof(Component), "GetComponent", [typeof(Type)]));
 
@@ -59,8 +58,7 @@ public sealed class UnloadedBaseTests
         fixture.UnpatchSelf();
         components.Clear();
 
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
+        statics.Dispose();
     }
 
     [SetUp]
@@ -74,14 +72,14 @@ public sealed class UnloadedBaseTests
         Set(man, "m_objectsBySector", sectors);
         Create(man, "m_portalObjects");
         Create(man, "m_visitedSectorIndices");
-        Current(typeof(ZDOMan), "s_instance", man);
-        Current(typeof(ZNetScene), "s_instance", scene);
+        statics.Replace(typeof(ZDOMan), "s_instance", man);
+        statics.Replace(typeof(ZNetScene), "s_instance", scene);
         loaded.Clear();
 
         // VCP already knows this world, and none of its prefabs protects anything
         Type protection = Protection();
-        Current(protection, "s_tableScene", scene);
-        Current(protection, "s_tablePrefabCount", prefabs.Count);
+        statics.Replace(protection, "s_tableScene", scene);
+        statics.Replace(protection, "s_tablePrefabCount", prefabs.Count);
         UnloadedBasePatch.Group.Reset();
     }
 
@@ -123,8 +121,8 @@ public sealed class UnloadedBaseTests
 
         var config = new ConfigFile(Path.GetTempFileName(), false);
         Type plugin = tweaks!.GetType("AzuWorkbenchTweaks.AzuWorkbenchTweaksPlugin", true);
-        Current(plugin, "WorkbenchRange", config.Bind("2 - WorkBench", "WorkBenchRange", 60));
-        Current(plugin, "WorkbenchAttachmentRange", config.Bind("2 - WorkBench", "WorkBench Extension", 12));
+        statics.Replace(plugin, "WorkbenchRange", config.Bind("2 - WorkBench", "WorkBenchRange", 60));
+        statics.Replace(plugin, "WorkbenchAttachmentRange", config.Bind("2 - WorkBench", "WorkBench Extension", 12));
         Install(tweaks);
         Place(Bench, home);
         Place(ChoppingBlock, home + new Vector3(11f, 0f, 0f));
@@ -188,38 +186,11 @@ public sealed class UnloadedBaseTests
             components[(prefab, part.GetType())] = part;
     }
 
-    private static Assembly? Load(string file)
-    {
-        string? path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), file, SearchOption.AllDirectories)
-            .SingleOrDefault();
-
-        return path == null ? null : Assembly.LoadFrom(path);
-    }
-
-    private void Current(Type type, string name, object value)
-    {
-        FieldInfo field = AccessTools.Field(type, name);
-
-        if (!saved.ContainsKey(field))
-            saved[field] = field.GetValue(null);
-
-        field.SetValue(null, value);
-    }
-
     private static void Set(object owner, string name, object value) =>
         AccessTools.Field(owner.GetType(), name).SetValue(owner, value);
 
     private static void Create(object owner, string name) =>
         Set(owner, name, Activator.CreateInstance(AccessTools.Field(owner.GetType(), name).FieldType));
-
-    private static T Fake<T>()
-        where T : Object
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(result, new IntPtr(++nextPointer));
-        return result;
-    }
 
     private void Hook(MethodBase target) =>
         fixture.Patch(target, prefix: new HarmonyMethod(typeof(UnloadedBaseTests), nameof(ComponentOf)));

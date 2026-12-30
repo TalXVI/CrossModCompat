@@ -89,20 +89,6 @@ internal sealed class ScopedOverride : IDisposable
         return registration!;
     }
 
-    internal static ScopedOverride ResetIdleCounters()
-    {
-        long previousChecked = IdleSyncPatch.Checked;
-        long previousSkipped = IdleSyncPatch.Skipped;
-        IdleSyncPatch.Checked = 0;
-        IdleSyncPatch.Skipped = 0;
-
-        return new ScopedOverride(() =>
-        {
-            IdleSyncPatch.Checked = previousChecked;
-            IdleSyncPatch.Skipped = previousSkipped;
-        });
-    }
-
     internal static ScopedOverride NoPendingCraft()
     {
         ChestCraftPatch.Pending? previous = ChestCraftPatch.pending;

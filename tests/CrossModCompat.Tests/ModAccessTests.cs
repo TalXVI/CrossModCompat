@@ -27,24 +27,6 @@ public sealed class ModAccessTests
         internal int Add(int amount) => Total += amount;
     }
 
-    internal sealed class Edit
-    {
-        internal readonly int Zone;
-        internal readonly string Name;
-
-        internal Edit(int zone, string name)
-        {
-            Zone = zone;
-            Name = name;
-        }
-
-        internal Edit(ref int zone)
-        {
-            Zone = zone;
-            Name = "";
-        }
-    }
-
     private struct Point
     {
         internal static readonly int Origin = 0;
@@ -107,25 +89,6 @@ public sealed class ModAccessTests
     }
 
     [Test]
-    public void NullReceiver()
-    {
-        Func<object?, int, int> add = ModAccess.Call<Func<object?, int, int>>(
-            Method(typeof(Counter), nameof(Counter.Add))
-        );
-
-        try
-        {
-            add(null, 1);
-        }
-        catch (NullReferenceException)
-        {
-            return;
-        }
-
-        throw new InvalidOperationException("Counter.Add ran on a null receiver.");
-    }
-
-    [Test]
     public void CallRejectsMismatches()
     {
         Rejects<Func<int>>(Method(nameof(Twice)));
@@ -136,44 +99,6 @@ public sealed class ModAccessTests
         Rejects<SwapCall>(Method(nameof(Swap)));
         Rejects<Func<object, int>>(Method(typeof(Point), nameof(Point.Length)));
         Rejects<Func<object, object>>(Method(nameof(Echo)));
-    }
-
-    [Test]
-    public void NewBuildsInstance()
-    {
-        Func<int, string, object> create = ModAccess.New<Func<int, string, object>>(EditConstructor(typeof(string)));
-        var edit = (Edit)create(3, "dust");
-        Assert.That(edit.Zone == 3 && edit.Name == "dust", "The constructor arguments did not reach the new instance.");
-    }
-
-    [Test]
-    public void NewRejectsMismatches()
-    {
-        RejectsConstructor<Func<int, object>>(EditConstructor(typeof(string)));
-        RejectsConstructor<Func<int, int, object>>(EditConstructor(typeof(string)));
-        RejectsConstructor<Func<int, string, string>>(EditConstructor(typeof(string)));
-        RejectsConstructor<Func<object, object>>(EditConstructor());
-    }
-
-    private static ConstructorInfo EditConstructor(params Type[] after) =>
-        AccessTools.DeclaredConstructor(
-            typeof(Edit),
-            after.Length == 0 ? [typeof(int).MakeByRefType()] : [typeof(int), .. after]
-        );
-
-    private static void RejectsConstructor<T>(ConstructorInfo constructor)
-        where T : Delegate
-    {
-        try
-        {
-            ModAccess.New<T>(constructor);
-        }
-        catch (ArgumentException)
-        {
-            return;
-        }
-
-        throw new InvalidOperationException($"ModAccess.New bound {constructor} to {typeof(T).Name}.");
     }
 
     [Test]
@@ -220,19 +145,11 @@ public sealed class ModAccessTests
     private static T Echo<T>(T value) => value;
 
     private static void Rejects<T>(MethodInfo method)
-        where T : Delegate
-    {
-        try
-        {
-            ModAccess.Call<T>(method);
-        }
-        catch (ArgumentException)
-        {
-            return;
-        }
-
-        throw new InvalidOperationException($"ModAccess.Call bound {method.Name} to {typeof(T).Name}.");
-    }
+        where T : Delegate =>
+        Assert.Throws<ArgumentException>(
+            () => ModAccess.Call<T>(method),
+            $"ModAccess.Call bound {method.Name} to {typeof(T).Name}."
+        );
 
     private static void RejectsField<F>(FieldInfo field)
     {
@@ -240,19 +157,8 @@ public sealed class ModAccessTests
         RejectsFieldBinding(() => ModAccess.BoxedSetter<F>(field), "BoxedSetter", field, typeof(F));
     }
 
-    private static void RejectsFieldBinding(Action bind, string api, FieldInfo field, Type type)
-    {
-        try
-        {
-            bind();
-        }
-        catch (ArgumentException)
-        {
-            return;
-        }
-
-        throw new InvalidOperationException($"ModAccess.{api} bound {field.Name} as {type.Name}.");
-    }
+    private static void RejectsFieldBinding(Action bind, string api, FieldInfo field, Type type) =>
+        Assert.Throws<ArgumentException>(() => bind(), $"ModAccess.{api} bound {field.Name} as {type.Name}.");
 
     private static MethodInfo Method(string name) => Method(typeof(ModAccessTests), name);
 

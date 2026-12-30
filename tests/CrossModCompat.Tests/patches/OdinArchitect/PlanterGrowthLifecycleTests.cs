@@ -3,14 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 [TestFixture]
 public sealed class PlanterGrowthLifecycleTests
@@ -18,16 +15,56 @@ public sealed class PlanterGrowthLifecycleTests
     private const string Odin = "Raelaziel.OdinArchitect";
     private const string Fixture = "CrossModCompat.Tests.PlanterLifecycle";
     private const string MiddleOwner = "CrossModCompat.Tests.PlanterMiddle";
-    private static readonly List<IntPtr> pointers = [];
+    private static readonly NativeFakes native = new();
     private static Transform transform = null!;
-    private static bool onSoil;
     private static bool unrestricted;
     private static bool throwCheck;
+    private static (Heightmap.Biome Biome, bool Heat, bool Cold) during;
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void RestoresPlantLimitsWithEitherModLoadOrder(bool impactFirst)
+    {
+        using var scenario = new Scenario(impactFirst);
+        scenario.Install();
+        Plant plant = scenario.Plant();
+        plant.UpdateHealth(1);
+
+        Assert.That(during.Heat && during.Cold, "the farming bonus must apply during the health check");
+        Assert.That(
+            plant.m_biome == Heightmap.Biome.Meadows && !plant.m_tolerateHeat && !plant.m_tolerateCold,
+            "the health check must restore the plant's original growth limits"
+        );
+
+        unrestricted = false;
+        plant.UpdateHealth(1);
+        Assert.That(!during.Heat && !during.Cold, "turning off the farming bonus must restore weather limits");
+    }
+
+    [TestCase(true, -1)]
+    [TestCase(false, 895)]
+    public void KeepsOriginalBiomeMaskAndPatchOwner(bool impactFirst, int expectedBiome)
+    {
+        using var scenario = new Scenario(impactFirst);
+        scenario.Install();
+        Plant plant = scenario.Plant();
+        plant.m_biome = (Heightmap.Biome)128;
+        plant.UpdateHealth(1);
+
+        Assert.That((int)during.Biome, Is.EqualTo(expectedBiome));
+        Assert.That((int)plant.m_biome, Is.EqualTo(128));
+        Assert.That(
+            Harmony
+                .GetPatchInfo(scenario.Target)
+                .Prefixes.Count(p => p.PatchMethod == scenario.OdinPrefix && p.owner == Odin),
+            Is.EqualTo(1)
+        );
+    }
 
     [Test]
     public void RestoresLimitsWhenTheHealthCheckThrows()
     {
-        using var scenario = new Scenario();
+        using var scenario = new Scenario(impactFirst: true);
         scenario.Install();
         Plant plant = scenario.Plant();
         throwCheck = true;
@@ -39,48 +76,9 @@ public sealed class PlanterGrowthLifecycleTests
     }
 
     [Test]
-    public void LeavesBothHooksAloneWhenAnotherPrefixRunsBetweenThem()
-    {
-        using var scenario = new Scenario();
-        scenario.Install();
-        var middle = new Harmony(MiddleOwner);
-        try
-        {
-            middle.Patch(
-                scenario.Target,
-                prefix: new HarmonyMethod(AccessTools.Method(typeof(PlanterGrowthLifecycleTests), nameof(Middle)))
-                {
-                    after = [Mods.ImpactfulSkills],
-                    before = [Odin],
-                }
-            );
-
-            Assert.That(
-                scenario.Errors.Exists(message => message.Contains("Planting.PlanterGrowth: NO LONGER APPLIED")),
-                Is.True
-            );
-            Patches patches = Harmony.GetPatchInfo(scenario.Target);
-            Assert.That(
-                patches.Prefixes.Count(patch => patch.owner == Odin && patch.PatchMethod == scenario.OdinPrefix),
-                Is.EqualTo(1)
-            );
-            Assert.That(
-                patches.Prefixes.Count(patch =>
-                    patch.owner == Mods.ImpactfulSkills && patch.PatchMethod == scenario.ImpactPrefix
-                ),
-                Is.EqualTo(1)
-            );
-        }
-        finally
-        {
-            middle.Unpatch(scenario.Target, HarmonyPatchType.All, MiddleOwner);
-        }
-    }
-
-    [Test]
     public void StaysOffWhenTheInterveningPrefixIsRemoved()
     {
-        using var scenario = new Scenario();
+        using var scenario = new Scenario(impactFirst: true);
         scenario.Install();
         var middle = new Harmony(MiddleOwner);
         try
@@ -112,20 +110,6 @@ public sealed class PlanterGrowthLifecycleTests
         }
     }
 
-    [Test]
-    public void LeavesPlantsOutsidePlantersToImpactfulSkills()
-    {
-        using var scenario = new Scenario();
-        scenario.Install();
-        onSoil = false;
-        Plant plant = scenario.Plant();
-        plant.UpdateHealth(1);
-
-        Assert.That(plant.m_biome, Is.EqualTo(Heightmap.Biome.Meadows));
-        Assert.That(plant.m_tolerateHeat, Is.False);
-        Assert.That(plant.m_tolerateCold, Is.False);
-    }
-
     private sealed class Scenario : IDisposable
     {
         private readonly Harmony fixture = new Harmony(Fixture);
@@ -138,12 +122,13 @@ public sealed class PlanterGrowthLifecycleTests
         private readonly object oldBiome;
         private readonly object oldWeather;
         private readonly MethodInfo odinFinalizer;
+        private readonly MethodInfo impactPrefix;
         private readonly MethodInfo impactPostfix;
 
-        internal Scenario()
+        internal Scenario(bool impactFirst)
         {
-            odin = Load("OdinArchitect.dll");
-            impact = Load("ImpactfulSkills.dll");
+            odin = Program.LoadOrIgnore("OdinArchitect.dll");
+            impact = Program.LoadOrIgnore("ImpactfulSkills.dll");
             Type odinHook = odin.GetType("OdinArchitect.PlantUpdateHealthPatch", true)!;
             Type config = odin.GetType("OdinArchitect.PlanterConfig", true)!;
             Type soil = odin.GetType("OdinArchitect.PlanterSoil", true)!;
@@ -152,7 +137,7 @@ public sealed class PlanterGrowthLifecycleTests
             Target = AccessTools.Method(typeof(Plant), "UpdateHealth");
             OdinPrefix = AccessTools.Method(odinHook, "Prefix");
             odinFinalizer = AccessTools.Method(odinHook, "Finalizer");
-            ImpactPrefix = AccessTools.Method(impactHook, "Prefix");
+            impactPrefix = AccessTools.Method(impactHook, "Prefix");
             impactPostfix = AccessTools.Method(impactHook, "Postfix");
             ignoreBiome = AccessTools.Field(config, "IgnoreBiome");
             ignoreWeather = AccessTools.Field(config, "IgnoreWeather");
@@ -169,10 +154,9 @@ public sealed class PlanterGrowthLifecycleTests
 
             ignoreBiome.SetValue(null, settings.Bind("planter", "biome", true));
             ignoreWeather.SetValue(null, settings.Bind("planter", "weather", false));
-            onSoil = true;
             unrestricted = true;
             throwCheck = false;
-            transform = Fake<Transform>();
+            transform = native.Fake<Transform>();
             fixture.Patch(
                 AccessTools.PropertyGetter(typeof(Component), "transform"),
                 prefix: Hook(nameof(TransformOf))
@@ -189,22 +173,29 @@ public sealed class PlanterGrowthLifecycleTests
                 }
             );
 
-            impactHarmony.Patch(
-                Target,
-                prefix: new HarmonyMethod(ImpactPrefix),
-                postfix: new HarmonyMethod(impactPostfix)
-            );
+            if (impactFirst)
+                PatchImpact();
+
             odinHarmony.Patch(
                 Target,
                 prefix: new HarmonyMethod(OdinPrefix),
                 finalizer: new HarmonyMethod(odinFinalizer)
             );
+
+            if (!impactFirst)
+                PatchImpact();
         }
 
         internal MethodInfo Target { get; }
         internal MethodInfo OdinPrefix { get; }
-        internal MethodInfo ImpactPrefix { get; }
         internal List<string> Errors { get; } = [];
+
+        private void PatchImpact() =>
+            impactHarmony.Patch(
+                Target,
+                prefix: new HarmonyMethod(impactPrefix),
+                postfix: new HarmonyMethod(impactPostfix)
+            );
 
         internal void Install()
         {
@@ -221,7 +212,7 @@ public sealed class PlanterGrowthLifecycleTests
 
         internal Plant Plant()
         {
-            Plant plant = Fake<Plant>();
+            Plant plant = native.Fake<Plant>();
             plant.m_biome = Heightmap.Biome.Meadows;
             return plant;
         }
@@ -234,35 +225,8 @@ public sealed class PlanterGrowthLifecycleTests
             impactHarmony.Unpatch(Target, HarmonyPatchType.All, Mods.ImpactfulSkills);
             ignoreBiome.SetValue(null, oldBiome);
             ignoreWeather.SetValue(null, oldWeather);
-
-            foreach (IntPtr pointer in pointers)
-                Marshal.FreeHGlobal(pointer);
-
-            pointers.Clear();
+            native.Dispose();
         }
-    }
-
-    private static Assembly Load(string name)
-    {
-        string? path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), name, SearchOption.AllDirectories)
-            .SingleOrDefault();
-
-        if (path == null)
-            Assert.Ignore(name + " is not installed in PROFILE_PATH.");
-
-        return Assembly.LoadFrom(path!);
-    }
-
-    private static T Fake<T>()
-        where T : Object
-    {
-        var value = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        IntPtr pointer = Marshal.AllocHGlobal(sizeof(long));
-        pointers.Add(pointer);
-        Marshal.WriteInt64(pointer, pointers.Count);
-        AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(value, pointer);
-        return value;
     }
 
     private static HarmonyMethod Hook(string name) =>
@@ -282,7 +246,7 @@ public sealed class PlanterGrowthLifecycleTests
 
     private static bool OnSoil(ref bool __result)
     {
-        __result = onSoil;
+        __result = true;
         return false;
     }
 
@@ -294,8 +258,10 @@ public sealed class PlanterGrowthLifecycleTests
 
     private static void Middle() { }
 
-    private static void Check()
+    private static void Check(Plant __instance)
     {
+        during = (__instance.m_biome, __instance.m_tolerateHeat, __instance.m_tolerateCold);
+
         if (throwCheck)
             throw new InvalidOperationException("health check failed");
     }

@@ -5,11 +5,9 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // Network's adaptive scheduler and Zen.ModLib's "SendToPeers Sync" both take over ZDOMan.SendZDOToPeers2, and
-    // both are on by default. Neither one checks if the other already ran. Network resets the timer that Zen waits for,
-    // so that goes well until a frame takes longer than 50 ms, and then the server goes looking for updates twice
-    // right when it's already lagging. Network's scheduler is pretty much the whole point of that mod, so Zen's sits out while
-    // Network's is on.
+    // Network and Zen.ModLib both take over ZDOMan.SendZDOToPeers2, both are on by default, and neither one checks if
+    // the other already ran. When a frame takes longer than 50 ms the server looks for updates twice, right when it's
+    // already lagging. Sending is pretty much the whole point of Network, so Zen's loop sits out while Network's is on.
     internal static class SendLoopPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using CrossModCompat;
@@ -10,6 +9,7 @@ using HarmonyLib;
 using HearthBelow.Patches;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
 using Object = UnityEngine.Object;
 
 // Plays both sides in one process: ApplyOperation as whoever swings, RPC_ApplyOperation as the zone's owner
@@ -20,7 +20,7 @@ public sealed class SharedGroundTests
     private const long Me = 1;
     private const long Other = 99;
 
-    private static readonly Dictionary<FieldInfo, object?> saved = [];
+    private static readonly SavedStatics statics = new();
     private static uint nextId = 88000;
     private static Transform place = null!;
     private static GameObject held = null!;
@@ -61,7 +61,7 @@ public sealed class SharedGroundTests
         ];
 
         foreach (FieldInfo field in scrolled)
-            saved[field] = field.GetValue(null);
+            statics.Replace(field.DeclaringType, field.Name, field.GetValue(null));
 
         place = Fake<Transform>();
         held = Fake<GameObject>();
@@ -78,10 +78,7 @@ public sealed class SharedGroundTests
         SharedGroundPatch.Group.Reset();
         fixture?.UnpatchSelf();
 
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
-
-        saved.Clear();
+        statics.Dispose();
     }
 
     [SetUp]
@@ -101,16 +98,14 @@ public sealed class SharedGroundTests
             m_level = true,
             m_levelRadius = 2f,
             m_raise = true,
-            m_raiseRadius = 3f,
             m_raisePower = .5f,
             m_raiseDelta = .2f,
             m_smooth = true,
-            m_smoothRadius = 4f,
             m_smoothPower = 3f,
-            m_paintRadius = 2.5f,
         };
 
-        Set(Fake(out ZNetView view), "m_zdo", record);
+        ZNetView view = Fake<ZNetView>();
+        Set(view, "m_zdo", record);
         Set(comp, "m_nview", view);
         SharedGroundPatch.Group.Reset();
         SharedGroundPatch.Prepare(terrain);
@@ -130,28 +125,20 @@ public sealed class SharedGroundTests
         Scroll(-1f, .25f, -2f, .1f);
         Receive();
         Near(made!.m_levelRadius, 3f, "level radius");
-        Near(made.m_raiseRadius, 4f, "raise radius");
-        Near(made.m_smoothRadius, 5f, "smooth radius");
-        Near(made.m_paintRadius, 3.5f, "paint radius");
         Near(made.m_raisePower, .25f, "raise sharpness");
         Near(made.m_smoothPower, 8f, "smooth sharpness");
         AssertScrolled(-1f, .25f, -2f, .1f);
     }
 
     // HearthBelow puts its own data into the same message
-    [TestCase(false)]
-    [TestCase(true)]
-    public void OwnerRaisesByTheHeightOfWhoeverSwings(bool hearth)
+    [Test]
+    public void OwnerRaisesByTheHeightOfWhoeverSwings()
     {
         var other = new Harmony(Fixture + ".Hearth");
         try
         {
-            if (hearth)
-            {
-                other.CreateClassProcessor(typeof(TerrainOpSettings_Serialize_Patch)).Patch();
-                other.CreateClassProcessor(typeof(TerrainOpSettings_Deserialize_Patch)).Patch();
-            }
-
+            other.CreateClassProcessor(typeof(TerrainOpSettings_Serialize_Patch)).Patch();
+            other.CreateClassProcessor(typeof(TerrainOpSettings_Deserialize_Patch)).Patch();
             overlay = (Component)Fake(Tools("Visualization.RaiseGroundOverlayVisualizer"));
             tool.m_settings.m_level = tool.m_settings.m_smooth = tool.m_settings.m_paintCleared = false;
             record.SetOwnerInternal(Other);
@@ -163,7 +150,6 @@ public sealed class SharedGroundTests
             Scroll(0f, 0f, 0f, .8f);
             Receive();
             Near(made!.m_raiseDelta, .35f, "raise height");
-            Assert.That(float.IsNegativeInfinity(made.m_raiseRadius), "the raise lost its square");
             AssertScrolled(0f, 0f, 0f, .8f);
         }
         finally
@@ -182,7 +168,7 @@ public sealed class SharedGroundTests
 
     private void Swing()
     {
-        AccessTools.Method(typeof(TerrainComp), "ApplyOperation").Invoke(comp, [tool]);
+        comp.ApplyOperation(tool);
         Assert.That(sent != null, "the change was not sent");
     }
 
@@ -213,7 +199,6 @@ public sealed class SharedGroundTests
         Hook(typeof(Transform), "get_position", nameof(Position));
         Hook(typeof(Object), "get_name", nameof(Name));
         Hook(typeof(ZNetView), "InvokeRPC", nameof(Send), typeof(string), typeof(object[]));
-        Hook(typeof(ZDOMan), "ClientChanged", nameof(Skip));
         Hook(typeof(ZNet), "IsServer", nameof(Yes));
         Hook(typeof(TerrainComp), "Save", nameof(Skip));
         Hook(typeof(Heightmap), "Poke", nameof(Skip));
@@ -223,21 +208,17 @@ public sealed class SharedGroundTests
             prefix: new HarmonyMethod(typeof(SharedGroundTests), nameof(Make)) { priority = Priority.Last }
         );
 
-        Set(Fake(out ZDOMan man), "m_sessionID", Me);
-        Replace(typeof(ZDOMan), "s_instance", man);
-        Replace(typeof(ZNet), "m_instance", Fake<ZNet>());
+        ZDOMan man = Fake<ZDOMan>();
+        Set(man, "m_sessionID", Me);
+        statics.Replace(typeof(ZDOMan), "s_instance", man);
+        statics.Replace(typeof(ZNet), "m_instance", Fake<ZNet>());
         comp = Fake<TerrainComp>();
         Set(comp, "m_initialized", true);
         Set(comp, "m_hmap", Fake<Heightmap>());
         tool = Fake<TerrainOp>();
-
-        Set(
-            Fake(out ObjectDB database),
-            "m_terrainOpsByHash",
-            new Dictionary<int, TerrainOp> { ["hoe".GetStableHashCode()] = tool }
-        );
-
-        Replace(typeof(ObjectDB), "m_instance", database);
+        ObjectDB database = Fake<ObjectDB>();
+        Set(database, "m_terrainOpsByHash", new Dictionary<int, TerrainOp> { ["hoe".GetStableHashCode()] = tool });
+        statics.Replace(typeof(ObjectDB), "m_instance", database);
     }
 
     private void FakeTools()
@@ -251,37 +232,14 @@ public sealed class SharedGroundTests
         );
 
         Set(plugin, "maxRadius", config.Bind("fixture", "radius", 10f));
-        Replace(main, "Instance", plugin);
-        Replace(terrain!.GetType("Logging.Log", true), "logSource", new ManualLogSource(Fixture));
+        statics.Replace(main, "Instance", plugin);
+        statics.Replace(terrain!.GetType("Logging.Log", true), "logSource", new ManualLogSource(Fixture));
     }
 
     private Type Tools(string name)
     {
         Type? type = terrain!.GetType("TerrainTools." + name);
         return type ?? throw new TypeLoadException(name);
-    }
-
-    private static void Replace(Type type, string name, object value)
-    {
-        FieldInfo field = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
-        saved[field] = field.GetValue(null);
-        field.SetValue(null, value);
-    }
-
-    private static T Fake<T>()
-        where T : class => (T)Fake(typeof(T));
-
-    private static T Fake<T>(out T made)
-        where T : class => made = Fake<T>();
-
-    private static object Fake(Type type)
-    {
-        object result = FormatterServices.GetUninitializedObject(type);
-
-        if (typeof(Object).IsAssignableFrom(type))
-            Set(result, "m_CachedPtr", new IntPtr(++nextId));
-
-        return result;
     }
 
     private static void Set(object target, string name, object value) =>

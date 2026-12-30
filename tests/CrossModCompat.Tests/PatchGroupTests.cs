@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using CrossModCompat;
@@ -304,15 +305,7 @@ public sealed class PatchGroupTests
                 if (!acceptManipulator)
                     return false;
 
-                Instruction? constant = null;
-                foreach (Instruction instruction in context.Instrs)
-                {
-                    if (instruction.OpCode == OpCodes.Ldc_I4_7)
-                    {
-                        constant = instruction;
-                        break;
-                    }
-                }
+                Instruction? constant = context.Instrs.FirstOrDefault(i => i.OpCode == OpCodes.Ldc_I4_7);
 
                 if (constant == null)
                     return false;

@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
@@ -16,6 +14,7 @@ public sealed class MagicRevampAmmoDisplayTests
     private const string Fixture = "CrossModCompat.Tests.MagicRevamp.AmmoDisplay";
     private const string Later = Fixture + ".Later";
     private static readonly List<string> Errors = [];
+    private static readonly NativeFakes native = new();
     private static MethodInfo? currentAmmo;
     private static Inventory? book;
     private static ItemDrop.ItemData weapon = null!;
@@ -23,25 +22,34 @@ public sealed class MagicRevampAmmoDisplayTests
     private static int selectedCalls;
     private static int countCalls;
     private static int labelCalls;
-    private static IntPtr id;
-    private static IntPtr remoteId;
-    private static bool uiInitialized;
 
+    private readonly SavedStatics statics = new();
     private string? magicPath;
     private string? backpacksPath;
     private string? uiPath;
-    private AmmoDisplayLab? lab;
+    private Assembly magic = null!;
+    private Assembly backpacks = null!;
+    private Assembly ui = null!;
+    private bool modsReady;
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        magicPath = Find(Program.Profile, "MagicRevamp.dll");
-        backpacksPath = Find(Program.Profile, "Backpacks.dll");
-        uiPath = Find(Program.Profile, "MyLittleUI.dll");
+        magicPath = Program.FindPlugin("MagicRevamp.dll");
+        backpacksPath = Program.FindPlugin("Backpacks.dll");
+        uiPath = Program.FindPlugin("MyLittleUI.dll");
 
-        if (magicPath != null && backpacksPath != null && uiPath != null)
-            lab = new AmmoDisplayLab(magicPath, backpacksPath, uiPath);
+        if (magicPath == null || backpacksPath == null || uiPath == null)
+            return;
+
+        magic = Assembly.LoadFrom(magicPath);
+        backpacks = Assembly.LoadFrom(backpacksPath);
+        ui = Assembly.LoadFrom(uiPath);
+        modsReady = true;
     }
+
+    [OneTimeTearDown]
+    public void OneTimeTearDown() => statics.Dispose();
 
     [SetUp]
     public void SetUp() => CleanState();
@@ -50,7 +58,6 @@ public sealed class MagicRevampAmmoDisplayTests
     public void TearDown() => CleanState();
 
     [Test]
-    [ClientOnly]
     public void InactiveWithoutMods()
     {
         MagicRevampAmmoDisplayPatch.Prepare(null, null, null);
@@ -63,19 +70,52 @@ public sealed class MagicRevampAmmoDisplayTests
 
     [Test]
     [ClientOnly]
-    public void InactiveWhenDependencyAbsent() => RequireLab().InactiveWhenDependencyAbsent();
+    public void InactiveWhenDependencyAbsent()
+    {
+        RequireMods();
+
+        foreach (int missing in new[] { 0, 1, 2 })
+        {
+            MagicRevampAmmoDisplayPatch.Prepare(
+                missing == 0 ? null : magic,
+                missing == 1 ? null : backpacks,
+                missing == 2 ? null : ui
+            );
+            MagicRevampAmmoDisplayPatch.Verify();
+            Assert.That(
+                !Harmony.HasAnyPatches(MagicRevampAmmoDisplayPatch.Group.Owner),
+                "missing dependency installed a patch"
+            );
+        }
+    }
 
     [Test]
     [ClientOnly]
-    public void RejectsUnsupportedBuilds() => RequireLab().RejectsUnsupportedBuilds();
+    public void RejectsUnsupportedBuilds()
+    {
+        RequireMods();
+
+        foreach (int wrong in new[] { 0, 1, 2 })
+        {
+            Assert.Throws<NotSupportedException>(() =>
+                MagicRevampAmmoDisplayPatch.Prepare(
+                    wrong == 0 ? typeof(Plugin).Assembly : magic,
+                    wrong == 1 ? typeof(Plugin).Assembly : backpacks,
+                    wrong == 2 ? typeof(Plugin).Assembly : ui
+                )
+            );
+
+            Assert.That(!Harmony.HasAnyPatches(MagicRevampAmmoDisplayPatch.Group.Owner), "unsupported build accepted");
+        }
+    }
 
     [Test]
     [ClientOnly]
     public void RequiresVerifiedInventoryHooks()
     {
-        AmmoDisplayLab active = RequireLab();
+        RequireMods();
         using var _ = LogScope.Capture(error: Errors.Add);
-        var cases = new AmmoCases(active);
+        var cases = new AmmoCases(this);
         cases.RequiresVerifiedInventoryHooks();
     }
 
@@ -83,64 +123,32 @@ public sealed class MagicRevampAmmoDisplayTests
     [ClientOnly]
     public void RejectsAmbiguousOrUnsafeCountSites()
     {
-        AmmoDisplayLab active = RequireLab();
+        RequireMods();
         using var _ = LogScope.Capture(error: Errors.Add);
-        var cases = new AmmoCases(active);
-        MagicRevampInventoryPatch.Prepare(active.magic, active.backpacks);
-        MagicRevampInventoryPatch.Verify();
-        Assert.That(MagicRevampInventoryPatch.Group.Enabled, "inventory fixture did not verify");
-        EnsureUiInitialized(cases);
+        var cases = new AmmoCases(this);
+        InitializeUi();
         cases.RejectsAmbiguousOrUnsafeCountSites();
     }
 
     [Test]
     [ClientOnly]
     public void FollowsSelectedInventory() =>
-        RunWithActors(
-            installPatches: false,
-            withPlayerSpell: false,
-            (cases, actors) => cases.FollowsSelectedInventory(actors)
-        );
+        RunWithActors(installed: false, (cases, actors) => cases.FollowsSelectedInventory(actors));
 
     [Test]
     [ClientOnly]
     public void ComposesWhenLabelOptimizationInstallsLater() =>
-        RunWithActors(
-            installPatches: false,
-            withPlayerSpell: false,
-            (cases, actors) => cases.ComposesWhenLabelOptimizationInstallsLater(actors)
-        );
+        RunWithActors(installed: false, (cases, actors) => cases.ComposesWhenLabelOptimizationInstallsLater(actors));
 
     [Test]
     [ClientOnly]
     public void DisablesWhenInventoryDependencyLost() =>
-        RunWithActors(
-            installPatches: true,
-            withPlayerSpell: true,
-            (cases, actors) => cases.DisablesWhenInventoryDependencyLost(actors)
-        );
+        RunWithActors(installed: true, (cases, actors) => cases.DisablesWhenInventoryDependencyLost(actors));
 
     [Test]
     [ClientOnly]
     public void RejectsLaterChangedIl() =>
-        RunWithActors(
-            installPatches: true,
-            withPlayerSpell: true,
-            (cases, actors) => cases.RejectsLaterChangedIl(actors)
-        );
-
-    [Test]
-    [ServerOnly]
-    public void InactiveWithoutModsOnDedicatedServer()
-    {
-        MagicRevampAmmoDisplayPatch.Group.Reset();
-        MagicRevampAmmoDisplayPatch.Prepare(null, null, null);
-        MagicRevampAmmoDisplayPatch.Verify();
-        Assert.That(
-            !Harmony.HasAnyPatches(MagicRevampAmmoDisplayPatch.Group.Owner),
-            "absent dependencies installed a server patch"
-        );
-    }
+        RunWithActors(installed: true, (cases, actors) => cases.RejectsLaterChangedIl(actors));
 
     [Test]
     [ServerOnly]
@@ -162,34 +170,28 @@ public sealed class MagicRevampAmmoDisplayTests
         );
     }
 
-    private AmmoDisplayLab RequireLab()
+    private void RequireMods()
     {
-        if (lab == null)
+        if (!modsReady)
             Assert.Ignore("MagicRevamp.dll, Backpacks.dll, or MyLittleUI.dll is not installed in PROFILE_PATH.");
-
-        return lab!;
     }
 
-    private void RunWithActors(bool installPatches, bool withPlayerSpell, Action<AmmoCases, AmmoActors> body)
+    private void RunWithActors(bool installed, Action<AmmoCases, AmmoActors> body)
     {
-        AmmoDisplayLab active = RequireLab();
+        RequireMods();
         using var _ = LogScope.Capture(error: Errors.Add);
-        var cases = new AmmoCases(active);
-        MagicRevampInventoryPatch.Prepare(active.magic, active.backpacks);
+        var cases = new AmmoCases(this);
+        MagicRevampInventoryPatch.Prepare(magic, backpacks);
         MagicRevampInventoryPatch.Verify();
         Assert.That(MagicRevampInventoryPatch.Group.Enabled, "inventory fixture did not verify");
-        EnsureUiInitialized(cases);
-        id = Marshal.AllocHGlobal(sizeof(long));
-        remoteId = Marshal.AllocHGlobal(sizeof(long));
+        InitializeUi();
         int previousWorld = Game.m_worldLevel;
 
         try
         {
-            Marshal.WriteInt32(id, 1);
-            Marshal.WriteInt32(remoteId, 2);
             var actors = new AmmoActors(cases.cellType);
 
-            if (withPlayerSpell)
+            if (installed)
             {
                 ItemDrop.ItemData playerSpell = Item("$bmr_scroll_test", 5, "$ammo_spells");
                 playerSpell.m_worldLevel = 2;
@@ -208,7 +210,7 @@ public sealed class MagicRevampAmmoDisplayTests
                 }
             );
 
-            if (installPatches)
+            if (installed)
                 InstallDisplayPatches();
 
             body(cases, actors);
@@ -217,28 +219,25 @@ public sealed class MagicRevampAmmoDisplayTests
         {
             Game.m_worldLevel = previousWorld;
             Player.m_localPlayer = null;
-            Marshal.FreeHGlobal(id);
-            Marshal.FreeHGlobal(remoteId);
+            native.Dispose();
         }
     }
 
     private void InstallDisplayPatches()
     {
         Errors.Clear();
-        AmmoCountPatch.Prepare(lab!.ui);
+        AmmoCountPatch.Prepare(ui);
         AmmoCountPatch.Verify();
-        MagicRevampAmmoDisplayPatch.Prepare(lab.magic, lab.backpacks, lab.ui);
+        MagicRevampAmmoDisplayPatch.Prepare(magic, backpacks, ui);
         MagicRevampAmmoDisplayPatch.Verify();
         Assert.That(Errors.Count == 0, string.Join(" | ", Errors));
     }
 
-    private static void EnsureUiInitialized(AmmoCases cases)
+    private void InitializeUi()
     {
-        if (uiInitialized)
-            return;
-
-        cases.InitializeUi(Program.Profile);
-        uiInitialized = true;
+        statics.Replace(typeof(ConditionalConfigSync.ConditionalConfigSync), "runtimeInitialized", true);
+        NativeStubs.ProfilerMarkers();
+        NativeStubs.Layers();
     }
 
     private static void CleanState()
@@ -249,70 +248,14 @@ public sealed class MagicRevampAmmoDisplayTests
         Errors.Clear();
     }
 
-    private sealed class AmmoDisplayLab
-    {
-        internal readonly Assembly magic;
-        internal readonly Assembly backpacks;
-        internal readonly Assembly ui;
-
-        internal AmmoDisplayLab(string magicPath, string backpacksPath, string uiPath)
-        {
-            magic = Assembly.LoadFrom(magicPath);
-            backpacks = Assembly.LoadFrom(backpacksPath);
-            ui = Assembly.LoadFrom(uiPath);
-        }
-
-        internal void InactiveWhenDependencyAbsent()
-        {
-            foreach (int missing in new[] { 0, 1, 2 })
-            {
-                MagicRevampAmmoDisplayPatch.Prepare(
-                    missing == 0 ? null : magic,
-                    missing == 1 ? null : backpacks,
-                    missing == 2 ? null : ui
-                );
-                MagicRevampAmmoDisplayPatch.Verify();
-                Assert.That(
-                    !Harmony.HasAnyPatches(MagicRevampAmmoDisplayPatch.Group.Owner),
-                    "missing dependency installed a patch"
-                );
-            }
-        }
-
-        internal void RejectsUnsupportedBuilds()
-        {
-            foreach (int wrong in new[] { 0, 1, 2 })
-            {
-                bool rejected = false;
-                try
-                {
-                    MagicRevampAmmoDisplayPatch.Prepare(
-                        wrong == 0 ? typeof(Plugin).Assembly : magic,
-                        wrong == 1 ? typeof(Plugin).Assembly : backpacks,
-                        wrong == 2 ? typeof(Plugin).Assembly : ui
-                    );
-                }
-                catch (NotSupportedException)
-                {
-                    rejected = true;
-                }
-
-                Assert.That(
-                    rejected && !Harmony.HasAnyPatches(MagicRevampAmmoDisplayPatch.Group.Owner),
-                    "unsupported build accepted"
-                );
-            }
-        }
-    }
-
     private sealed class AmmoCases
     {
-        internal readonly AmmoDisplayLab outer;
+        internal readonly MagicRevampAmmoDisplayTests outer;
         internal readonly Type cellType;
         internal readonly MethodInfo target;
         internal readonly Harmony environment;
 
-        internal AmmoCases(AmmoDisplayLab outer)
+        internal AmmoCases(MagicRevampAmmoDisplayTests outer)
         {
             this.outer = outer;
             cellType = outer.ui.GetType("MyLittleUI.AmmoCountIcon+ElementExtraData", true)!;
@@ -341,7 +284,6 @@ public sealed class MagicRevampAmmoDisplayTests
 
         internal void RequiresVerifiedInventoryHooks()
         {
-            Errors.Clear();
             MagicRevampAmmoDisplayPatch.Prepare(outer.magic, outer.backpacks, outer.ui);
             MagicRevampAmmoDisplayPatch.Verify();
             Assert.That(
@@ -384,8 +326,6 @@ public sealed class MagicRevampAmmoDisplayTests
                     "unsafe or ambiguous input was modified for variant " + variant
                 );
             }
-
-            MagicRevampAmmoDisplayPatch.Group.Reset();
         }
 
         internal void FollowsSelectedInventory(AmmoActors actors)
@@ -419,7 +359,7 @@ public sealed class MagicRevampAmmoDisplayTests
             AccessTools.Field(typeof(Humanoid), "m_ammoItem").SetValue(actors.player, null);
             Update(actors.cell, actors.player);
             Assert.That(observed == 10, "automatic spell selection did not use the book count");
-            Player remote = Fake<Player>(remoteId);
+            Player remote = native.Fake<Player>();
             var remoteInventory = new Inventory("remote", null, 8, 1);
             ItemDrop.ItemData remoteSpell = Item("$bmr_scroll_test", 4, "$ammo_spells");
             remoteSpell.m_worldLevel = 2;
@@ -437,14 +377,10 @@ public sealed class MagicRevampAmmoDisplayTests
                 .SetValue(actors.cell, Item("bow", 1, "$ammo_arrows", ItemDrop.ItemData.ItemType.Bow));
             Update(actors.cell, actors.player);
             Assert.That(observed == 11, "ordinary arrow count changed");
-            AccessTools.Field(cellType, "m_item").SetValue(actors.cell, weapon);
-            AccessTools.Field(typeof(Humanoid), "m_ammoItem").SetValue(actors.player, actors.spell);
         }
 
         internal void ComposesWhenLabelOptimizationInstallsLater(AmmoActors actors)
         {
-            ResetUi();
-            MagicRevampAmmoDisplayPatch.Group.Reset();
             MagicRevampAmmoDisplayPatch.Prepare(outer.magic, outer.backpacks, outer.ui);
             MagicRevampAmmoDisplayPatch.Verify();
             AmmoCountPatch.Prepare(outer.ui);
@@ -521,42 +457,6 @@ public sealed class MagicRevampAmmoDisplayTests
             );
         }
 
-        internal void InitializeUi(string profile)
-        {
-            AccessTools
-                .Method(typeof(BepInEx.Paths), "SetExecutablePath")
-                .Invoke(
-                    null,
-                    [
-                        typeof(MagicRevampAmmoDisplayTests).Assembly.Location,
-                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/BepInEx"),
-                        Program.Managed,
-                        new[] { Path.Combine(profile, "BepInEx/core") },
-                    ]
-                );
-
-            Type ccs =
-                AppDomain
-                    .CurrentDomain.GetAssemblies()
-                    .Select(a => a.GetType("ConditionalConfigSync.ConditionalConfigSync"))
-                    .FirstOrDefault(t => t != null)
-                ?? Assembly
-                    .LoadFrom(
-                        Path.Combine(profile, "BepInEx/plugins/shudnal-ConditionalConfigSync/ConditionalConfigSync.dll")
-                    )
-                    .GetType("ConditionalConfigSync.ConditionalConfigSync", true)!;
-
-            AccessTools.Field(ccs, "runtimeInitialized").SetValue(null, true);
-            mono_add_internal_call(
-                "Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility::CreateMarker_Injected",
-                Marshal.GetFunctionPointerForDelegate(markerStub)
-            );
-            mono_add_internal_call(
-                "UnityEngine.LayerMask::NameToLayer_Injected",
-                Marshal.GetFunctionPointerForDelegate(layerStub)
-            );
-        }
-
         internal void Update(object cell, Player player) => target.Invoke(cell, [null, player]);
     }
 
@@ -571,7 +471,7 @@ public sealed class MagicRevampAmmoDisplayTests
 
         internal AmmoActors(Type cellType)
         {
-            player = Fake<Player>(id);
+            player = native.Fake<Player>();
             Player.m_localPlayer = player;
             inventory = new Inventory("player", null, 8, 1);
             book = new Inventory("book", null, 6, 1);
@@ -630,11 +530,6 @@ public sealed class MagicRevampAmmoDisplayTests
         return code;
     }
 
-    private static string? Find(string profile, string name) =>
-        Directory
-            .EnumerateFiles(Path.Combine(profile, "BepInEx/plugins"), name, SearchOption.AllDirectories)
-            .SingleOrDefault();
-
     private static void Record(int count) => observed = count;
 
     private static bool Book(ref Inventory? __result)
@@ -673,14 +568,6 @@ public sealed class MagicRevampAmmoDisplayTests
             },
         };
 
-    private static T Fake<T>(IntPtr id)
-        where T : UnityEngine.Object
-    {
-        var value = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(value, id);
-        return value;
-    }
-
     private static void ResetUi() => AmmoCountPatch.Group.Reset();
 
     private static void Reset()
@@ -692,20 +579,4 @@ public sealed class MagicRevampAmmoDisplayTests
         MagicRevampInventoryPatch.Group.Reset();
         new Harmony(Mods.MagicRevamp).UnpatchSelf();
     }
-
-    private static readonly NativeStub markerStub = Marker;
-    private static readonly LayerStub layerStub = Layer;
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate IntPtr NativeStub(IntPtr name, ushort category, int flags, int metadata);
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate int LayerStub(IntPtr name);
-
-    [DllImport("mono-2.0-bdwgc.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void mono_add_internal_call(string name, IntPtr method);
-
-    private static IntPtr Marker(IntPtr name, ushort category, int flags, int metadata) => IntPtr.Zero;
-
-    private static int Layer(IntPtr name) => 5;
 }

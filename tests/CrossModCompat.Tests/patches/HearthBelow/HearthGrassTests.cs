@@ -7,7 +7,7 @@ using HarmonyLib;
 using HearthBelow.VoxelMagic;
 using NUnit.Framework;
 using UnityEngine;
-using Object = UnityEngine.Object;
+using static Fakes;
 
 [TestFixture]
 [ClientOnly]
@@ -17,7 +17,6 @@ public sealed class HearthGrassTests
     private static readonly Dictionary<Component, Transform> transforms = [];
     private static readonly Dictionary<Transform, Vector3> positions = [];
     private static Camera camera = null!;
-    private static int nextPointer = 95000;
 
     private readonly Harmony fixture = new Harmony(Fixture);
     private readonly Heightmap[] previousMaps = Heightmap.GetAllHeightmaps().ToArray();
@@ -34,7 +33,6 @@ public sealed class HearthGrassTests
         Hook(typeof(Component), "get_transform", nameof(TransformOf));
         Hook(typeof(Transform), "get_position", nameof(PositionOf));
         Hook(typeof(Utils), "GetMainCamera", nameof(CameraOf));
-        Hook(typeof(GameCamera), "InFreeFly", nameof(No));
         zones = (Dictionary<Heightmap, VoxelZone>)AccessTools.Field(typeof(VoxelWorld), "Zones").GetValue(null);
         camera = Place(Fake<Camera>(), Vector3.zero);
         near = Map(Vector3.zero);
@@ -135,14 +133,6 @@ public sealed class HearthGrassTests
         return component;
     }
 
-    private static T Fake<T>()
-        where T : Object
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(result, new IntPtr(++nextPointer));
-        return result;
-    }
-
     private void Hook(Type type, string name, string prefix) =>
         fixture.Patch(AccessTools.Method(type, name), prefix: new HarmonyMethod(typeof(HearthGrassTests), prefix));
 
@@ -161,12 +151,6 @@ public sealed class HearthGrassTests
     private static bool CameraOf(ref Camera __result)
     {
         __result = camera;
-        return false;
-    }
-
-    private static bool No(ref bool __result)
-    {
-        __result = false;
         return false;
     }
 }

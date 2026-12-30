@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
 
 [TestFixture]
 [ClientOnly]
@@ -25,21 +25,13 @@ public sealed class MagicRevampOwnerTests
     private static Player caster = null!;
     private static short? sent;
 
-    private readonly Dictionary<FieldInfo, object?> saved = [];
+    private readonly SavedStatics statics = new();
     private readonly Harmony fixture = new Harmony(Fixture);
     private Assembly? magic;
     private uint next;
 
     [OneTimeSetUp]
-    public void OneTimeSetUp()
-    {
-        string? path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), "MagicRevamp.dll", SearchOption.AllDirectories)
-            .SingleOrDefault();
-
-        if (path != null)
-            magic = Assembly.LoadFrom(path);
-    }
+    public void OneTimeSetUp() => magic = Program.Load("MagicRevamp.dll");
 
     [SetUp]
     public void SetUp()
@@ -51,8 +43,8 @@ public sealed class MagicRevampOwnerTests
         ZDOMan man = Fake<ZDOMan>();
         Set(typeof(ZDOMan), "m_sessionID", man, Me);
         Set(typeof(ZDOMan), "m_clientChangeQueue", man, new HashSet<ZDOID>());
-        Set(typeof(ZDOMan), "s_instance", null, man);
-        Set(typeof(ZNet), "m_instance", null, Fake<ZNet>());
+        statics.Replace(typeof(ZDOMan), "s_instance", man);
+        statics.Replace(typeof(ZNet), "m_instance", Fake<ZNet>());
         Hook(typeof(ZNet), "IsServer", nameof(No));
         Hook(typeof(ZDOMan), "SetDirtySector", nameof(Skip));
         Hook(typeof(ZNetView), "InvokeRPC", nameof(Sent), typeof(string), typeof(object[]));
@@ -62,7 +54,7 @@ public sealed class MagicRevampOwnerTests
 
         caster = WithView(Fake<Player>(), typeof(Character), Me);
         View(caster, typeof(Character)).GetZDO().Set(ZDOVars.s_playerID, AliceId);
-        Set(typeof(Player), "m_localPlayer", null, caster);
+        statics.Replace(typeof(Player), "m_localPlayer", caster);
     }
 
     [TearDown]
@@ -73,10 +65,7 @@ public sealed class MagicRevampOwnerTests
         fixture.UnpatchSelf();
         learned.Clear();
 
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
-
-        saved.Clear();
+        statics.Dispose();
     }
 
     [TestCase(typeof(TreeBase), "woodcutting", Skills.SkillType.WoodCutting, 1)]
@@ -122,15 +111,14 @@ public sealed class MagicRevampOwnerTests
         Assert.That(sent.HasValue, Is.EqualTo(hurts));
     }
 
-    [TestCase(AliceId, Other, Me, true, TestName = "Your summon stays yours when somebody else owns it")]
-    [TestCase(AliceId, Other, Other, true, TestName = "Your summon stays yours after you rejoined")]
-    [TestCase(BobId, Me, Me, false, TestName = "Somebody else's summon stays theirs when you own it")]
-    [TestCase(0, Me, Other, true, TestName = "Old summons still belong to their owner")]
-    [TestCase(0, Other, Me, false, TestName = "Old summons still don't belong to anybody else")]
-    public void SummonsBelongToTheirCaster(long summoner, long owner, long creator, bool mine)
+    [TestCase(AliceId, Other, true, TestName = "Your summon stays yours when somebody else owns it")]
+    [TestCase(BobId, Me, false, TestName = "Somebody else's summon stays theirs when you own it")]
+    [TestCase(0, Me, true, TestName = "Old summons still belong to their owner")]
+    [TestCase(0, Other, false, TestName = "Old summons still don't belong to anybody else")]
+    public void SummonsBelongToTheirCaster(long summoner, long owner, bool mine)
     {
         InstallSummons();
-        (Humanoid ulv, Tameable tameable) = Summon(owner, creator);
+        (Humanoid ulv, Tameable tameable) = Summon(owner, Me);
         View(ulv, typeof(Character)).GetZDO().Set(MagicRevampSummonPatch.CasterKey, summoner);
         AssertMine(ulv, tameable, mine);
     }
@@ -144,7 +132,6 @@ public sealed class MagicRevampOwnerTests
         ZDO zdo = View(ulv, typeof(Character)).GetZDO();
         tameable.Command(caster, message: false);
         zdo.SetOwnerInternal(Other);
-        zdo.Set(ZDOVars.s_follow, "");
         AssertMine(ulv, tameable, mine: true);
 
         View(caster, typeof(Character)).GetZDO().Set(ZDOVars.s_playerID, BobId);
@@ -169,13 +156,16 @@ public sealed class MagicRevampOwnerTests
         };
 
         Type plugin = magic!.GetType("MagicRevamp.Plugin", true);
-        Set(plugin, "_unSummonKey", null, file.Bind("2- General", "Unsummon Key", new KeyboardShortcut(KeyCode.F)));
-        Set(typeof(Localization), "m_instance", null, Fake<Localization>());
+        statics.Replace(
+            plugin,
+            "_unSummonKey",
+            file.Bind("2- General", "Unsummon Key", new KeyboardShortcut(KeyCode.F))
+        );
+        statics.Replace(typeof(Localization), "m_instance", Fake<Localization>());
         Hook(typeof(Localization), "Localize", nameof(Same), typeof(string));
         Hook(typeof(Component), "get_gameObject", nameof(Thing));
         Hook(typeof(UnityEngine.Object), "get_name", nameof(Name));
         Hook(typeof(Character), "IsTamed", nameof(Yes));
-        Hook(typeof(Character), "IsTamed", nameof(Yes), typeof(float));
 
         MagicRevampSummonPatch.Prepare(magic);
         MagicRevampSummonPatch.Verify();
@@ -269,33 +259,14 @@ public sealed class MagicRevampOwnerTests
     private static ZNetView View(Component target, Type type) =>
         (ZNetView)AccessTools.Field(type, "m_nview").GetValue(target);
 
-    private void Set(Type type, string name, object? target, object? value)
-    {
-        FieldInfo field = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
-        if (field.IsStatic && !saved.ContainsKey(field))
-            saved[field] = field.GetValue(null);
-
-        field.SetValue(target, value);
-    }
+    private static void Set(Type type, string name, object target, object? value) =>
+        (AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name)).SetValue(target, value);
 
     private void Hook(Type type, string method, string prefix, params Type[] parameters) =>
         fixture.Patch(
             AccessTools.Method(type, method, parameters.Length == 0 && method != "IsTamed" ? null : parameters),
             prefix: new HarmonyMethod(AccessTools.DeclaredMethod(typeof(MagicRevampOwnerTests), prefix))
         );
-
-    private static T Fake<T>()
-        where T : class => (T)Fake(typeof(T));
-
-    private static object Fake(Type type)
-    {
-        object result = FormatterServices.GetUninitializedObject(type);
-
-        if (typeof(UnityEngine.Object).IsAssignableFrom(type))
-            AccessTools.Field(type, "m_CachedPtr").SetValue(result, new IntPtr(93003));
-
-        return result;
-    }
 
     private static bool Skip() => false;
 

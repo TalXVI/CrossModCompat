@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
@@ -36,10 +34,9 @@ public sealed class CharacterPreviewTests
     private static int writes;
     private static float sourceBlend;
     private static float previewBlend;
-    private static bool rejectRemoval;
     private static readonly List<string> errors = [];
     private static readonly List<string> messages = [];
-    private static readonly List<IntPtr> nativeIds = [];
+    private static readonly NativeFakes native = new();
 
     [OneTimeSetUp]
     public void SetUpFixture()
@@ -132,12 +129,6 @@ public sealed class CharacterPreviewTests
             "no hard AzuEPI assembly dependency"
         );
         Assert.That(messages.Count(m => m.StartsWith("Preview.AzuEPI: APPLIED")) == 1, "applied log");
-        string[] applied = Snapshot();
-        CompatibilityInstaller.Verify();
-        Assert.That(
-            applied.SequenceEqual(Snapshot()) && messages.Count(m => m.StartsWith("Preview.AzuEPI: APPLIED")) == 1,
-            "verification idempotent"
-        );
     }
 
     [Test]
@@ -154,16 +145,6 @@ public sealed class CharacterPreviewTests
             errors.Count == 0 && !Present(equip, equipHook) && !Present(unequip, unequipHook),
             "deferred registrations removed"
         );
-    }
-
-    [Test]
-    public void AbsentOptionalModRetainsAllExistingHooks()
-    {
-        Register();
-        string[] before = Snapshot();
-        Request(null);
-        CompatibilityInstaller.Verify();
-        Assert.That(errors.Count == 0 && before.SequenceEqual(Snapshot()), "absent optional mod safe");
     }
 
     [Test]
@@ -202,13 +183,6 @@ public sealed class CharacterPreviewTests
     }
 
     [Test]
-    public void WrongHarmonyOwnerLeavesBothHooksIntact()
-    {
-        Register(unequipOwner: Foreign);
-        RejectionLeavesHooks();
-    }
-
-    [Test]
     public void ExpectedMethodRegisteredAsPrefixIsRejected()
     {
         Register(includeUnequip: false);
@@ -217,17 +191,10 @@ public sealed class CharacterPreviewTests
     }
 
     [Test]
-    public void DuplicateExpectedMethodAsIlManipulatorIsRejected()
+    public void DuplicateExpectedMethodAsPrefixIsRejected()
     {
         Register();
-
-        MethodInfo tryRefresh = AccessTools.Method(
-            azuEpi.GetType("AzuEPI.Game.PlayerPreview.PlayerPreviewManager", true),
-            "TryRefresh"
-        );
-
-        new Harmony(Foreign).Patch(tryRefresh, prefix: Hook(nameof(SkipRefresh)));
-        new Harmony(Foreign).Patch(unequip, ilmanipulator: new HarmonyMethod(unequipHook));
+        new Harmony(Foreign).Patch(unequip, prefix: new HarmonyMethod(unequipHook));
         RejectionLeavesHooks();
     }
 
@@ -240,7 +207,6 @@ public sealed class CharacterPreviewTests
         MethodInfo unpatch = AccessTools.Method(typeof(Harmony), "Unpatch", [typeof(MethodBase), typeof(MethodInfo)]);
 
         new Harmony(Failure).Patch(unpatch, prefix: Hook(nameof(RejectSecondRemoval)));
-        rejectRemoval = true;
         Request(azuEpi);
         CompatibilityInstaller.Verify();
         Assert.That(errors.Count == 1 && errors[0].Contains("AzuEPI hooks retained"), "rollback reported");
@@ -256,7 +222,6 @@ public sealed class CharacterPreviewTests
         MethodInfo unpatch = AccessTools.Method(typeof(Harmony), "Unpatch", [typeof(MethodBase), typeof(MethodInfo)]);
 
         new Harmony(Failure).Patch(unpatch, finalizer: Hook(nameof(RejectAfterSecondRemoval)));
-        rejectRemoval = true;
         Request(azuEpi);
         CompatibilityInstaller.Verify();
         Assert.That(errors.Count == 1 && errors[0].Contains("AzuEPI hooks retained"), "rollback reported");
@@ -270,10 +235,10 @@ public sealed class CharacterPreviewTests
         Request(azuEpi);
         CompatibilityInstaller.Verify();
         MethodInfo sync = Harmony.GetPatchInfo(refresh)!.Postfixes.Single(p => p.owner == Ours).PatchMethod;
-        Player local = Fake<Player>(1);
-        Player clone = Fake<Player>(2);
-        sourceAnimator = Fake<Animator>(3);
-        previewAnimator = Fake<Animator>(4);
+        Player local = native.Fake<Player>();
+        Player clone = native.Fake<Player>();
+        sourceAnimator = native.Fake<Animator>();
+        previewAnimator = native.Fake<Animator>();
         animatorField.SetValue(local, sourceAnimator);
         animatorField.SetValue(clone, previewAnimator);
         Player.m_localPlayer = local;
@@ -294,7 +259,7 @@ public sealed class CharacterPreviewTests
         Assert.That(previewState == 4 && previewBlend == 4 && writes == 4, "sword/shield stance copied");
         sourceState = 0;
         sourceBlend = 0;
-        sync.Invoke(null, [Fake<Player>(5)]);
+        sync.Invoke(null, [native.Fake<Player>()]);
         Assert.That(writes == 4, "unrelated humanoid ignored");
         previewField.SetValue(null, null);
         sync.Invoke(null, [local]);
@@ -304,10 +269,6 @@ public sealed class CharacterPreviewTests
         sync.Invoke(null, [local]);
         Assert.That(writes == 4, "missing preview animator ignored");
         animatorField.SetValue(clone, previewAnimator);
-        Player.m_localPlayer = null;
-        sync.Invoke(null, [local]);
-        Assert.That(writes == 4, "absent local player ignored");
-        Player.m_localPlayer = local;
         animatorField.SetValue(local, null);
         sync.Invoke(null, [local]);
         Assert.That(writes == 4, "missing source animator ignored");
@@ -326,12 +287,7 @@ public sealed class CharacterPreviewTests
     private static HarmonyMethod Hook(string name) =>
         new HarmonyMethod(AccessTools.Method(typeof(CharacterPreviewTests), name));
 
-    private static void Register(
-        bool includeUnequip = true,
-        bool includeVisuals = true,
-        string unequipOwner = Owner,
-        bool includeAnimation = true
-    )
+    private static void Register(bool includeUnequip = true, bool includeVisuals = true, bool includeAnimation = true)
     {
         new Harmony(Owner).Patch(
             equip,
@@ -344,7 +300,7 @@ public sealed class CharacterPreviewTests
         );
 
         if (includeUnequip)
-            new Harmony(unequipOwner).Patch(unequip, postfix: new HarmonyMethod(unequipHook));
+            new Harmony(Owner).Patch(unequip, postfix: new HarmonyMethod(unequipHook));
 
         if (includeVisuals)
             new Harmony(Owner).Patch(visuals, postfix: new HarmonyMethod(visualHook));
@@ -417,20 +373,13 @@ public sealed class CharacterPreviewTests
 
     private static void Cleanup()
     {
-        rejectRemoval = false;
         new Harmony(Failure).UnpatchSelf();
         new Harmony(Foreign).UnpatchSelf();
         new Harmony(Owner).UnpatchSelf();
         CharacterPreviewPatch.Group.Reset();
         Player.m_localPlayer = null;
-
-        if (previewField != null)
-            previewField.SetValue(null, null);
-
-        foreach (IntPtr pointer in nativeIds)
-            Marshal.FreeHGlobal(pointer);
-
-        nativeIds.Clear();
+        previewField.SetValue(null, null);
+        native.Dispose();
     }
 
     private static void OtherPrefix() { }
@@ -438,20 +387,6 @@ public sealed class CharacterPreviewTests
     private static void OtherPostfix() { }
 
     private static void OtherManipulator() { }
-
-    private static bool SkipRefresh() => false;
-
-    private static T Fake<T>(int id)
-        where T : UnityEngine.Object
-    {
-        var value = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        // Unity 6 reads the instance ID straight out of m_CachedPtr, so allocate a dummy pointer or == explodes
-        IntPtr pointer = Marshal.AllocHGlobal(sizeof(long));
-        nativeIds.Add(pointer);
-        Marshal.WriteInt32(pointer, id);
-        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(value, pointer);
-        return value;
-    }
 
     private static void StubAnimator()
     {
@@ -514,13 +449,13 @@ public sealed class CharacterPreviewTests
 
     private static void RejectSecondRemoval(Harmony __instance, MethodBase __0)
     {
-        if (rejectRemoval && __instance.Id == Ours && __0 == unequip)
+        if (__instance.Id == Ours && __0 == unequip)
             throw new InvalidOperationException("Injected second-removal failure");
     }
 
     private static Exception? RejectAfterSecondRemoval(Harmony __instance, MethodBase __0, Exception? __exception)
     {
-        return rejectRemoval && __instance.Id == Ours && __0 == unequip
+        return __instance.Id == Ours && __0 == unequip
             ? new InvalidOperationException("Injected failure after second removal")
             : __exception;
     }

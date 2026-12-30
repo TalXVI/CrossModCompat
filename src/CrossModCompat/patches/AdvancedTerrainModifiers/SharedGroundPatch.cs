@@ -8,10 +8,9 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // Every zone has one record of its ground, and the owner makes everybody's changes so none get lost.
-    // ATM hands the zone to whoever swings instead, because the radius, sharpness and raise height you scrolled to
-    // only exist on your PC. With two players digging, both end up saving their own version of the ground.
-    // So leave the zone with its owner and send the scrolled values along.
+    // The owner of a zone makes everybody's changes to its ground, so none get lost. ATM hands the zone to whoever
+    // swings, because the values you scrolled to only exist on your PC, and then two players digging both save their
+    // own version of the ground. So leave the zone with its owner and send the scrolled values along.
     internal static class SharedGroundPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("Terrain.SharedGround");

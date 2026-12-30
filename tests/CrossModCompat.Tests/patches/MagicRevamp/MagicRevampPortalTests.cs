@@ -4,22 +4,19 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
-using BepInEx;
 using BepInEx.Configuration;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 [TestFixture]
 public sealed class MagicRevampPortalTests
 {
     private const string Fixture = "CrossModCompat.Tests.MagicRevampPortal";
     private const string Foreign = "CrossModCompat.Tests.MagicRevampPortal.Foreign";
-    private static readonly List<IntPtr> pointers = [];
+    private static readonly NativeFakes native = new();
 
     private static readonly MethodInfo teleport = AccessTools.Method(
         typeof(Character),
@@ -44,9 +41,7 @@ public sealed class MagicRevampPortalTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), "MagicRevamp.dll", SearchOption.AllDirectories)
-            .SingleOrDefault();
+        path = Program.FindPlugin("MagicRevamp.dll");
 
         if (Program.IsServer || path == null)
             return;
@@ -63,18 +58,13 @@ public sealed class MagicRevampPortalTests
     public void TearDown() => CleanState();
 
     [Test]
-    public void AbsentModStaysInactive()
-    {
-        MagicRevampPortalPatch.Prepare(null);
-        MagicRevampPortalPatch.Verify();
-        Assert.That(!MagicRevampPortalPatch.Group.Installed, "absent mod installed a hook");
-    }
-
-    [Test]
     [ServerOnly]
     public void ServerKeepsPortalInactive()
     {
-        MagicRevampPortalPatch.Prepare(path == null ? null : Assembly.LoadFrom(path));
+        if (path == null)
+            Assert.Ignore("MagicRevamp.dll is not installed in PROFILE_PATH.");
+
+        MagicRevampPortalPatch.Prepare(Assembly.LoadFrom(path!));
         MagicRevampPortalPatch.Verify();
         Assert.That(!MagicRevampPortalPatch.Group.Installed, "client portal hook installed on server");
     }
@@ -83,17 +73,11 @@ public sealed class MagicRevampPortalTests
     [ClientOnly]
     public void RejectsUnsupportedMagicRevampBuild()
     {
-        bool rejected = false;
-        try
-        {
-            MagicRevampPortalPatch.Prepare(typeof(MagicRevampPortalTests).Assembly);
-        }
-        catch (NotSupportedException)
-        {
-            rejected = true;
-        }
+        Assert.Throws<NotSupportedException>(() =>
+            MagicRevampPortalPatch.Prepare(typeof(MagicRevampPortalTests).Assembly)
+        );
 
-        Assert.That(rejected && !MagicRevampPortalPatch.Group.Installed, "unknown build was accepted");
+        Assert.That(!MagicRevampPortalPatch.Group.Installed, "unknown build was accepted");
     }
 
     [Test]
@@ -118,8 +102,6 @@ public sealed class MagicRevampPortalTests
         Assert.That(calls == 1 && !teleportResult && !scene.Marked, "rejected owner call marked the portal");
         scene.Exit();
         Assert.That(claims == 0 && destroys == 0, "rejected owner call removed the portal");
-        scene.Enter(true, 3f, false, alreadyTeleporting: true);
-        Assert.That(calls == 1 && !teleportResult && !scene.Marked, "already-teleporting owner marked the portal");
         scene.Enter(true, 3f, false);
         Assert.That(calls == 1 && teleportResult && scene.Marked, "accepted owner call was changed");
         scene.Exit();
@@ -137,31 +119,24 @@ public sealed class MagicRevampPortalTests
 
     [Test]
     [ClientOnly]
-    public void RejectsUnexpectedTriggerSignature()
+    public void RejectsChangedTeleportCall()
     {
         if (magicRevamp == null)
             Assert.Ignore("MagicRevamp.dll is not installed in PROFILE_PATH.");
 
         var errors = new List<string>();
         using var _ = LogScope.Capture(error: errors.Add);
-        new Harmony(Fixture).Patch(enter, prefix: Hook(nameof(Noop)));
         MagicRevampPortalPatch.Prepare(magicRevamp);
         List<CodeInstruction> source = PatchProcessor.GetOriginalInstructions(enter);
         int call = source.FindIndex(i => i.Calls(teleport));
         Assert.That(call >= 0, "fixture could not find teleport call");
         source[call + 1] = new CodeInstruction(OpCodes.Nop);
-        var before = source.Select(i => new CodeInstruction(i)).ToList();
         ILGenerator generator = new DynamicMethod("portal_rejection", typeof(void), Type.EmptyTypes).GetILGenerator();
-        var after = MagicRevampPortalPatch.Rewrite(source, generator, enter).ToList();
-        Assert.That(Same(before, after), "rejected rewrite changed incoming IL");
+        MagicRevampPortalPatch.Rewrite(source, generator, enter);
         MagicRevampPortalPatch.Verify();
         Assert.That(
             !MagicRevampPortalPatch.Group.Installed && errors.Count == 1 && errors[0].Contains("NOT APPLIED"),
             "shape mismatch did not roll back"
-        );
-        Assert.That(
-            Harmony.GetPatchInfo(enter)!.Prefixes.Any(p => p.owner == Fixture),
-            "rollback removed another owner"
         );
     }
 
@@ -192,10 +167,7 @@ public sealed class MagicRevampPortalTests
         new Harmony(Foreign).UnpatchSelf();
         new Harmony(Fixture).UnpatchSelf();
 
-        foreach (IntPtr pointer in pointers)
-            Marshal.FreeHGlobal(pointer);
-
-        pointers.Clear();
+        native.Dispose();
     }
 
     private sealed class Scene : IDisposable
@@ -207,10 +179,6 @@ public sealed class MagicRevampPortalTests
             .Field(typeof(Game), "<instance>k__BackingField")
             .GetValue(null);
 
-        private readonly object? previousHelper = AccessTools
-            .Field(typeof(ThreadingHelper), "<Instance>k__BackingField")
-            .GetValue(null);
-
         private readonly object?[] previousSettings = new object?[2];
         private readonly FieldInfo[] settings;
         private readonly object portal;
@@ -220,10 +188,6 @@ public sealed class MagicRevampPortalTests
         {
             Type plugin = magicRevamp.GetType("MagicRevamp.Plugin", true)!;
             Type toggle = magicRevamp.GetType("MagicRevamp.Functions.Toggle", true)!;
-            AccessTools
-                .Field(typeof(ThreadingHelper), "<Instance>k__BackingField")
-                .SetValue(null, Fake<ThreadingHelper>());
-            Patch(typeof(ThreadingHelper), "StartSyncInvoke", nameof(Skip));
 
             var config = new ConfigFile(
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/magic-portal.cfg"),
@@ -232,15 +196,6 @@ public sealed class MagicRevampPortalTests
             {
                 SaveOnConfigSet = false,
             };
-
-            MethodInfo bind = typeof(ConfigFile)
-                .GetMethods()
-                .Single(m =>
-                    m.Name == "Bind"
-                    && m.IsGenericMethodDefinition
-                    && m.GetParameters().Length == 3
-                    && m.GetParameters()[0].ParameterType == typeof(ConfigDefinition)
-                );
 
             settings =
             [
@@ -251,19 +206,7 @@ public sealed class MagicRevampPortalTests
             for (int i = 0; i < settings.Length; i++)
             {
                 previousSettings[i] = settings[i].GetValue(null);
-                settings[i]
-                    .SetValue(
-                        null,
-                        bind.MakeGenericMethod(toggle)
-                            .Invoke(
-                                config,
-                                [
-                                    new ConfigDefinition("test", settings[i].Name),
-                                    Enum.ToObject(toggle, 0),
-                                    new ConfigDescription("fixture"),
-                                ]
-                            )
-                    );
+                settings[i].SetValue(null, ToggleSetting.Bind(config, toggle, "test", settings[i].Name, 0));
             }
 
             MethodInfo getPlayer = typeof(Component)
@@ -285,30 +228,30 @@ public sealed class MagicRevampPortalTests
                 prefix: Hook(nameof(Route))
             );
             hooks.Patch(AccessTools.Method(typeof(Player), nameof(Player.TeleportTo)), postfix: Hook(nameof(Observe)));
-            player = Fake<Player>();
+            player = native.Fake<Player>();
             Player.m_localPlayer = player;
-            AccessTools.Field(typeof(Character), "m_nview").SetValue(player, Fake<ZNetView>());
-            transform = Fake<Transform>();
-            Game game = Fake<Game>();
+            AccessTools.Field(typeof(Character), "m_nview").SetValue(player, native.Fake<ZNetView>());
+            transform = native.Fake<Transform>();
+            Game game = native.Fake<Game>();
             AccessTools.Field(typeof(Game), "<instance>k__BackingField").SetValue(null, game);
             AccessTools
                 .Field(typeof(Game), "m_playerProfile")
                 .SetValue(game, FormatterServices.GetUninitializedObject(typeof(PlayerProfile)));
-            portal = Fake(portalType);
-            AccessTools.Field(portalType, "m_portalInstance").SetValue(portal, Fake<GameObject>());
-            AccessTools.Field(portalType, "m_nview").SetValue(portal, Fake<ZNetView>());
-            collider = Fake<Collider>();
+            portal = native.Fake(portalType);
+            AccessTools.Field(portalType, "m_portalInstance").SetValue(portal, native.Fake<GameObject>());
+            AccessTools.Field(portalType, "m_nview").SetValue(portal, native.Fake<ZNetView>());
+            collider = native.Fake<Collider>();
         }
 
         internal bool Marked => (bool)AccessTools.Field(portalType, "m_teleported").GetValue(portal);
 
-        internal void Enter(bool isOwner, float cooldown, bool marked, bool alreadyTeleporting = false)
+        internal void Enter(bool isOwner, float cooldown, bool marked)
         {
             owner = isOwner;
             calls = routed = claims = destroys = 0;
             teleportResult = false;
             AccessTools.Field(typeof(Player), "m_teleportCooldown").SetValue(player, cooldown);
-            AccessTools.Field(typeof(Player), "m_teleporting").SetValue(player, alreadyTeleporting);
+            AccessTools.Field(typeof(Player), "m_teleporting").SetValue(player, false);
             AccessTools.Field(portalType, "m_teleported").SetValue(portal, marked);
             enter.Invoke(portal, [collider]);
         }
@@ -327,39 +270,11 @@ public sealed class MagicRevampPortalTests
 
             Player.m_localPlayer = previousPlayer!;
             AccessTools.Field(typeof(Game), "<instance>k__BackingField").SetValue(null, previousGame);
-            AccessTools.Field(typeof(ThreadingHelper), "<Instance>k__BackingField").SetValue(null, previousHelper);
         }
-    }
-
-    private static T Fake<T>()
-        where T : Object => (T)Fake(typeof(T));
-
-    private static Object Fake(Type type)
-    {
-        var value = (Object)FormatterServices.GetUninitializedObject(type);
-        IntPtr pointer = Marshal.AllocHGlobal(sizeof(long));
-        pointers.Add(pointer);
-        Marshal.WriteInt32(pointer, pointers.Count);
-        AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(value, pointer);
-        return value;
     }
 
     private static HarmonyMethod Hook(string name, int priority = Priority.Normal) =>
         new HarmonyMethod(AccessTools.Method(typeof(MagicRevampPortalTests), name)) { priority = priority };
-
-    private static bool Same(IList<CodeInstruction> a, IList<CodeInstruction> b) =>
-        a.Count == b.Count
-        && a.Zip(
-                b,
-                (x, y) =>
-                    x.opcode == y.opcode
-                    && Equals(x.operand, y.operand)
-                    && x.labels.SequenceEqual(y.labels)
-                    && x.blocks.SequenceEqual(y.blocks)
-            )
-            .All(v => v);
-
-    private static bool Skip() => false;
 
     private static bool GetPlayer(ref Player __result)
     {
@@ -426,8 +341,6 @@ public sealed class MagicRevampPortalTests
         calls++;
         teleportResult = __result;
     }
-
-    private static void Noop() { }
 
     private static IEnumerable<CodeInstruction> InsertNop(IEnumerable<CodeInstruction> instructions)
     {

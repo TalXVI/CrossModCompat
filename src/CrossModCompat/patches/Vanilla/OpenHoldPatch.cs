@@ -4,12 +4,9 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // The game shows an open box from the items it loaded before you opened it, and it doesn't look again until you
-    // close it. Whatever changed right before that, or while you had it open, gets lost with your next click.
-    // And when somebody else gets the box while it's open, only the window goes away. Ctrl-click still puts
-    // your things into it, and they're gone. MultiUserChest asks the owner to put them in, so leave it that.
-    //
-    // It's the same for a closed box, only that the game looks once a second there. Mods build and stack out of those.
+    // The game doesn't look at a box again while it's open. Whatever changed right before that or since gets lost with
+    // your next click. And when somebody else gets the box, only the window goes away. Ctrl-click still puts your
+    // things into it, and they're gone
     internal static class OpenHoldPatch
     {
         internal static readonly PatchGroup Group = new PatchGroup("Chests.Window");
@@ -141,11 +138,12 @@ namespace CrossModCompat
             return view != null && view.IsValid() && view.IsOwner();
         }
 
-        // Without an owner there's nobody to ask
+        // MultiUserChest asks the owner to put them in. Without an owner there's nobody to ask
         private static bool IsShared(Container chest) =>
             isShared && ChestRegistry.LiveZdo(chest) is { } zdo && zdo.HasOwner() && !zdo.GetBool(ignored);
 
-        // The server has something else in it than what was here
+        // The server has something else in it than what was here.
+        // Closed boxes too, mods build and stack out of those and the game only looks once a second
         internal static void Show(ZDO zdo, byte[]? had)
         {
             if (HoldVersion.IsSame(had, HoldVersion.Hold(zdo)))

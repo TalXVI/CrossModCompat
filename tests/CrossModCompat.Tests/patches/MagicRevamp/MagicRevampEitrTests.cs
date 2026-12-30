@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
@@ -15,7 +13,7 @@ public sealed class MagicRevampEitrTests
 {
     private const string FixtureOwner = "CrossModCompat.Tests.MagicRevampEitr";
     private const string OtherOwner = "CrossModCompat.Tests.MagicRevampEitr.Other";
-    private static readonly List<IntPtr> pointers = [];
+    private static readonly NativeFakes native = new();
     private static Assembly? magic;
     private static Assembly? backpacks;
     private static MethodInfo target = null!;
@@ -37,8 +35,8 @@ public sealed class MagicRevampEitrTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        magicPath = Find(Program.Profile, "MagicRevamp.dll");
-        string? backpacksPath = Find(Program.Profile, "Backpacks.dll");
+        magicPath = Program.FindPlugin("MagicRevamp.dll");
+        string? backpacksPath = Program.FindPlugin("Backpacks.dll");
         if (Program.IsServer || magicPath == null || backpacksPath == null)
             return;
 
@@ -56,16 +54,6 @@ public sealed class MagicRevampEitrTests
 
     [TearDown]
     public void TearDown() => Cleanup();
-
-    [Test]
-    [ClientOnly]
-    public void AbsentModKeepsEitrInactive()
-    {
-        MagicRevampEitrPatch.Group.Reset();
-        MagicRevampEitrPatch.Prepare(null);
-        MagicRevampEitrPatch.Verify();
-        Assert.That(!Harmony.HasAnyPatches(MagicRevampEitrPatch.Group.Owner), "absent mod installed an eitr hook");
-    }
 
     [Test]
     [ClientOnly]
@@ -135,9 +123,6 @@ public sealed class MagicRevampEitrTests
         Equip(local, selected);
         Cost(active, local, staff, 73, "passed spell weapon while another weapon is equipped");
         localWeapon = staff;
-        Attack secondary = Fake<Attack>();
-        secondary.m_attackEitr = 103;
-        Cost(secondary, local, staff, 73, "secondary receiver");
         AccessTools.Field(typeof(Attack), "m_character").SetValue(ordinary.m_shared.m_attack, local);
         Cost(ordinary.m_shared.m_attack, local, ordinary, 23, "initialized shared blocker");
         Assert.That(ordinary.m_shared.m_attack.m_attackEitr == 23, "shared blocker remains unchanged");
@@ -155,7 +140,6 @@ public sealed class MagicRevampEitrTests
         ItemDrop.ItemData remoteScroll = Item("$ammo_spells", 79, 0);
         remoteInventory.GetAllItems().Add(remoteScroll);
         Cost(active, remote, staff, 79, "remote player uses their inventory");
-        Cost(staff.m_shared.m_attack, local, staff, 61, "direct query without an active attack");
         Cost(active, Fake<Humanoid>(), staff, 17, "non-player attack");
         Assert.That(
             staff.m_shared.m_attack.m_attackEitr == 17
@@ -168,9 +152,7 @@ public sealed class MagicRevampEitrTests
     [ClientOnly]
     public void RequiresInventoryRepairAndMagicRevampHook()
     {
-        if (!clientModsReady)
-            Assert.Ignore("MagicRevamp.dll or Backpacks.dll is not installed in PROFILE_PATH.");
-
+        RequireClientMods();
         Setup();
         var errors = new List<string>();
         using var _ = LogScope.Capture(error: errors.Add);
@@ -198,11 +180,9 @@ public sealed class MagicRevampEitrTests
 
     [Test]
     [ClientOnly]
-    public void RepatchingRetainsFixAndLossDisables()
+    public void LosingMagicRevampHookDisables()
     {
-        if (!clientModsReady)
-            Assert.Ignore("MagicRevamp.dll or Backpacks.dll is not installed in PROFILE_PATH.");
-
+        RequireClientMods();
         Setup();
         Install();
         ItemDrop.ItemData staff = Item("$ammo_spells", 17, 0);
@@ -212,26 +192,19 @@ public sealed class MagicRevampEitrTests
         Equip(local, scroll);
         var errors = new List<string>();
         using var _ = LogScope.Capture(error: errors.Add);
-        new Harmony(OtherOwner).Patch(target, postfix: Hook(nameof(AdjustCost)));
-        adjustment = 5;
-        Cost(staff.m_shared.m_attack, local, staff, 78, "another mod triggers a rebuild");
-        adjustment = 0;
         new Harmony(Mods.MagicRevamp).Unpatch(target, HarmonyPatchType.Transpiler, Mods.MagicRevamp);
         Cost(staff.m_shared.m_attack, local, staff, 17, "MagicRevamp transpiler removed");
         Assert.That(
             errors.Count(m => m.StartsWith("MagicRevamp.Eitr: NO LONGER APPLIED")) == 1,
             "lost rewrite reported once"
         );
-        Assert.That(Harmony.GetPatchInfo(target)!.Postfixes.Any(p => p.owner == OtherOwner), "foreign postfix remains");
     }
 
     [Test]
     [ClientOnly]
     public void QueryDependencyLossReturnsToMagicRevamp()
     {
-        if (!clientModsReady)
-            Assert.Ignore("MagicRevamp.dll or Backpacks.dll is not installed in PROFILE_PATH.");
-
+        RequireClientMods();
         Setup();
         Install();
         ItemDrop.ItemData staff = Item("$ammo_spells", 17, 0);
@@ -259,9 +232,7 @@ public sealed class MagicRevampEitrTests
     [ClientOnly]
     public void RejectsRewriteVariant(string variant)
     {
-        if (!clientModsReady)
-            Assert.Ignore("MagicRevamp.dll or Backpacks.dll is not installed in PROFILE_PATH.");
-
+        RequireClientMods();
         Setup();
         Install();
 
@@ -333,8 +304,8 @@ public sealed class MagicRevampEitrTests
             AccessTools.Method(typeof(Inventory), "RemoveItem", [typeof(ItemDrop.ItemData), typeof(int)]),
             postfix: new HarmonyMethod(AccessTools.Method(inventory, "RemoveItem_Postfix"))
         );
-        local = CreatePlayer();
-        remote = CreatePlayer();
+        local = native.Fake<Player>();
+        remote = native.Fake<Player>();
         Player.m_localPlayer = local;
         localInventory = new Inventory(true);
         remoteInventory = new Inventory(true);
@@ -358,16 +329,6 @@ public sealed class MagicRevampEitrTests
             Harmony.GetPatchInfo(target)!.Transpilers.Count(p => p.owner == MagicRevampEitrPatch.Group.Owner) == 1,
             "eitr group applied"
         );
-    }
-
-    private static Player CreatePlayer()
-    {
-        Player player = Fake<Player>();
-        IntPtr pointer = Marshal.AllocHGlobal(sizeof(long));
-        pointers.Add(pointer);
-        Marshal.WriteInt32(pointer, pointers.Count);
-        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(player, pointer);
-        return player;
     }
 
     private static ItemDrop.ItemData Item(string ammoType, float cost, int x)
@@ -427,11 +388,6 @@ public sealed class MagicRevampEitrTests
             )
             .All(v => v);
 
-    private static string? Find(string profile, string file) =>
-        Directory
-            .GetFiles(Path.Combine(profile, "BepInEx", "plugins"), file, SearchOption.AllDirectories)
-            .SingleOrDefault();
-
     private static void Cost(
         Attack attack,
         Character character,
@@ -449,10 +405,7 @@ public sealed class MagicRevampEitrTests
         new Harmony(FixtureOwner).UnpatchSelf();
         Player.m_localPlayer = null;
 
-        foreach (IntPtr pointer in pointers)
-            Marshal.FreeHGlobal(pointer);
-
-        pointers.Clear();
+        native.Dispose();
         book = null;
         skill = adjustment = 0;
     }

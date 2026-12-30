@@ -713,7 +713,7 @@ namespace CrossModCompat
 
         private static bool Grant(Pending craft)
         {
-            // Hold onto the chests until DoCrafting finishes this tick so nobody else can yoink them mid-craft
+            // Hold onto the chests until DoCrafting finishes so nobody else can yoink them mid-craft
             pending = null;
             InvalidateQuery();
 

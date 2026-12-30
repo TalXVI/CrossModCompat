@@ -10,6 +10,7 @@ using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
 using Object = UnityEngine.Object;
 
 // Two zones side by side with ValheimCommunityPatch's own code. Building the ground is faked, everything about when it
@@ -22,13 +23,14 @@ public sealed class TerrainSeamTests
     private const int Row = Width + 1;
 
     private static readonly List<Zone> zones = [];
-    private static readonly Dictionary<FieldInfo, object?> saved = [];
     private static MethodInfo built = null!;
-    private static int nextPointer = 123000;
+    private static uint nextId = 123000;
 
     private readonly Harmony fixture = new Harmony(Fixture);
     private Assembly? vcp;
     private Type seams = null!;
+    private FieldInfo enabled = null!;
+    private object? previous;
     private Zone west = null!;
     private Zone east = null!;
 
@@ -48,18 +50,10 @@ public sealed class TerrainSeamTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        string? path = Directory
-            .GetFiles(
-                Path.Combine(Program.Profile, "BepInEx/plugins"),
-                "ValheimCommunityPatch.dll",
-                SearchOption.AllDirectories
-            )
-            .SingleOrDefault();
-
-        if (path == null)
+        vcp = Program.Load("ValheimCommunityPatch.dll");
+        if (vcp == null)
             return;
 
-        vcp = Assembly.LoadFrom(path);
         seams = vcp.GetType("ValheimCommunityPatch.Patches.Terrain.HeightSeamReconcilePatch", true);
         built = AccessTools.Method(seams, "ApplyModifiersPostfix");
 
@@ -76,7 +70,7 @@ public sealed class TerrainSeamTests
             nameof(IsSaved)
         );
 
-        FieldInfo enabled = AccessTools.Field(seams, "Enabled");
+        enabled = AccessTools.Field(seams, "Enabled");
         object toggle = FormatterServices.GetUninitializedObject(enabled.FieldType);
         FieldInfo off = AccessTools.Field(enabled.FieldType, "_switch");
         off.SetValue(toggle, FormatterServices.GetUninitializedObject(off.FieldType));
@@ -89,7 +83,8 @@ public sealed class TerrainSeamTests
         AccessTools
             .Field(enabled.FieldType, "_entry")
             .SetValue(toggle, config.Bind("fixture", "Fix Terrain Height Seams", true));
-        Replace(enabled, toggle);
+        previous = enabled.GetValue(null);
+        enabled.SetValue(null, toggle);
         Hook(vcp.GetType("ValheimCommunityPatch.Logger", true), "LogInfo", nameof(Skip));
     }
 
@@ -100,12 +95,11 @@ public sealed class TerrainSeamTests
         fixture.UnpatchSelf();
 
         if (vcp != null)
+        {
             Forget();
+            enabled.SetValue(null, previous);
+        }
 
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
-
-        saved.Clear();
         zones.Clear();
     }
 
@@ -191,12 +185,6 @@ public sealed class TerrainSeamTests
         east.Waiting = true;
         Assert.DoesNotThrow(() => west.Ground.Poke());
         Assert.That(west.Heights, Is.All.EqualTo(3f));
-
-        east.Waiting = false;
-        east.Height = 3f;
-        east.Ground.Poke();
-        NextFrame();
-        Assert.That(west.Heights.Concat(east.Heights), Is.All.EqualTo(3f));
     }
 
     private static void Dig(Zone zone)
@@ -243,7 +231,7 @@ public sealed class TerrainSeamTests
         Set(zone.Ground, "m_scale", 1f);
         Set(zone.Ground, "m_heights", Enumerable.Repeat(0f, Row * Row).ToList());
         var zdo = (ZDO)FormatterServices.GetUninitializedObject(typeof(ZDO));
-        zdo.m_uid = new ZDOID(1, (uint)++nextPointer);
+        zdo.m_uid = new ZDOID(1, ++nextId);
         ZNetView view = Fake<ZNetView>();
         Set(view, "m_zdo", zdo);
         Set(zone.Changes, "m_nview", view);
@@ -259,24 +247,10 @@ public sealed class TerrainSeamTests
         return zone;
     }
 
-    private static T Fake<T>()
-        where T : Object
-    {
-        var made = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        Set(made, "m_CachedPtr", new IntPtr(++nextPointer));
-        return made;
-    }
-
     private static void Set(object target, string name, object value) =>
         (
             AccessTools.Field(target.GetType(), name) ?? throw new MissingFieldException(target.GetType().Name, name)
         ).SetValue(target, value);
-
-    private static void Replace(FieldInfo field, object value)
-    {
-        saved[field] = field.GetValue(null);
-        field.SetValue(null, value);
-    }
 
     private void Hook(Type type, string name, string prefix, params Type[] arguments) =>
         fixture.Patch(

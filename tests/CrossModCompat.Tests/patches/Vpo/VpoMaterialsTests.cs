@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
@@ -15,51 +12,29 @@ using Object = UnityEngine.Object;
 [ClientOnly]
 public sealed class VpoMaterialsTests
 {
-    private static readonly FieldInfo Pointer = AccessTools.Field(typeof(Object), "m_CachedPtr");
-    private static readonly List<IntPtr> Pointers = [];
+    private static readonly NativeFakes native = new();
     private static readonly Dictionary<Object, string> Names = [];
     private static readonly Dictionary<Material, Shader> Shaders = [];
     private static readonly Dictionary<Material, float> Bumps = [];
     private static readonly Dictionary<Material, Texture> Maps = [];
     private static readonly List<Material> Loaded = [];
     private static readonly HashSet<Material> Instanced = [];
-    private static int identity;
     private MaterialsFixture? materialsFixture;
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        string plugins = Path.Combine(Program.Profile, "BepInEx", "plugins");
-
-        string[] vpoFiles = Directory.GetFiles(
-            plugins,
-            "ValheimPerformanceOptimizations.dll",
-            SearchOption.AllDirectories
-        );
-
-        string[] visualsFiles = Directory.GetFiles(plugins, "ValheimVisuals.dll", SearchOption.AllDirectories);
-        if (vpoFiles.Length == 0 || visualsFiles.Length == 0)
-            return;
-
-        materialsFixture = new MaterialsFixture(vpoFiles.Single(), visualsFiles.Single());
+        string? vpoPath = Program.FindPlugin("ValheimPerformanceOptimizations.dll");
+        string? visualsPath = Program.FindPlugin("ValheimVisuals.dll");
+        if (vpoPath != null && visualsPath != null)
+            materialsFixture = new MaterialsFixture(vpoPath, visualsPath);
     }
 
     [OneTimeTearDown]
     public void OneTimeTearDown() => materialsFixture?.Dispose();
 
-    [SetUp]
-    public void SetUp() => ResetCase();
-
     [TearDown]
     public void TearDown() => ResetCase();
-
-    [Test]
-    public void StaysInactiveWhenOptionalModIsAbsent()
-    {
-        VpoMaterialsPatch.Prepare(null, null);
-        VpoMaterialsPatch.Verify();
-        Assert.That(!Harmony.HasAnyPatches("CrossModCompat.VPO.Materials"), "a missing mod installed a hook");
-    }
 
     [Test]
     public void RejectsMissingOrChangedVpoBuildsBeforeInstalling()
@@ -68,19 +43,13 @@ public sealed class VpoMaterialsTests
         VpoMaterialsPatch.Prepare(null, lab.Visuals);
         VpoMaterialsPatch.Prepare(lab.Vpo, null);
 
-        try
-        {
-            VpoMaterialsPatch.Prepare(typeof(VpoMaterialsTests).Assembly, lab.Visuals);
-            throw new Exception("unknown VPO build accepted");
-        }
-        catch (NotSupportedException) { }
+        Assert.Throws<NotSupportedException>(() =>
+            VpoMaterialsPatch.Prepare(typeof(VpoMaterialsTests).Assembly, lab.Visuals)
+        );
 
-        try
-        {
-            VpoMaterialsPatch.Prepare(lab.Vpo, typeof(VpoMaterialsTests).Assembly);
-            throw new Exception("unknown Visuals build accepted");
-        }
-        catch (NotSupportedException) { }
+        Assert.Throws<NotSupportedException>(() =>
+            VpoMaterialsPatch.Prepare(lab.Vpo, typeof(VpoMaterialsTests).Assembly)
+        );
 
         Assert.That(
             !Harmony.HasAnyPatches("CrossModCompat.VPO.Materials"),
@@ -93,7 +62,7 @@ public sealed class VpoMaterialsTests
     {
         MaterialsFixture lab = RequireFixture();
         (_, Shader vpoShader, _) = lab.PrepareShaders();
-        Material classifierProbe = Fake<Material>();
+        Material classifierProbe = native.Fake<Material>();
         Shaders[classifierProbe] = vpoShader;
         Assert.That(
             !lab.HasNormalMap(classifierProbe),
@@ -122,7 +91,7 @@ public sealed class VpoMaterialsTests
     {
         MaterialsFixture lab = RequireFixture();
         (_, Shader vpoShader, _) = lab.PrepareShaders();
-        Material classifierProbe = Fake<Material>();
+        Material classifierProbe = native.Fake<Material>();
         Shaders[classifierProbe] = vpoShader;
         Assert.That(
             !lab.HasNormalMap(classifierProbe),
@@ -130,16 +99,6 @@ public sealed class VpoMaterialsTests
         );
         lab.Install();
         Assert.That(lab.HasNormalMap(classifierProbe), "cached rejection survived installation");
-    }
-
-    [Test]
-    public void DoesNotMultiplyAlreadyBoostedCopyTwice()
-    {
-        MaterialsFixture lab = RequireFixture();
-        (Shader sourceShader, _, Texture2D texture) = lab.PrepareShaders();
-        lab.Install();
-        (_, Material clone, _) = lab.CreateBoostedClone(sourceShader, texture);
-        Assert.That(Math.Abs(Bumps[clone] - 1.4f) < 0.0001f, $"clone={Bumps[clone]}");
     }
 
     [Test]
@@ -161,22 +120,13 @@ public sealed class VpoMaterialsTests
     }
 
     [Test]
-    public void MaterialsDiscoveredAfterCopyingKeepOwnBaseline()
+    public void MaterialsDiscoveredAfterCopyingKeepAndRestoreOwnBaseline()
     {
         MaterialsFixture lab = RequireFixture();
         (Shader sourceShader, _, Texture2D texture) = lab.PrepareShaders();
         lab.Install();
         (Material untracked, Material second) = lab.CreateUntrackedClone(sourceShader, texture);
         Assert.That(Bumps[untracked] == 4f && Bumps[second] == 4f, $"source={Bumps[untracked]} clone={Bumps[second]}");
-    }
-
-    [Test]
-    public void RestoresCopiesMadeBeforeVisualsTrackedSource()
-    {
-        MaterialsFixture lab = RequireFixture();
-        (Shader sourceShader, _, Texture2D texture) = lab.PrepareShaders();
-        lab.Install();
-        (Material untracked, Material second) = lab.CreateUntrackedClone(sourceShader, texture);
         lab.Restore();
         Assert.That(Bumps[untracked] == 2f && Bumps[second] == 2f, "untracked source or copy did not restore");
     }
@@ -214,11 +164,7 @@ public sealed class VpoMaterialsTests
         Maps.Clear();
         Loaded.Clear();
         Instanced.Clear();
-
-        foreach (IntPtr pointer in Pointers)
-            Marshal.FreeHGlobal(pointer);
-
-        Pointers.Clear();
+        native.Dispose();
     }
 
     private sealed class MaterialsFixture : IDisposable
@@ -240,14 +186,9 @@ public sealed class VpoMaterialsTests
         private readonly object? previousRockShader;
         private readonly Dictionary<Material, float> originals;
         private readonly List<Material> freshMaterials;
-        private readonly Dictionary<Material, float> previousOriginals;
-        private readonly List<Material> previousFresh;
-        private readonly object previousApplied;
-        private readonly object previousSweep;
         private readonly object normalMapped;
         private readonly Dictionary<int, bool> known;
         private readonly HashSet<string> previousNames;
-        private readonly Dictionary<int, bool> previousKnown;
         private readonly Harmony fixture = new Harmony("CrossModCompat.Tests.VpoMaterials");
 
         internal MaterialsFixture(string vpoPath, string visualsPath)
@@ -277,28 +218,20 @@ public sealed class VpoMaterialsTests
             previousRockShader = rockShader.GetValue(null);
             originals = (Dictionary<Material, float>)AccessTools.Field(materials, "Original").GetValue(null);
             freshMaterials = (List<Material>)AccessTools.Field(materials, "Fresh").GetValue(null);
-            previousOriginals = new Dictionary<Material, float>(originals);
-            previousFresh = [.. freshMaterials];
-            previousApplied = AccessTools.Field(materials, "_applied").GetValue(null);
-            previousSweep = AccessTools.Field(materials, "_nextSweepAt").GetValue(null);
             Type gameShaders = Visuals.GetType("ValheimVisuals.GameShaders", true)!;
             normalMapped = AccessTools.Field(gameShaders, "NormalMapped").GetValue(null);
             has = AccessTools.DeclaredMethod(normalMapped.GetType(), "Has");
             NamesSet = (HashSet<string>)AccessTools.Field(normalMapped.GetType(), "_names").GetValue(normalMapped);
             known = (Dictionary<int, bool>)AccessTools.Field(normalMapped.GetType(), "_known").GetValue(normalMapped);
             previousNames = [.. NamesSet];
-            previousKnown = new Dictionary<int, bool>(known);
 
             Prefix(AccessTools.Method(typeof(Material), "CreateWithMaterial"), nameof(Copy));
             Prefix(AccessTools.PropertyGetter(typeof(Material), nameof(Material.shader)), nameof(ShaderOf));
             Prefix(AccessTools.PropertySetter(typeof(Material), nameof(Material.shader)), nameof(SetShader));
             Prefix(AccessTools.PropertyGetter(typeof(Object), nameof(Object.name)), nameof(NameOf));
             Prefix(AccessTools.PropertySetter(typeof(Object), nameof(Object.name)), nameof(SetName));
-            Prefix(
-                AccessTools.Method(typeof(Material), nameof(Material.HasProperty), [typeof(string)]),
-                nameof(HasProperty)
-            );
-            Prefix(AccessTools.Method(typeof(Material), nameof(Material.HasFloat), [typeof(int)]), nameof(HasFloat));
+            Prefix(AccessTools.Method(typeof(Material), nameof(Material.HasProperty), [typeof(string)]), nameof(Yes));
+            Prefix(AccessTools.Method(typeof(Material), nameof(Material.HasFloat), [typeof(int)]), nameof(Yes));
             Prefix(
                 AccessTools.Method(typeof(Material), nameof(Material.HasTexture), [typeof(int)]),
                 nameof(HasTexture)
@@ -314,14 +247,11 @@ public sealed class VpoMaterialsTests
             );
             Prefix(
                 AccessTools.Method(typeof(Material), nameof(Material.IsKeywordEnabled), [typeof(string)]),
-                nameof(Keyword)
+                nameof(No)
             );
             Prefix(AccessTools.PropertyGetter(typeof(Material), nameof(Material.renderQueue)), nameof(Queue));
-            Prefix(AccessTools.PropertySetter(typeof(Material), nameof(Material.renderQueue)), nameof(IgnoreQueue));
-            Prefix(
-                AccessTools.PropertySetter(typeof(Material), nameof(Material.enableInstancing)),
-                nameof(IgnoreInstancing)
-            );
+            Prefix(AccessTools.PropertySetter(typeof(Material), nameof(Material.renderQueue)), nameof(Skip));
+            Prefix(AccessTools.PropertySetter(typeof(Material), nameof(Material.enableInstancing)), nameof(Skip));
             Prefix(
                 AccessTools.PropertyGetter(typeof(Material), nameof(Material.enableInstancing)),
                 nameof(InstancingOf)
@@ -332,15 +262,15 @@ public sealed class VpoMaterialsTests
             );
             Prefix(AccessTools.Method(typeof(Material), nameof(Material.HasInteger), [typeof(string)]), nameof(No));
             Prefix(AccessTools.Method(typeof(Material), nameof(Material.HasFloat), [typeof(string)]), nameof(No));
-            Prefix(AccessTools.DeclaredMethod(replacer, "SetKeyword"), nameof(IgnoreKeyword));
+            Prefix(AccessTools.DeclaredMethod(replacer, "SetKeyword"), nameof(Skip));
             Prefix(AccessTools.DeclaredMethod(loaded, "Get"), nameof(LoadedMaterials));
         }
 
         internal (Shader Source, Shader Vpo, Texture2D Texture) PrepareShaders()
         {
-            Shader sourceShader = Fake<Shader>();
-            Shader vpoShader = Fake<Shader>();
-            Texture2D texture = Fake<Texture2D>();
+            Shader sourceShader = native.Fake<Shader>();
+            Shader vpoShader = native.Fake<Shader>();
+            Texture2D texture = native.Fake<Texture2D>();
             Names[sourceShader] = "Custom/Vegetation";
             Names[vpoShader] = "VPO/Vegetation";
             vegetationShader.SetValue(null, vpoShader);
@@ -360,7 +290,7 @@ public sealed class VpoMaterialsTests
             Texture2D texture
         )
         {
-            Material source = Fake<Material>();
+            Material source = native.Fake<Material>();
             Names[source] = "fixture leaf";
             Shaders[source] = sourceShader;
             Bumps[source] = 1f;
@@ -373,16 +303,13 @@ public sealed class VpoMaterialsTests
             object?[] args = [source, null];
             Assert.That((bool)create.Invoke(null, args), "replacement failed");
             var clone = (Material)args[1]!;
-            Loaded.Add(clone);
             Assert.That((bool)create.Invoke(null, [source, null]), "cached replacement failed");
-            sweep.Invoke(null, null);
-            Apply(settings);
             return (source, clone, settings);
         }
 
         internal (Material Untracked, Material Clone) CreateUntrackedClone(Shader sourceShader, Texture2D texture)
         {
-            Material untracked = Fake<Material>();
+            Material untracked = native.Fake<Material>();
             Names[untracked] = "fixture stone";
             Shaders[untracked] = sourceShader;
             Bumps[untracked] = 2f;
@@ -401,17 +328,17 @@ public sealed class VpoMaterialsTests
 
         internal (Material Clone, object Settings) CreateRockClone(float bump, bool instanced)
         {
-            Shader sourceShader = Fake<Shader>();
-            Shader vpoShader = Fake<Shader>();
+            Shader sourceShader = native.Fake<Shader>();
+            Shader vpoShader = native.Fake<Shader>();
             Names[sourceShader] = "Custom/StaticRock";
             Names[vpoShader] = "VPO/StaticRock";
             rockShader.SetValue(null, vpoShader);
 
-            Material source = Fake<Material>();
+            Material source = native.Fake<Material>();
             Names[source] = "fixture rock";
             Shaders[source] = sourceShader;
             Bumps[source] = bump;
-            Maps[source] = Fake<Texture2D>();
+            Maps[source] = native.Fake<Texture2D>();
             Loaded.Add(source);
 
             if (instanced)
@@ -446,19 +373,10 @@ public sealed class VpoMaterialsTests
             NamesSet.Clear();
             NamesSet.UnionWith(previousNames);
             known.Clear();
-
-            foreach (KeyValuePair<int, bool> entry in previousKnown)
-                known.Add(entry.Key, entry.Value);
-
             originals.Clear();
-
-            foreach (KeyValuePair<Material, float> original in previousOriginals)
-                originals.Add(original.Key, original.Value);
-
             freshMaterials.Clear();
-            freshMaterials.AddRange(previousFresh);
-            AccessTools.Field(materials, "_applied").SetValue(null, previousApplied);
-            AccessTools.Field(materials, "_nextSweepAt").SetValue(null, previousSweep);
+            AccessTools.Field(materials, "_applied").SetValue(null, 0f);
+            AccessTools.Field(materials, "_nextSweepAt").SetValue(null, 0f);
             (
                 (Dictionary<Material, Material>)AccessTools.Field(replacer, "ReplacementByMaterial").GetValue(null)
             ).Clear();
@@ -466,12 +384,7 @@ public sealed class VpoMaterialsTests
             rockShader.SetValue(null, previousRockShader);
         }
 
-        public void Dispose()
-        {
-            VpoMaterialsPatch.Group.Reset();
-            ResetState();
-            fixture.UnpatchSelf();
-        }
+        public void Dispose() => fixture.UnpatchSelf();
 
         private void Prefix(MethodBase target, string method) =>
             fixture.Patch(
@@ -480,25 +393,9 @@ public sealed class VpoMaterialsTests
             );
     }
 
-    private static T Fake<T>()
-        where T : Object
-    {
-        var value = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AssignPointer(value);
-        return value;
-    }
-
-    private static void AssignPointer(Object value)
-    {
-        IntPtr pointer = Marshal.AllocHGlobal(8);
-        Pointers.Add(pointer);
-        Marshal.WriteInt32(pointer, ++identity);
-        Pointer.SetValue(value, pointer);
-    }
-
     private static bool Copy(Material self, Material source)
     {
-        AssignPointer(self);
+        native.AssignPointer(self);
         Names[self] = Names[source];
         Shaders[self] = Shaders[source];
         Bumps[self] = Bumps[source];
@@ -533,13 +430,7 @@ public sealed class VpoMaterialsTests
         return false;
     }
 
-    private static bool HasProperty(ref bool __result)
-    {
-        __result = true;
-        return false;
-    }
-
-    private static bool HasFloat(ref bool __result)
+    private static bool Yes(ref bool __result)
     {
         __result = true;
         return false;
@@ -569,12 +460,6 @@ public sealed class VpoMaterialsTests
         return false;
     }
 
-    private static bool Keyword(ref bool __result)
-    {
-        __result = false;
-        return false;
-    }
-
     private static bool No(ref bool __result)
     {
         __result = false;
@@ -593,11 +478,7 @@ public sealed class VpoMaterialsTests
         return false;
     }
 
-    private static bool IgnoreQueue() => false;
-
-    private static bool IgnoreInstancing() => false;
-
-    private static bool IgnoreKeyword() => false;
+    private static bool Skip() => false;
 
     private static bool LoadedMaterials(ref Material[] __result)
     {

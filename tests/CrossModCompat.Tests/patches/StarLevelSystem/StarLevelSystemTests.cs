@@ -10,6 +10,7 @@ using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
 
 [TestFixture]
 public sealed class StarLevelSystemTests
@@ -28,9 +29,10 @@ public sealed class StarLevelSystemTests
     private static bool tame;
     private static bool setting;
     private static int rolled;
-    private static int level;
+    private static int own;
+    private static int game;
 
-    private readonly Dictionary<FieldInfo, object?> saved = [];
+    private readonly SavedStatics statics = new();
     private readonly Harmony fixture = new Harmony(Fixture);
     private Assembly? stars;
     private Assembly? vcp;
@@ -38,8 +40,8 @@ public sealed class StarLevelSystemTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        stars = Load("StarLevelSystem.dll");
-        vcp = Load("ValheimCommunityPatch.dll");
+        stars = Program.Load("StarLevelSystem.dll");
+        vcp = Program.Load("ValheimCommunityPatch.dll");
     }
 
     [SetUp]
@@ -49,7 +51,6 @@ public sealed class StarLevelSystemTests
             Assert.Ignore("StarLevelSystem or ValheimCommunityPatch is not installed");
 
         twins.Clear();
-        level = 0;
     }
 
     [TearDown]
@@ -58,11 +59,7 @@ public sealed class StarLevelSystemTests
         TwinPatch.Group.Reset();
         LovePotionPatch.Group.Reset();
         fixture.UnpatchSelf();
-
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
-
-        saved.Clear();
+        statics.Dispose();
     }
 
     [TestCase(50, 55, false, true, TestName = "Twin outside the base")]
@@ -76,7 +73,7 @@ public sealed class StarLevelSystemTests
         setting = isOn;
         Type bases = vcp!.GetType("ValheimCommunityPatch.Patches.Correctness.SpawnInsideBasePatch", true);
         Type toggle = vcp.GetType("ValheimCommunityPatch.FixToggle", true);
-        Replace(bases, "Enabled", FormatterServices.GetUninitializedObject(toggle));
+        statics.Replace(bases, "Enabled", FormatterServices.GetUninitializedObject(toggle));
         fixture.Patch(AccessTools.PropertyGetter(toggle, "Value"), prefix: Hook(nameof(IsOn)));
         fixture.Patch(AccessTools.Method(bases, "IsUnderUnloadedBase"), prefix: Hook(nameof(IsUnloadedBase)));
         (original, twin, tame) = (new Vector3(from, 0, 0), new Vector3(to, 0, 0), isTame);
@@ -88,11 +85,14 @@ public sealed class StarLevelSystemTests
             SaveOnConfigSet = false,
         };
 
-        Replace(config, "BossCreaturesNeverSpawnMultiply", file.Bind("Twins", "Bosses", false));
-        Replace(config, "SpawnMultiplicationAppliesToTames", file.Bind("Twins", "Tames", true));
-        Replace(config, "EnableNemesisSystem", file.Bind("Twins", "Nemesis", false));
+        statics.Replace(config, "BossCreaturesNeverSpawnMultiply", file.Bind("Twins", "Bosses", false));
+        statics.Replace(config, "SpawnMultiplicationAppliesToTames", file.Bind("Twins", "Tames", true));
+        statics.Replace(config, "EnableNemesisSystem", file.Bind("Twins", "Nemesis", false));
 
-        Fake("StarLevelSystem.modules.BossPhases", "IsAspect", nameof(No));
+        fixture.Patch(
+            AccessTools.Method(stars.GetType("StarLevelSystem.modules.BossPhases", true), "IsAspect"),
+            prefix: Hook(nameof(No))
+        );
         fixture.Patch(
             AccessTools
                 .GetDeclaredMethods(stars.GetTypes().Single(type => type.Name == "CreatureExclusion"))
@@ -182,60 +182,19 @@ public sealed class StarLevelSystemTests
         active.Add(effect);
         AccessTools.Method(potion, "Raise").Invoke(null, [spawner]);
         active.Clear();
-        (int own, int game) = Troll(spawner);
-        Assert.That((own, game), Is.EqualTo((expected, expected)), "with the potion");
+        Assert.That(Troll(spawner), Is.EqualTo((expected, expected)), "with the potion");
 
         AccessTools.Method(potion, "Restore").Invoke(null, null);
-        (own, game) = Troll(spawner);
-        Assert.That((own, game), Is.EqualTo((roll, roll)), "once it wore off");
+        Assert.That(Troll(spawner), Is.EqualTo((roll, roll)), "once it wore off");
     }
 
     // The level StarLevelSystem rolls, and the one it takes from the game when it doesn't
     private static (int Own, int Game) Troll(SpawnSystem.SpawnData spawner)
     {
-        level = 0;
         AccessTools
             .Method(typeof(SpawnSystem), "Spawn")
             .Invoke(FormatterServices.GetUninitializedObject(typeof(SpawnSystem)), [spawner, Vector3.zero, false]);
-        return (level / 100, level % 100);
-    }
-
-    private void Fake(string type, string method, string hook) =>
-        fixture.Patch(
-            AccessTools.Method(
-                stars!.GetTypes().Single(t => t.FullName == type || t.Name == type.Split('.').Last()),
-                method
-            ),
-            prefix: Hook(hook)
-        );
-
-    private void Replace(Type type, string name, object? value)
-    {
-        FieldInfo field = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
-        if (!saved.ContainsKey(field))
-            saved[field] = field.GetValue(null);
-
-        field.SetValue(null, value);
-    }
-
-    private static Assembly? Load(string file)
-    {
-        string? path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), file, SearchOption.AllDirectories)
-            .SingleOrDefault();
-
-        return path == null ? null : Assembly.LoadFrom(path);
-    }
-
-    private static T Fake<T>()
-        where T : class
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-
-        if (result is UnityEngine.Object)
-            AccessTools.Field(typeof(T), "m_CachedPtr").SetValue(result, new IntPtr(93003));
-
-        return result;
+        return (own, game);
     }
 
     private static HarmonyMethod Hook(string name) =>
@@ -243,9 +202,8 @@ public sealed class StarLevelSystemTests
 
     private static bool Spawn()
     {
-        int own = (int)determine!.Invoke(null, [null, null, null, null, Heightmap.Biome.None, 0, true]);
+        own = (int)determine!.Invoke(null, [null, null, null, null, Heightmap.Biome.None, 0, true]);
         control!.Invoke(null, [null, rolled]);
-        level += own * 100;
         return false;
     }
 
@@ -257,7 +215,7 @@ public sealed class StarLevelSystemTests
 
     private static bool Control(int __1)
     {
-        level += __1;
+        game = __1;
         return false;
     }
 

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using BepInEx.Configuration;
@@ -27,15 +26,7 @@ public sealed class MagicRevampKeyAndNameTests
     private Player? previousPlayer;
 
     [OneTimeSetUp]
-    public void OneTimeSetUp()
-    {
-        string? path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), "MagicRevamp.dll", SearchOption.AllDirectories)
-            .SingleOrDefault();
-
-        if (path != null)
-            magic = Assembly.LoadFrom(path);
-    }
+    public void OneTimeSetUp() => magic = Program.Load("MagicRevamp.dll");
 
     [SetUp]
     public void SetUp()
@@ -76,7 +67,7 @@ public sealed class MagicRevampKeyAndNameTests
 
     [TestCase(KeyCode.G, "G", "OpenRadial", true, false, TestName = "Next spell leaves the quick menu closed")]
     [TestCase(KeyCode.G, "G", "OpenRadial", false, true, TestName = "Quick menu opens without a staff")]
-    [TestCase(KeyCode.H, "H", "OpenRadial", true, true, TestName = "Quick menu opens with a key of its own")]
+    [TestCase(KeyCode.H, "G", "OpenRadial", true, true, TestName = "Quick menu opens when the spell key isn't down")]
     [TestCase(KeyCode.G, "H", "OpenRadial", true, true, TestName = "Quick menu opens while the spell key is held")]
     [TestCase(KeyCode.G, "G", "Sit", true, true, TestName = "Other keys still work with a staff")]
     public void OneKeyDoesOneThing(KeyCode key, string menuKey, string button, bool holdsStaff, bool expected)
@@ -90,7 +81,6 @@ public sealed class MagicRevampKeyAndNameTests
         fixture.Patch(AccessTools.Method(typeof(ZInput), "GetButtonDown"), prefix: Hook(nameof(IsPressed)));
         fixture.Patch(AccessTools.Method(typeof(ZInput.ButtonDef), "GetActionPath"), prefix: Hook(nameof(Binding)));
         fixture.Patch(AccessTools.Method(typeof(Input), "GetKey", [typeof(KeyCode)]), prefix: Hook(nameof(IsHeld)));
-        fixture.Patch(AccessTools.Method(typeof(UnityEngine.Object), "op_Inequality"), prefix: Hook(nameof(IsOther)));
 
         var config = new ConfigFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/unsaved.cfg"), false)
         {
@@ -161,12 +151,6 @@ public sealed class MagicRevampKeyAndNameTests
     private static bool IsHeld(KeyCode __0, ref bool __result)
     {
         __result = __0 == held;
-        return false;
-    }
-
-    private static bool IsOther(object __0, object __1, ref bool __result)
-    {
-        __result = !ReferenceEquals(__0, __1);
         return false;
     }
 }

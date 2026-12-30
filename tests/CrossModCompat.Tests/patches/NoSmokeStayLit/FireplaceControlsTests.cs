@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using BepInEx.Configuration;
 using CrossModCompat;
@@ -17,7 +16,7 @@ using Object = UnityEngine.Object;
 public sealed class FireplaceControlsTests
 {
     private const string Fixture = "CrossModCompat.Tests.NoSmokeStayLit";
-    private static readonly List<IntPtr> pointers = [];
+    private static readonly NativeFakes native = new();
     private static ZNetView view = null!;
     private static GameObject gameObject = null!;
 
@@ -29,21 +28,11 @@ public sealed class FireplaceControlsTests
     private object previousMan = null!;
     private object previousNet = null!;
     private Player previousPlayer = null!;
-    private FieldInfo helper = null!;
-    private object previousHelper = null!;
 
     [SetUp]
     public void SetUp()
     {
-        noSmoke = Assembly.LoadFrom(
-            Directory
-                .GetFiles(
-                    Path.Combine(Program.Profile, "BepInEx/plugins"),
-                    "NoSmokeStayLit.dll",
-                    SearchOption.AllDirectories
-                )
-                .Single()
-        );
+        noSmoke = Assembly.LoadFrom(Program.FindPlugin("NoSmokeStayLit.dll")!);
 
         Type utils = noSmoke.GetType("NoSmokeStayLit.TastyUtils", true)!;
         toggle = AccessTools.Method(utils, "ToggleFireplaceMode");
@@ -51,13 +40,6 @@ public sealed class FireplaceControlsTests
         previousMan = AccessTools.Field(typeof(ZDOMan), "s_instance").GetValue(null);
         previousNet = AccessTools.Field(typeof(ZNet), "m_instance").GetValue(null);
         previousPlayer = Player.m_localPlayer;
-        helper = AccessTools.Field(typeof(BepInEx.ThreadingHelper), "<Instance>k__BackingField");
-        previousHelper = helper.GetValue(null);
-        helper.SetValue(null, Fake<BepInEx.ThreadingHelper>());
-        fixture.Patch(
-            AccessTools.Method(typeof(BepInEx.ThreadingHelper), "StartSyncInvoke"),
-            prefix: Hook(nameof(Skip))
-        );
         fixture.Patch(toggle, transpiler: Hook(nameof(ComponentLookup)));
         fixture.Patch(AccessTools.Method(typeof(Component), "get_gameObject"), prefix: Hook(nameof(GameObject)));
         fixture.Patch(AccessTools.Method(typeof(Object), "get_name"), prefix: Hook(nameof(Name)));
@@ -69,7 +51,7 @@ public sealed class FireplaceControlsTests
         AccessTools.Field(typeof(ZDOMan), "s_instance").SetValue(null, man);
         AccessTools.Field(typeof(ZDOMan), "m_sessionID").SetValue(man, 100L);
         AccessTools.Field(typeof(ZDOMan), "m_clientChangeQueue").SetValue(man, new HashSet<ZDOID>());
-        AccessTools.Field(typeof(ZNet), "m_instance").SetValue(null, Fake<ZNet>());
+        AccessTools.Field(typeof(ZNet), "m_instance").SetValue(null, native.Fake<ZNet>());
         AccessTools.Field(typeof(Player), "m_localPlayer").SetValue(null, null);
 
         var config = new ConfigFile(
@@ -86,9 +68,9 @@ public sealed class FireplaceControlsTests
         AccessTools
             .Field(noSmoke.GetType("NoSmokeStayLit.Patches.Configs", true), "fe_custom_instance_timer")
             .SetValue(null, config.Bind("Custom", "Custom Items on Timer", ""));
-        gameObject = Fake<GameObject>();
-        view = Fake<ZNetView>();
-        fireplace = Fake<Fireplace>();
+        gameObject = native.Fake<GameObject>();
+        view = native.Fake<ZNetView>();
+        fireplace = native.Fake<Fireplace>();
         zdo = (ZDO)FormatterServices.GetUninitializedObject(typeof(ZDO));
         zdo.m_uid = new ZDOID(100, 982001);
         AccessTools.Field(typeof(ZNetView), "m_zdo").SetValue(view, zdo);
@@ -103,12 +85,8 @@ public sealed class FireplaceControlsTests
         AccessTools.Field(typeof(ZDOMan), "s_instance").SetValue(null, previousMan);
         AccessTools.Field(typeof(ZNet), "m_instance").SetValue(null, previousNet);
         AccessTools.Field(typeof(Player), "m_localPlayer").SetValue(null, previousPlayer);
-        helper?.SetValue(null, previousHelper);
 
-        foreach (IntPtr pointer in pointers)
-            Marshal.FreeHGlobal(pointer);
-
-        pointers.Clear();
+        native.Dispose();
     }
 
     [Test]
@@ -196,15 +174,4 @@ public sealed class FireplaceControlsTests
 
     private static HarmonyMethod Hook(string name) =>
         new HarmonyMethod(AccessTools.Method(typeof(FireplaceControlsTests), name));
-
-    private static T Fake<T>()
-        where T : Object
-    {
-        var value = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        IntPtr pointer = Marshal.AllocHGlobal(sizeof(long));
-        pointers.Add(pointer);
-        Marshal.WriteInt64(pointer, pointers.Count);
-        AccessTools.Field(typeof(Object), "m_CachedPtr").SetValue(value, pointer);
-        return value;
-    }
 }

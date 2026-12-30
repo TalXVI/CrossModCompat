@@ -1,11 +1,10 @@
-using System;
 using System.Collections.Generic;
-using System.Reflection;
-using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
+using static ZdoLab;
 
 [TestFixture]
 public sealed class GroundDeliveryTests
@@ -27,8 +26,7 @@ public sealed class GroundDeliveryTests
     private static bool isServer;
     private static int applied;
 
-    private readonly Dictionary<FieldInfo, object?> saved = [];
-    private readonly Harmony fixture = new Harmony(Fixture);
+    private readonly ZdoLab lab = new(Fixture);
     private readonly List<ZNetPeer> players = [];
     private ZRoutedRpc router = null!;
     private ZDO zone = null!;
@@ -36,24 +34,21 @@ public sealed class GroundDeliveryTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        Hook(AccessTools.Method(typeof(ZNet), "IsServer"), nameof(IsServer));
-        Hook(AccessTools.Method(typeof(ZDOMan), "ClientChanged"), nameof(Skip));
-        Hook(AccessTools.Method(typeof(ZNetScene), "FindInstance", [typeof(ZDO)]), nameof(OnServer));
-        Hook(AccessTools.Method(typeof(ZNetScene), "InActiveArea", [typeof(Vector3), typeof(Vector3)]), nameof(Near));
-        Hook(AccessTools.Method(typeof(ZRpc), "Invoke"), nameof(Send));
-        Hook(AccessTools.Method(typeof(ZNetView), "HandleRoutedRPC"), nameof(Handle));
-        Hook(AccessTools.Method(typeof(TerrainComp), "DoOperation"), nameof(Apply));
-        Hook(AccessTools.Method(typeof(TerrainOp.Settings), "Deserialize"), nameof(Read));
+        lab.Hook(AccessTools.Method(typeof(ZNet), "IsServer"), IsServer);
+        lab.Hook(AccessTools.Method(typeof(ZDOMan), "ClientChanged"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZNetScene), "FindInstance", [typeof(ZDO)]), OnServer);
+        lab.Hook(AccessTools.Method(typeof(ZNetScene), "InActiveArea", [typeof(Vector3), typeof(Vector3)]), Near);
+        lab.Hook(AccessTools.Method(typeof(ZRpc), "Invoke"), Send);
+        lab.Hook(AccessTools.Method(typeof(ZNetView), "HandleRoutedRPC"), Handle);
+        lab.Hook(AccessTools.Method(typeof(TerrainComp), "DoOperation"), Apply);
+        lab.Hook(AccessTools.Method(typeof(TerrainOp.Settings), "Deserialize"), Read);
     }
 
     [OneTimeTearDown]
     public void OneTimeTearDown()
     {
         GroundDeliveryPatch.Group.Reset();
-        fixture.UnpatchSelf();
-
-        foreach (KeyValuePair<FieldInfo, object?> field in saved)
-            field.Key.SetValue(null, field.Value);
+        lab.Dispose();
     }
 
     [SetUp]
@@ -71,7 +66,7 @@ public sealed class GroundDeliveryTests
 
         zone = Fake<ZDO>();
         zone.m_uid = new ZDOID(Server, 9);
-        AccessTools.Field(typeof(ZDO), "m_position").SetValue(zone, here);
+        Set(zone, "m_position", here);
         ZDOMan man = Fake<ZDOMan>();
         Set(man, "m_sessionID", Server);
         Set(man, "m_objectsByID", new Dictionary<ZDOID, ZDO> { [zone.m_uid] = zone });
@@ -81,9 +76,9 @@ public sealed class GroundDeliveryTests
         Set(router, "m_server", true);
         Set(router, "m_id", Server);
         Set(router, "m_peers", players);
-        Replace(typeof(ZDOMan), "s_instance", man);
-        Replace(typeof(ZNet), "m_instance", net);
-        Replace(typeof(ZNetScene), "s_instance", Fake<ZNetScene>());
+        lab.Replace(typeof(ZDOMan), "s_instance", man);
+        lab.Replace(typeof(ZNet), "m_instance", net);
+        lab.Replace(typeof(ZNetScene), "s_instance", Fake<ZNetScene>());
         GroundDeliveryPatch.Group.Reset();
         GroundDeliveryPatch.Prepare();
         GroundDeliveryPatch.Verify();
@@ -193,34 +188,6 @@ public sealed class GroundDeliveryTests
         return peer;
     }
 
-    private void Hook(MethodBase target, string prefix) =>
-        fixture.Patch(target, prefix: new HarmonyMethod(typeof(GroundDeliveryTests), prefix));
-
-    private void Replace(Type type, string name, object value)
-    {
-        FieldInfo field = AccessTools.Field(type, name) ?? throw new MissingFieldException(type.Name, name);
-        if (!saved.ContainsKey(field))
-            saved[field] = field.GetValue(null);
-
-        field.SetValue(null, value);
-    }
-
-    private static void Set(object target, string name, object value) =>
-        (
-            AccessTools.Field(target.GetType(), name) ?? throw new MissingFieldException(target.GetType().Name, name)
-        ).SetValue(target, value);
-
-    private static T Fake<T>()
-        where T : class
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-
-        if (result is UnityEngine.Object)
-            AccessTools.Field(typeof(T), "m_CachedPtr").SetValue(result, new IntPtr(93001));
-
-        return result;
-    }
-
     private static bool IsServer(ref bool __result)
     {
         __result = isServer;
@@ -230,12 +197,6 @@ public sealed class GroundDeliveryTests
     private static bool OnServer(ref ZNetView? __result)
     {
         __result = onServer;
-        return false;
-    }
-
-    private static bool Near(Vector3 point, Vector3 centerPosition, ref bool __result)
-    {
-        __result = Vector3.Distance(point, centerPosition) < 100f;
         return false;
     }
 
@@ -265,6 +226,4 @@ public sealed class GroundDeliveryTests
         __result = new TerrainOp.Settings();
         return false;
     }
-
-    private static bool Skip() => false;
 }

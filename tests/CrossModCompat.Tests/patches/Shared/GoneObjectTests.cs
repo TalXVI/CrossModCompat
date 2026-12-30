@@ -1,12 +1,11 @@
 using System;
-using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
 using UnityEngine;
+using static Fakes;
 
 [TestFixture]
 public sealed class GoneObjectTests
@@ -53,6 +52,7 @@ public sealed class GoneObjectTests
         Player.m_localPlayer = Fake<Player>();
         GameObject target = Fake<GameObject>();
 
+        // Unity zeroes the pointer when it destroys an object, and == null goes by that
         if (!exists)
             AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(target, IntPtr.Zero);
 
@@ -65,7 +65,7 @@ public sealed class GoneObjectTests
     [TestCase(false, TestName = "Sapling that's gone shows nothing")]
     public void SaplingNeedsItsRecord(bool exists)
     {
-        GoneObjectPatch.PrepareSaplings(Load("MyLittleUI.dll"));
+        GoneObjectPatch.PrepareSaplings(Program.LoadOrIgnore("MyLittleUI.dll"));
         GoneObjectPatch.VerifySaplings();
         Assert.That(GoneObjectPatch.Saplings.Enabled, "the group did not install");
 
@@ -75,7 +75,6 @@ public sealed class GoneObjectTests
             .Field(typeof(ZNetView), "m_zdo")
             .SetValue(view, exists ? FormatterServices.GetUninitializedObject(typeof(ZDO)) : null);
         AccessTools.Field(typeof(Plant), "m_nview").SetValue(plant, view);
-        fixture.Patch(AccessTools.Method(typeof(ZDO), "IsValid"), prefix: Hook(nameof(Yes)));
 
         MethodInfo text = AccessTools.Method(typeof(Plant), "GetHoverText");
         fixture.Patch(text, prefix: Hook(nameof(Carrot)));
@@ -103,27 +102,7 @@ public sealed class GoneObjectTests
     }
 
     private static MethodInfo Of(string file, string type, string method) =>
-        AccessTools.DeclaredMethod(Load(file).GetType(type, true), method);
-
-    private static Assembly Load(string file)
-    {
-        string? path = Directory
-            .GetFiles(Path.Combine(Program.Profile, "BepInEx/plugins"), file, SearchOption.AllDirectories)
-            .SingleOrDefault();
-
-        if (path == null)
-            Assert.Ignore(file + " is not installed");
-
-        return Assembly.LoadFrom(path!);
-    }
-
-    private static T Fake<T>()
-        where T : class
-    {
-        var result = (T)FormatterServices.GetUninitializedObject(typeof(T));
-        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(result, new IntPtr(93004));
-        return result;
-    }
+        AccessTools.DeclaredMethod(Program.LoadOrIgnore(file).GetType(type, true), method);
 
     private static HarmonyMethod Hook(string name) =>
         new HarmonyMethod(AccessTools.DeclaredMethod(typeof(GoneObjectTests), name));
@@ -137,12 +116,6 @@ public sealed class GoneObjectTests
     private static bool Carrot(ref string __result)
     {
         __result = "Carrot";
-        return false;
-    }
-
-    private static bool Yes(ref bool __result)
-    {
-        __result = true;
         return false;
     }
 }

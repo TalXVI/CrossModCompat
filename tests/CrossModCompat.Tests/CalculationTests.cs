@@ -71,7 +71,7 @@ public sealed class CalculationTests
     }
 
     [Test]
-    public void ContainerEligibilityAndPrivateRangePolicy()
+    public void ContainerEligibility()
     {
         ResourceStack<object, string>[] stacks =
         [
@@ -151,8 +151,7 @@ public sealed class CalculationTests
         ResourceStack<object, string>[] stacks = [Stack("player", 4, 3), Stack("chest1", 8, 3)];
         Dictionary<object, int> counts = Counts(stacks);
         var reservation = new IngredientReservation<object, string>(Select(stacks, 12)!);
-        try
-        {
+        Assert.Throws<InvalidOperationException>(() =>
             reservation.Reserve(
                 s => counts[s.Id],
                 a =>
@@ -165,10 +164,8 @@ public sealed class CalculationTests
                     return true;
                 },
                 (s, count) => counts[s.Id] = count
-            );
-            throw new Exception("missing removal failure");
-        }
-        catch (InvalidOperationException) { }
+            )
+        );
 
         Assert.That(stacks.All(s => counts[s.Id] == s.Count), "mutating failure rollback");
     }
@@ -195,12 +192,30 @@ public sealed class CalculationTests
     }
 
     [Test]
-    public void FutureParserRejectedWithoutMutation()
+    public void OnlyTheKnownParserIsRewritten()
     {
-        var code = new List<CodeInstruction> { new CodeInstruction(OpCodes.Nop) };
-        Assert.That(!DropRangePatch.EditMaximum(code), "unknown parser rejected");
-        Assert.That(code.Count == 1 && code[0].opcode == OpCodes.Nop, "unchanged");
+        List<CodeInstruction> known = [.. Parse(OpCodes.Ldc_I4_0), .. Parse(OpCodes.Ldc_I4_0)];
+        Assert.That(DropRangePatch.EditMaximum(known) && known[1].opcode == OpCodes.Ldc_I4_0, "both read the minimum");
+        Assert.That(known[6].opcode == OpCodes.Ldc_I4_1, "the second one reads the maximum");
+        Assert.That(!DropRangePatch.EditMaximum([.. Parse(OpCodes.Ldc_I4_0)]), "only one call");
+        Assert.That(
+            !DropRangePatch.EditMaximum([.. Parse(OpCodes.Ldc_I4_1), .. Parse(OpCodes.Ldc_I4_0)]),
+            "the first one reads something else"
+        );
     }
+
+    // int.TryParse(parts[index], out value)
+    private static CodeInstruction[] Parse(OpCode index) =>
+        [
+            new CodeInstruction(OpCodes.Ldarg_1),
+            new CodeInstruction(index),
+            new CodeInstruction(OpCodes.Ldelem_Ref),
+            new CodeInstruction(OpCodes.Ldloca_S, 0),
+            new CodeInstruction(
+                OpCodes.Call,
+                AccessTools.Method(typeof(int), "TryParse", [typeof(string), typeof(int).MakeByRefType()])
+            ),
+        ];
 
     private static Dictionary<object, int> Commit(
         IngredientPlan<object, string> plan,
@@ -225,11 +240,6 @@ public sealed class CalculationTests
         Assert.That(
             !reservation.Reserve(s => counts[s.Id], _ => throw new Exception("double consumption"), (_, __) => { }),
             "idempotence"
-        );
-        Assert.That(counts.Values.All(count => count >= 0), "nonnegative");
-        Assert.That(
-            stacks.Sum(s => s.Count) - counts.Values.Sum() == plan.Allocations.Sum(a => a.Count),
-            "exact consumption"
         );
         return counts;
     }

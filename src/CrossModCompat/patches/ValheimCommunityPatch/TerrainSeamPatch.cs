@@ -6,10 +6,9 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // ValheimCommunityPatch makes the ground of two zones meet by having each zone rebuild the other one. It stops after
-    // three times in a row that a zone it asked comes back with different ground, because some mods never give the same
-    // ground twice. But that's also what you get when you dig along the edge of a zone, and then the step stays.
-    // It can also ask a zone that it forgot about a moment ago, and that ends in an error with the ground half done.
+    // ValheimCommunityPatch has neighboring zones rebuild each other until the ground meets. A zone that comes back
+    // different three times in a row stops asking, because some mods never give the same ground twice. Digging along
+    // its edge looks just like that, so the step stays. It can also ask a zone it just forgot, and that's an error.
     internal static class TerrainSeamPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("VCP.TerrainSeams");
