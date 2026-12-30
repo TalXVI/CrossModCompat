@@ -1,20 +1,8 @@
 # OdinArchitect
 
-Covers OdinArchitect 1.9.6 with Valheim 1.0.32. The planter growth entry also needs ImpactfulSkills 0.29.0.
+Covers OdinArchitect 1.9.10 with Valheim 1.0.32. The planter growth entry also needs ImpactfulSkills 0.30.0.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
-
-## Errors when the object you're looking at disappears near an elevator
-
-Fix group: `OdinArchitect.Elevators`. Runs on clients.
-
-**What you see.** If whatever you're aiming at disappears while you're near an elevator, such as an item you just picked up, the elevator logs an error.
-
-**What OdinArchitect does.** `OdinArchitect.MultiFloorElevator.Update` calls `localPlayer.GetHoverObject()`, which returns `Player.m_hovering`. It checks the result with a plain C# reference check (`brfalse`) instead of Unity's overloaded `Object` null check, then calls `hoverObject.GetComponentInParent<MultiFloorElevator>()`. When the hovered `GameObject` was just destroyed, its C# wrapper reference stays non-null even though the native Unity object is gone. `GetComponentInParent` then throws a `NullReferenceException` in the shipped game player until Valheim's next hover update clears `m_hovering`.
-
-**What CrossModCompat changes.** A prefix on `OdinArchitect.MultiFloorElevator.Update` skips the update when `Player.m_localPlayer.GetHoverObject()` is a destroyed Unity object (`!ReferenceEquals(target, null) && target == null`). Once Valheim clears `m_hovering`, `Update` runs normally again.
-
-**A fix in OdinArchitect.** In `MultiFloorElevator.Update`, use Unity's null check (`(bool)hoverObject` or `(UnityEngine.Object)hoverObject != null`) before calling `hoverObject.GetComponentInParent<MultiFloorElevator>()`.
 
 ## Planter plants keep unrestricted biome and weather limits permanently
 

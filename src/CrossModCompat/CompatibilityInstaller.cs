@@ -75,7 +75,6 @@ namespace CrossModCompat
                 () => QualityPatch.Install(impact, crafty, resolve(Mods.AaaCrafting)),
                 QualityPatch.Verify
             );
-            Add(() => CrewSkillPatch.Group, () => CrewSkillPatch.Prepare(impact));
             Add(
                 () => ForgeSpeedPatch.Group,
                 () => ForgeSpeedPatch.Prepare(resolve(Mods.AaaCrafting)),
@@ -98,12 +97,16 @@ namespace CrossModCompat
                 () => VpoTerrainGrassPatch.Prepare(resolve(Mods.Vpo)),
                 VpoTerrainGrassPatch.Verify
             );
-            Add(() => GoneObjectPatch.Elevators, () => GoneObjectPatch.PrepareElevators(resolve(Mods.OdinArchitect)));
             Add(() => GoneObjectPatch.Saplings, () => GoneObjectPatch.PrepareSaplings(resolve(Mods.MyLittleUi)));
             Add(() => GoneObjectPatch.Fires, () => GoneObjectPatch.PrepareFires(resolve(Mods.NoSmokeStayLit)));
             Assembly? stars = resolve(Mods.StarLevelSystem);
+            Add(() => TreeDropPatch.Group, () => TreeDropPatch.Prepare(stars, impact));
             Add(() => TwinPatch.Group, () => TwinPatch.Prepare(stars, resolve(Mods.Vcp)));
             Add(() => LovePotionPatch.Group, () => LovePotionPatch.Prepare(stars, resolve(Mods.Vcp)));
+            Add(
+                () => DungeonDoorPatch.Group,
+                () => DungeonDoorPatch.Prepare(resolve(Mods.QuickTeleport), resolve(Mods.SteadyFrame))
+            );
             Add(() => BoatLandingPatch.Group, () => BoatLandingPatch.Prepare(resolve(Mods.TeleportBoats)));
             Add(
                 () => UnloadedBasePatch.Group,
@@ -169,7 +172,6 @@ namespace CrossModCompat
                 () => PanelInputPatch.Prepare(resolve(Mods.TeleportEverything)),
                 PanelInputPatch.Verify
             );
-            Add(() => BlockedPortalPatch.Group, () => BlockedPortalPatch.Prepare(resolve(Mods.QuickTeleport)));
             Add(
                 () => AmmoCountPatch.Group,
                 () => AmmoCountPatch.Prepare(resolve(Mods.MyLittleUi)),

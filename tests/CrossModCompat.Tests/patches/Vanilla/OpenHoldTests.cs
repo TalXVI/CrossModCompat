@@ -225,6 +225,19 @@ public sealed class OpenHoldTests
         Assert.That(Get(window, "m_dragItem"), Is.Null);
     }
 
+    [Test]
+    public void LosingTheStackAfterSplittingItClearsDropFocus()
+    {
+        Open(wood: 3);
+        Drag(amount: 2);
+        PropertyInfo dropping = AccessTools.Property(typeof(InventoryGui), "IsSplitDropping");
+        dropping.SetValue(window, true);
+        Receive(Me, ownerRevision: 6, dataRevision: 200, number: 6L, wood: 2);
+        Assert.That(Get(window, "m_dragItem"), Is.Null);
+        Assert.That(dropping.GetValue(window), Is.False);
+        Assert.That(bagGrid.m_showDropFocus || holdGrid.m_showDropFocus, Is.False);
+    }
+
     // MultiUserChest picks up the item that's in the same slot now
     [Test]
     public void MultiUserChestKeepsWhatYouAreDragging()

@@ -8,7 +8,7 @@ namespace CrossModCompat
 {
     // ValheimCommunityPatch has neighboring zones rebuild each other until the ground meets. A zone that comes back
     // different three times in a row stops asking, because some mods never give the same ground twice. Digging along
-    // its edge looks just like that, so the step stays. It can also ask a zone it just forgot, and that's an error.
+    // its edge looks just like that, so the step stays.
     internal static class TerrainSeamPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
@@ -56,20 +56,6 @@ namespace CrossModCompat
                 ),
             };
 
-            Group.Prefix(
-                Guard.Method(
-                    seams,
-                    "Reconcile",
-                    typeof(void),
-                    typeof(Heightmap),
-                    border,
-                    typeof(Heightmap[]),
-                    border.MakeArrayType(),
-                    typeof(List<Heightmap>)
-                ),
-                LeaveOutForgotten
-            );
-
             // Your own change, and somebody else's
             Group.Postfix(
                 Guard.Method(
@@ -94,20 +80,6 @@ namespace CrossModCompat
             );
 
             return id => zones().TryGetValue(id, out T zone) ? zone : null;
-        }
-
-        // Rebuilding one neighbour right before this can make it forget that one
-        private static void LeaveOutForgotten(Heightmap?[] __2)
-        {
-            if (!Group.Active(out Members? m))
-                return;
-
-            for (int i = 0; i < __2.Length; i++)
-            {
-                Heightmap? neighbour = __2[i];
-                if (neighbour != null && m.Zone(neighbour.GetInstanceID()) == null)
-                    __2[i] = null;
-            }
         }
 
         private static void Loaded(TerrainComp __instance, bool __result)

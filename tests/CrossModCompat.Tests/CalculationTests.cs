@@ -32,6 +32,18 @@ public sealed class CalculationTests
         );
 
     [Test]
+    public void SpareIngredientsComeFirstEvenWhenTheyAreInAChest()
+    {
+        var gear = new ResourceStack<object, string>(new object(), "player", "fish", 1, 0, 1, false) { Spare = false };
+        ResourceStack<object, string> spare = Stack("chest", 2);
+        ResourceStack<object, string> better = Stack("chest", 4, 2);
+
+        Assert.That(Select([gear, better], 1)!.Allocations.Single().Stack, Is.SameAs(better));
+        Assert.That(Select([gear, spare], 1, leaveOne: true)!.Allocations.Single().Stack, Is.SameAs(spare));
+        Assert.That(Select([gear, spare], 2, leaveOne: true)!.Allocations.Last().Stack, Is.SameAs(gear));
+    }
+
+    [Test]
     public void ContainerEligibility()
     {
         ResourceStack<object, string>[] stacks =

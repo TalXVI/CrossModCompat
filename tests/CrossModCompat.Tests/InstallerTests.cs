@@ -422,9 +422,20 @@ public sealed class InstallerTests
                 item.m_shared.m_maxQuality = 5;
                 item.m_quality = quality;
                 item.m_stack = count;
+                item.m_equipped = random.Next(3) == 0;
+
+                if (random.Next(3) == 0)
+                    item.m_customData = new Dictionary<string, string> { ["name"] = "keep" };
+
                 item.m_worldLevel = 0;
                 items.Add(item);
-                stacks.Add(new ResourceStack<object, string>(new object(), "player", "fish", quality, 0, count, false));
+
+                stacks.Add(
+                    new ResourceStack<object, string>(item, "player", "fish", quality, 0, count, false)
+                    {
+                        Spare = !item.m_equipped && item.m_customData is not { Count: > 0 },
+                    }
+                );
             }
 
             var inventory = (Inventory)FormatterServices.GetUninitializedObject(typeof(Inventory));

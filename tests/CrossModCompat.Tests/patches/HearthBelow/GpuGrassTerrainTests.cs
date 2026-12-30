@@ -216,7 +216,7 @@ public sealed class GpuGrassTerrainTests
                     verification,
                     BindingFlags.Instance | BindingFlags.NonPublic,
                     null,
-                    [config, "GPU grass", "fixture"],
+                    [config, "GPU grass", "fixture", ""],
                     null
                 )!;
 

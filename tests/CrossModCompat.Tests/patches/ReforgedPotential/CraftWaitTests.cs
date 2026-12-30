@@ -584,7 +584,7 @@ public sealed class CraftWaitTests
         Bind(val, "RefineBreakChanceReduction", 1f);
         statics.Replace(
             impact.GetType("ImpactfulSkills.compatibility.Modcheck", true)!,
-            "IsReforgedPotentialEnabled",
+            "<IsReforgedPotentialEnabled>k__BackingField",
             true
         );
     }

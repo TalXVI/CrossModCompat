@@ -1,6 +1,9 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Serialization;
+using BepInEx.Configuration;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
@@ -19,15 +22,10 @@ public sealed class BlockedPortalTests
     {
         if (teleport == null)
             Assert.Ignore("QuickTeleport is not installed");
-
-        BlockedPortalPatch.Group.Reset();
-        BlockedPortalPatch.Prepare(teleport);
-        BlockedPortalPatch.Group.Confirm();
-        Assert.That(BlockedPortalPatch.Group.Enabled, "the group did not install");
     }
 
     [TearDown]
-    public void TearDown() => BlockedPortalPatch.Group.Reset();
+    public void TearDown() => DungeonDoorPatch.Group.Reset();
 
     // The game wants more than 8 to let you out of a portal, and more than 15 to put you on top of the ground
     [Test]
@@ -41,10 +39,37 @@ public sealed class BlockedPortalTests
     }
 
     [Test]
-    public void DungeonTimerStays()
+    public void BlockedDungeonExitStopsWaitingAfterTheFade()
     {
+        Assembly steady = Program.LoadOrIgnore("SteadyFrame.dll");
+        DungeonDoorPatch.Prepare(teleport, steady);
+        Assert.That(DungeonDoorPatch.Group.Confirm(), Is.True);
+        Type settings = steady.GetType("SteadyFrame.Core.SteadySettings", true);
+        Type loading = steady.GetType("SteadyFrame.Transitions.LoadMode", true);
+        Type gates = steady.GetType("SteadyFrame.Transitions.TeleportGates", true);
+        MethodInfo waiting = AccessTools.Method(gates, "KeepWaiting");
+        using var statics = new SavedStatics();
+
+        var file = new ConfigFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox/dungeon.cfg"), false)
+        {
+            SaveOnConfigSet = false,
+        };
+
+        object config = FormatterServices.GetUninitializedObject(settings);
+        AccessTools.Field(settings, "Enabled").SetValue(config, file.Bind("fixture", "enabled", true));
+        AccessTools.Field(settings, "PortalDungeonFade").SetValue(config, file.Bind("fixture", "fade", 2f));
+        statics.Replace(steady.GetType("SteadyFrame.SteadyFramePlugin", true), "Cfg", config);
+        AccessTools.FieldRef<Player, float> timer = AccessTools.FieldRefAccess<Player, float>("m_teleportTimer");
+        statics.Replace(loading, "_timer", timer);
+        statics.Replace(loading, "_distant", AccessTools.FieldRefAccess<Player, bool>("m_distantTeleport"));
+        Player player = Fakes.Fake<Player>();
+        statics.Replace(typeof(Player), "m_localPlayer", player);
         Func<float, float> wait = Trip(portal: false);
-        Assert.That(wait(20f) is > 2f and < 8f, "the timer of a dungeon door changed");
+
+        timer(player) = wait(2f);
+        Assert.That(waiting.Invoke(null, [player]), Is.True);
+        timer(player) = wait(1f);
+        Assert.That(waiting.Invoke(null, [player]), Is.False);
     }
 
     private Func<float, float> Trip(bool portal)
@@ -59,6 +84,11 @@ public sealed class BlockedPortalTests
         object trip = Activator.CreateInstance(policy, profile.Invoke([portal, .5f, 0f, safety]));
         MethodInfo advance = AccessTools.Method(policy, "Advance");
 
-        return seconds => (float)advance.Invoke(trip, [seconds, true]);
+        return seconds =>
+        {
+            float timer = (float)advance.Invoke(trip, [seconds, true, true]);
+            AccessTools.Method(policy, "MarkPlayerMoved").Invoke(trip, null);
+            return timer;
+        };
     }
 }

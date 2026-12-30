@@ -1,6 +1,6 @@
 # FarLands
 
-Covers FarLands 1.7.6 with Valheim 1.0.32. The height limits entry also uses Heightmap Unlimited JvL 2.0.2 when installed, and the rendering entry needs ValheimPerformanceOptimizations 2.5.3.
+Covers FarLands 1.8.3 with Valheim 1.0.32. The height limits entry also uses Heightmap Unlimited JvL 2.0.2 when installed, and the rendering entry needs ValheimPerformanceOptimizations 2.5.3.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 

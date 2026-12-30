@@ -1,6 +1,6 @@
 # StarLevelSystem
 
-Covers StarLevelSystem 1.38.0 with Valheim 1.0.32. The Love Potion entry also needs ValheimCommunityPatch 0.52.2.
+Covers StarLevelSystem 1.38.1 with Valheim 1.0.32. The Love Potion entry also needs ValheimCommunityPatch 0.54.0.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 
@@ -15,6 +15,18 @@ Fix group: `StarLevelSystem.Twins`. Runs on clients and the server.
 **What CrossModCompat changes.** Right after the `IsArea` call, CrossModCompat also rejects the spot when it falls inside a player base. Loaded bases match when `EffectArea.IsPointInsideArea(spot, EffectArea.Type.PlayerBase) != null`. When ValheimCommunityPatch is installed and its `SpawnInsideBasePatch.Enabled.Value` toggle is on, CrossModCompat also checks `SpawnInsideBasePatch.IsUnderUnloadedBase` so unloaded bases count too. CrossModCompat skips this check when the original creature is tamed or when the original creature already stood inside the base. Tames can still get extra spawns at home when StarLevelSystem's `SpawnMultiplicationAppliesToTames` is on.
 
 **A fix in StarLevelSystem.** In `CheckSetApplySpawnrate`, check `EffectArea.IsPointInsideArea(spot, EffectArea.Type.PlayerBase)` next to `IsArea` for loaded bases, and check unloaded bases or delegate to ValheimCommunityPatch's unloaded-base check when that mod is installed. Skip the base check when the creature is tamed or when the original position is already inside a base.
+
+## Missing Woodcutting drops with ImpactfulSkills
+
+Fix group: `StarLevelSystem.Woodcutting`. Runs on clients and the server. Needs ImpactfulSkills 0.30.0.
+
+**What you see.** Felling a tree gives you its regular drops but none of the extra drops from your Woodcutting skill.
+
+**What the mods do.** In `TreeBase.RPC_Damage`, ImpactfulSkills inserts `Woodcutting.IncreaseTreeDrops` after `DropTable.GetDropList`. StarLevelSystem replaces that loop with `TreebaseDropDestroyedItems`. If StarLevelSystem runs first, ImpactfulSkills can't find the call. If it runs second, it removes the bonus along with the loop.
+
+**What CrossModCompat changes.** After the two mods edit the method, CrossModCompat calls `IncreaseTreeDrops` with the tree and the original hit just after `TreebaseDropDestroyedItems`. ImpactfulSkills still decides whether the attacker earns a bonus and rolls the extra drops.
+
+**A fix in ImpactfulSkills.** When StarLevelSystem replaces the loop, look for its drop call and add the bonus there.
 
 ## Love Potion trolls spawn without a star
 

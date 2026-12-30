@@ -48,6 +48,10 @@ namespace CrossModCompat
             Guard.Method(typeof(InventoryGui), "OnSplitCancel", typeof(void))
         );
 
+        private static readonly Action<InventoryGui, bool> splitDropping = AccessTools.MethodDelegate<
+            Action<InventoryGui, bool>
+        >(Guard.Setter(typeof(InventoryGui), "IsSplitDropping", typeof(bool)));
+
         // Own handle instead of ContainerAccess, so a renamed one fails this group on install
         private static readonly AccessTools.FieldRef<Container, bool> inUse = AccessTools.FieldRefAccess<
             Container,
@@ -124,7 +128,10 @@ namespace CrossModCompat
                 cancelSplit(window);
 
             if (dragged(window) == loaded && !loaded.ContainsItem(draggedItem(window)))
+            {
                 drag(window, null, null, 1);
+                splitDropping(window, false);
+            }
         }
 
         private static bool Click(InventoryGui __instance, InventoryGrid __0, InventoryGrid.Modifier __3)

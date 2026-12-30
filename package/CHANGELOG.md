@@ -2,6 +2,23 @@
 
 ## 1.0.8
 
+- Supports AAA Crafting 2.1.13.
+- Supports BetterMap 1.1.2.
+- Supports FarLands 1.8.3.
+- Supports ImpactfulSkills 0.30.0.
+- Supports OdinArchitect 1.9.10.
+- Supports QuickTeleport 2.1.0.
+- Supports StarLevelSystem 1.38.1.
+- Supports SteadyFrame 1.5.1.
+- Supports Valheim Visuals 1.5.2.
+- Supports ValheimCommunityPatch 0.54.0.
+- Fixes an issue where crafting with ImpactfulSkills and AzuCraftyBoxes could use equipped or customized gear when you had spare ingredients in a chest.
+- Fixes an issue where you missed out on the extra drops from your Woodcutting skill when you felled a tree with ImpactfulSkills and StarLevelSystem installed.
+- Fixes an issue where you could get stuck going through a blocked dungeon door with QuickTeleport and SteadyFrame installed.
+- Removes the sailing bonus fix now that ImpactfulSkills counts the skills of everyone on board.
+- Removes the fix for blocked portals now that QuickTeleport lets you out if it can't find a floor.
+- Removes the fix for an elevator error that OdinArchitect now fixes itself.
+- Removes the fix for an error while loading terrain that ValheimCommunityPatch now fixes itself.
 - The links to this mod's GitHub page now use its new address.
 - Fixes an issue where a change you made to the ground could count twice right after you got to an area.
 - Fixes an issue where precision raising from AdvancedTerrainModifiers raised the ground in a HearthBelow hole by at least 0.1 m when another player owned the area.

@@ -17,7 +17,6 @@ public sealed class VpoMaterialsTests
     private static readonly Dictionary<Material, Shader> Shaders = [];
     private static readonly Dictionary<Material, float> Bumps = [];
     private static readonly Dictionary<Material, Texture> Maps = [];
-    private static readonly List<Material> Loaded = [];
     private static readonly HashSet<Material> Instanced = [];
     private MaterialsFixture? materialsFixture;
 
@@ -162,7 +161,6 @@ public sealed class VpoMaterialsTests
         Shaders.Clear();
         Bumps.Clear();
         Maps.Clear();
-        Loaded.Clear();
         Instanced.Clear();
         native.Dispose();
     }
@@ -173,10 +171,9 @@ public sealed class VpoMaterialsTests
         internal readonly Assembly Visuals;
         internal readonly HashSet<string> NamesSet;
         private readonly Type replacer;
-        private readonly Type materials;
         private readonly Type preset;
         private readonly MethodInfo create;
-        private readonly MethodInfo sweep;
+        private readonly MethodInfo visit;
         private readonly MethodInfo apply;
         private readonly MethodInfo restore;
         private readonly MethodInfo has;
@@ -185,7 +182,6 @@ public sealed class VpoMaterialsTests
         private readonly FieldInfo rockShader;
         private readonly object? previousRockShader;
         private readonly Dictionary<Material, float> originals;
-        private readonly List<Material> freshMaterials;
         private readonly object normalMapped;
         private readonly Dictionary<int, bool> known;
         private readonly HashSet<string> previousNames;
@@ -205,11 +201,10 @@ public sealed class VpoMaterialsTests
                 true
             )!;
 
-            materials = Visuals.GetType("ValheimVisuals.Materials", true)!;
-            Type loaded = Visuals.GetType("ValheimVisuals.LoadedMaterials", true)!;
+            Type materials = Visuals.GetType("ValheimVisuals.Materials", true)!;
             preset = Visuals.GetType("ValheimVisuals.PresetValues", true)!;
             create = AccessTools.DeclaredMethod(replacer, "TryCreate");
-            sweep = AccessTools.DeclaredMethod(materials, "Sweep");
+            visit = AccessTools.DeclaredMethod(materials, "Visit");
             apply = AccessTools.DeclaredMethod(materials, "Apply");
             restore = AccessTools.DeclaredMethod(materials, "Restore");
             vegetationShader = AccessTools.Field(bundle, "<VegetationShader>k__BackingField");
@@ -217,10 +212,9 @@ public sealed class VpoMaterialsTests
             rockShader = AccessTools.Field(bundle, "<StaticRockShader>k__BackingField");
             previousRockShader = rockShader.GetValue(null);
             originals = (Dictionary<Material, float>)AccessTools.Field(materials, "Original").GetValue(null);
-            freshMaterials = (List<Material>)AccessTools.Field(materials, "Fresh").GetValue(null);
             Type gameShaders = Visuals.GetType("ValheimVisuals.GameShaders", true)!;
             normalMapped = AccessTools.Field(gameShaders, "NormalMapped").GetValue(null);
-            has = AccessTools.DeclaredMethod(normalMapped.GetType(), "Has");
+            has = AccessTools.DeclaredMethod(normalMapped.GetType(), "Has", [typeof(Material)]);
             NamesSet = (HashSet<string>)AccessTools.Field(normalMapped.GetType(), "_names").GetValue(normalMapped);
             known = (Dictionary<int, bool>)AccessTools.Field(normalMapped.GetType(), "_known").GetValue(normalMapped);
             previousNames = [.. NamesSet];
@@ -263,7 +257,6 @@ public sealed class VpoMaterialsTests
             Prefix(AccessTools.Method(typeof(Material), nameof(Material.HasInteger), [typeof(string)]), nameof(No));
             Prefix(AccessTools.Method(typeof(Material), nameof(Material.HasFloat), [typeof(string)]), nameof(No));
             Prefix(AccessTools.DeclaredMethod(replacer, "SetKeyword"), nameof(Skip));
-            Prefix(AccessTools.DeclaredMethod(loaded, "Get"), nameof(LoadedMaterials));
         }
 
         internal (Shader Source, Shader Vpo, Texture2D Texture) PrepareShaders()
@@ -295,10 +288,8 @@ public sealed class VpoMaterialsTests
             Shaders[source] = sourceShader;
             Bumps[source] = 1f;
             Maps[source] = texture;
-            Loaded.Add(source);
+            visit.Invoke(null, [source, Shaders[source]]);
             object settings = CreateSettings(1.4f);
-            AccessTools.Field(materials, "_nextSweepAt").SetValue(null, float.MaxValue);
-            sweep.Invoke(null, null);
             Apply(settings);
             object?[] args = [source, null];
             Assert.That((bool)create.Invoke(null, args), "replacement failed");
@@ -317,11 +308,9 @@ public sealed class VpoMaterialsTests
             object?[] secondArgs = [untracked, null];
             Assert.That((bool)create.Invoke(null, secondArgs), "second replacement failed");
             var second = (Material)secondArgs[1]!;
-            Loaded.Add(untracked);
-            Loaded.Add(second);
+            visit.Invoke(null, [untracked, Shaders[untracked]]);
+            visit.Invoke(null, [second, Shaders[second]]);
             object settings = CreateSettings(2f);
-            AccessTools.Field(materials, "_nextSweepAt").SetValue(null, float.MaxValue);
-            sweep.Invoke(null, null);
             Apply(settings);
             return (untracked, second);
         }
@@ -339,14 +328,12 @@ public sealed class VpoMaterialsTests
             Shaders[source] = sourceShader;
             Bumps[source] = bump;
             Maps[source] = native.Fake<Texture2D>();
-            Loaded.Add(source);
+            visit.Invoke(null, [source, Shaders[source]]);
 
             if (instanced)
                 Instanced.Add(source);
 
             object settings = CreateSettings(2f);
-            AccessTools.Field(materials, "_nextSweepAt").SetValue(null, float.MaxValue);
-            sweep.Invoke(null, null);
             Apply(settings);
             object?[] args = [source, null];
             Assert.That((bool)create.Invoke(null, args), "replacement failed");
@@ -373,10 +360,8 @@ public sealed class VpoMaterialsTests
             NamesSet.Clear();
             NamesSet.UnionWith(previousNames);
             known.Clear();
+            Restore();
             originals.Clear();
-            freshMaterials.Clear();
-            AccessTools.Field(materials, "_applied").SetValue(null, 0f);
-            AccessTools.Field(materials, "_nextSweepAt").SetValue(null, 0f);
             (
                 (Dictionary<Material, Material>)AccessTools.Field(replacer, "ReplacementByMaterial").GetValue(null)
             ).Clear();
@@ -479,10 +464,4 @@ public sealed class VpoMaterialsTests
     }
 
     private static bool Skip() => false;
-
-    private static bool LoadedMaterials(ref Material[] __result)
-    {
-        __result = Loaded.ToArray();
-        return false;
-    }
 }

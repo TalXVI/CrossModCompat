@@ -1,6 +1,6 @@
 # RuneMagic
 
-Covers RuneMagic 1.5.1 with Valheim 1.0.32. The leaked sprite materials also affect Valheim Visuals 1.5.1 when its material or particle scans are enabled.
+Covers RuneMagic 1.5.1 with Valheim 1.0.32. The leaked sprite materials also affect Valheim Visuals 1.5.2 when its material or particle scans are enabled.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 
@@ -34,7 +34,7 @@ Fix group: `RuneMagic.SpriteMaterials`. Runs on clients and the server.
 
 **What you see.** Ocean Currents and Decumberance rune sprites leak a material instance every time a sprite fades away, reaching around a thousand leaked materials a second while sailing with Ocean Currents. With Valheim Visuals installed and normal-map boosting or particle settings enabled, the game stalls more and more as those materials pile up.
 
-**What RuneMagic does.** `ValheimMod.Monobehaviours.SpriteFadeInOut.Awake` reads `sprite.material` to read and animate `_EmissionColor` or `_Color`. Reading `sprite.material` calls `Renderer.material`, which clones a new `Material` per sprite. When `Update` destroys the GameObject after `lifeTime`, Unity doesn't destroy the cloned `Material`. Valheim Visuals' `ValheimVisuals.LoadedMaterials.Get()` calls `Resources.FindObjectsOfTypeAll<Material>()` for `ValheimVisuals.Materials` and `ValheimVisuals.Particles`, so scanning thousands of leaked materials causes growing stalls.
+**What RuneMagic does.** `ValheimMod.Monobehaviours.SpriteFadeInOut.Awake` reads `sprite.material` to read and animate `_EmissionColor` or `_Color`. Reading `sprite.material` calls `Renderer.material`, which clones a new `Material` per sprite. When `Update` destroys the GameObject after `lifeTime`, Unity doesn't destroy the cloned `Material`. Valheim Visuals' `ValheimVisuals.MaterialSweep.Tick()` calls `Resources.FindObjectsOfTypeAll<Material>()` for `ValheimVisuals.Materials` and `ValheimVisuals.Particles`, so scanning thousands of leaked materials causes growing stalls.
 
 **What CrossModCompat changes.** CrossModCompat transpiles `SpriteFadeInOut.Awake` to wrap the `sprite.material` read. The wrapper captures `renderer.sharedMaterial` before reading `renderer.material`. When `material` is non-null and differs from that captured reference, CrossModCompat attaches a `RuneSpriteMaterial` component that holds a non-serialized reference to the cloned material and destroys it in `OnDestroy()`.
 

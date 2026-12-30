@@ -1,6 +1,6 @@
 # ValheimCommunityPatch
 
-Covers ValheimCommunityPatch 0.52.2 with Valheim 1.0.32. The unloaded base entry also supports AzuWorkbenchTweaks 1.0.8 (Hexium) when installed.
+Covers ValheimCommunityPatch 0.54.0 with Valheim 1.0.32. The unloaded base entry also supports AzuWorkbenchTweaks 1.0.8 (Hexium) when installed.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 
@@ -16,20 +16,17 @@ Fix group: `VCP.UnloadedBases`. Runs on clients and the server (vanilla `SpawnSy
 
 **A fix in ValheimCommunityPatch.** Widen `s_searchRadius` to cover upgraded stations and AzuWorkbenchTweaks' configured ranges. In `SpawnInsideBasePatch.IsUnderUnloadedBase`, check nearby `StationExtension` ZDOs for unloaded `CraftingStation` entries, apply `m_extraRangePerLevel`, and read AzuWorkbenchTweaks' range config entries when that mod is present.
 
-## Steps in the ground and loading errors along zone borders
+## Steps in the ground along zone borders
 
 Fix group: `VCP.TerrainSeams`. Runs on clients and the server.
 
-**What you see.** Digging along the line where two zones meet can leave a step in the ground when ValheimCommunityPatch's `Fix Terrain Height Seams` is turned on. The same setting can also cause an error while an area loads and leave the ground there unfinished.
+**What you see.** Digging along the line where two zones meet can leave a step in the ground when ValheimCommunityPatch's `Fix Terrain Height Seams` is turned on.
 
-**What ValheimCommunityPatch does.** When `Fix Terrain Height Seams` (`HeightSeamReconcilePatch.Enabled`, on by default) is enabled, `ValheimCommunityPatch.Patches.Terrain.HeightSeamReconcilePatch.ApplyModifiersPostfix` caches each heightmap's border heights in `Borders` (`Dictionary<int, Border>`). When `Reconcile` asks a neighbor to rebuild via `Heightmap.Poke(1, false)`, it sets `Borders[id].Asked` based on whether that neighbor has `m_doLateUpdate == 0`. On a later rebuild, `ApplyModifiersPostfix` increments `border.Unsteady` only when the heightmap was already tracked, `Asked` is `true`, and at least one border vertex differs by more than `0.001f` from the cached height. Otherwise, it resets `border.Unsteady` to `0`. Once `Unsteady >= 3` (`MaxUnsteadyRebuilds`), `Reconcile` stops asking neighbors so mods that produce non-deterministic terrain do not loop forever. Two issues follow:
+**What ValheimCommunityPatch does.** When `Fix Terrain Height Seams` (`HeightSeamReconcilePatch.Enabled`, on by default) is enabled, `ValheimCommunityPatch.Patches.Terrain.HeightSeamReconcilePatch.ApplyModifiersPostfix` caches each heightmap's border heights in `Borders` (`Dictionary<int, Border>`). When `Reconcile` asks a neighbor to rebuild via `Heightmap.Poke(1, false)`, it sets `Borders[id].Asked` based on whether that neighbor has `m_doLateUpdate == 0`. On a later rebuild, `ApplyModifiersPostfix` increments `border.Unsteady` only when the heightmap was already tracked, `Asked` is `true`, and at least one border vertex differs by more than `0.001f` from the cached height. Otherwise, it resets `border.Unsteady` to `0`. Once `Unsteady >= 3` (`MaxUnsteadyRebuilds`), `Reconcile` stops asking neighbors so mods that produce non-deterministic terrain do not loop forever. Digging along a seam can trip the same limit because a terrain edit can change the border while `Asked` is still set.
 
-- Real terrain edits (`TerrainComp.InternalDoOperation`) and synced terrain loads (`TerrainComp.Load`) change border heights without clearing `border.Asked`. Digging repeatedly along a zone seam bumps `Unsteady` to 3, shuts off seam reconciliation, and leaves a step.
-- In `ApplyModifiersPostfix`, `FindNeighbours` populates the `neighbours` array and `RebuildQueuedAcrossSeam` calls `Heightmap.Poke(0, false)` on queued neighbors before `Reconcile` runs. Rebuilding that neighbor can re-enter `ApplyModifiersPostfix`, hit the missing-compiler guard (`TerrainComp.FindTerrainCompiler(...) == null && TerrainCompDuplicatePatch.FindSavedCompilers(...)`), and call `Borders.Remove(instanceID)`. When `Reconcile` then looks up `Borders[id]` for that neighbor's instance ID, it throws `KeyNotFoundException` and aborts the heightmap rebuild.
+**What CrossModCompat changes.** CrossModCompat postfixes `TerrainComp.InternalDoOperation`, and postfixes `TerrainComp.Load` when `Load` returns `true`, to clear `border.Asked = false` for that `TerrainComp`'s `Heightmap`. Real edits no longer trip the unsteady-rebuild limit.
 
-**What CrossModCompat changes.** CrossModCompat postfixes `TerrainComp.InternalDoOperation`, and postfixes `TerrainComp.Load` when `Load` returns `true`, to clear `border.Asked = false` for that `TerrainComp`'s `Heightmap`. Real edits no longer trip the unsteady-rebuild limit. CrossModCompat also prefixes `HeightSeamReconcilePatch.Reconcile` to null out any entry in the `neighbours` array whose instance ID was removed from `Borders`.
-
-**A fix in ValheimCommunityPatch.** When `TerrainComp.InternalDoOperation` or `TerrainComp.Load` modifies a heightmap, clear `border.Asked`. In `Reconcile`, guard `Borders` lookups or skip neighbors whose `Border` entry was removed during `RebuildQueuedAcrossSeam`.
+**A fix in ValheimCommunityPatch.** When `TerrainComp.InternalDoOperation` or `TerrainComp.Load` modifies a heightmap, clear `border.Asked`.
 
 ## Related fixes on other pages
 

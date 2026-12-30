@@ -16,6 +16,7 @@ namespace CrossModCompat
         public readonly int Count;
         public readonly bool Container;
         public readonly int Index;
+        public bool Spare { get; init; } = true;
 
         public ResourceStack(
             TItem id,
@@ -101,8 +102,7 @@ namespace CrossModCompat
 
     public static class IngredientSelector
     {
-        // Match what ImpactfulSkills does:
-        // lowest quality tier that covers the whole cost, or mixed tiers with no bonus
+        // ImpactfulSkills tries to leave your gear alone even if it means spending a higher quality.
         public static IngredientPlan<TItem, TSource>? Select<TItem, TSource>(
             IReadOnlyList<ResourceStack<TItem, TSource>> stacks,
             IReadOnlyList<ResourceNeed<TSource>> needs,
@@ -163,6 +163,8 @@ namespace CrossModCompat
                 return null;
 
             int tier = SelectTier(need, candidates, Capacity);
+            if (tier > 0 && candidates.Exists(s => !s.Spare))
+                candidates = candidates.OrderByDescending(s => s.Spare).ToList();
 
             List<Allocation<TItem, TSource>>? allocations =
                 Allocate(need, candidates, remaining, tier, leaveOne)
@@ -179,13 +181,21 @@ namespace CrossModCompat
             where TItem : notnull
             where TSource : notnull
         {
-            for (int quality = 1; quality <= need.MaximumQuality && need.MaximumQuality > 1; quality++)
+            if (need.MaximumQuality <= 1)
+                return 0;
+
+            int includingGear = 0;
+            for (int quality = 1; quality <= need.MaximumQuality; quality++)
             {
-                if (capacity(candidates.Where(s => s.Quality == quality)) >= need.Count)
+                IEnumerable<ResourceStack<TItem, TSource>> tier = candidates.Where(s => s.Quality == quality);
+                if (capacity(tier.Where(s => s.Spare)) >= need.Count)
                     return quality;
+
+                if (includingGear == 0 && capacity(tier) >= need.Count)
+                    includingGear = quality;
             }
 
-            return 0;
+            return includingGear;
         }
 
         private static List<Allocation<TItem, TSource>>? Allocate<TItem, TSource>(

@@ -1,6 +1,6 @@
 # BetterMap
 
-Covers BetterMap 1.1.1 with Valheim 1.0.32. The CartographySkill entry also needs CartographySkill 3.2.0.
+Covers BetterMap 1.1.2 with Valheim 1.0.32. The CartographySkill entry also needs CartographySkill 3.2.0.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 

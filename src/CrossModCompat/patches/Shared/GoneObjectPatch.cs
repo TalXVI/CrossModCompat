@@ -4,15 +4,10 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // Three mods that ask something about an object that's already gone.
+    // Two mods that ask something about an object that's already gone.
     // All you get is an error in the log, so skip the question.
     internal static class GoneObjectPatch
     {
-        internal static readonly PatchGroup Elevators = new PatchGroup(
-            "OdinArchitect.Elevators",
-            applied: "elevators don't cause errors when what you're looking at disappears."
-        );
-
         internal static readonly PatchGroup<AccessTools.FieldRef<Plant, ZNetView>> Saplings =
             new PatchGroup<AccessTools.FieldRef<Plant, ZNetView>>(
                 "MyLittleUI.Saplings",
@@ -23,22 +18,6 @@ namespace CrossModCompat
             "NoSmokeStayLit.Leaving",
             applied: "fires don't cause errors while you leave a world."
         );
-
-        internal static void PrepareElevators(Assembly? odin)
-        {
-            if (Elevators.Installed)
-                return;
-
-            if (Elevators.Absent(odin, "OdinArchitect") || Elevators.OnServer())
-                return;
-
-            Guard.Build(odin, ExpectedBuilds.OdinArchitect);
-            Guard.Build(typeof(Player).Assembly, ExpectedBuilds.ValheimClient);
-            Elevators.Prefix(
-                Guard.Method(Guard.Type(odin, "OdinArchitect.MultiFloorElevator"), "Update", typeof(void)),
-                LooksAtSomethingReal
-            );
-        }
 
         internal static void PrepareSaplings(Assembly? ui)
         {
@@ -80,17 +59,6 @@ namespace CrossModCompat
                 ),
                 HasWeather
             );
-        }
-
-        // It reads the keys again next frame
-        private static bool LooksAtSomethingReal()
-        {
-            Player player = Player.m_localPlayer;
-            if (!Elevators.Enabled || player == null)
-                return true;
-
-            GameObject target = player.GetHoverObject();
-            return ReferenceEquals(target, null) || target != null;
         }
 
         private static void Forget(Plant __instance, ref string __result)

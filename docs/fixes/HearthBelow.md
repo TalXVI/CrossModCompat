@@ -1,6 +1,6 @@
 # HearthBelow
 
-Covers HearthBelow 0.7.1 (Hexium) with Valheim 1.0.32. Surface fill support for the Foundation Rune also uses RuneMagic 1.5.1 when installed, and the GPU grass entry needs FarLands 1.7.6 or SteadyFrame 1.3.10.
+Covers HearthBelow 0.7.1 (Hexium) with Valheim 1.0.32. Surface fill support for the Foundation Rune also uses RuneMagic 1.5.1 when installed, and the GPU grass entry needs FarLands 1.8.3 or SteadyFrame 1.5.1.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 
@@ -33,7 +33,7 @@ Fix group: `Grass.HearthBelow`. Runs on clients.
 
 ## GPU grass floats over dug holes with FarLands or SteadyFrame
 
-Fix group: `Grass.ColliderGround`. Runs on clients. Needs FarLands 1.7.6 or SteadyFrame 1.3.10.
+Fix group: `Grass.ColliderGround`. Runs on clients. Needs FarLands 1.8.3 or SteadyFrame 1.5.1.
 
 **What you see.** When GPU grass is enabled in FarLands or SteadyFrame, digging a hole with HearthBelow can leave the grass floating at the original ground height.
 

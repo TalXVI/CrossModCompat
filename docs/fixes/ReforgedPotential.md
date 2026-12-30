@@ -1,6 +1,6 @@
 # ReforgedPotential
 
-Covers ReforgedPotential 2.0.13 with Valheim 1.0.32. The Forge of Potential chances entry also needs ImpactfulSkills 0.29.0.
+Covers ReforgedPotential 2.0.13 with Valheim 1.0.32. The Forge of Potential chances entry also needs ImpactfulSkills 0.30.0.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 

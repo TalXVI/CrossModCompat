@@ -1,6 +1,6 @@
 # UsefulPaths
 
-Covers UsefulPaths 1.1.1 with Valheim 1.0.32. The cart weight entry also needs ImpactfulSkills 0.29.0.
+Covers UsefulPaths 1.1.1 with Valheim 1.0.32. The cart weight entry also needs ImpactfulSkills 0.30.0.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 
@@ -18,7 +18,7 @@ Fix group: `UsefulPaths.Effects`. Runs on clients and the server.
 
 ## Pulling a cart onto a path wipes out Hauling weight reduction
 
-Fix group: `UsefulPaths.Cart`. Runs on clients and the server. Needs ImpactfulSkills 0.29.0.
+Fix group: `UsefulPaths.Cart`. Runs on clients and the server. Needs ImpactfulSkills 0.30.0.
 
 **What you see.** Pulling a cart onto a path or another surface that UsefulPaths modifies (such as floors, mud, or snow) clamps the cart's weight back up to its empty base weight. That clamp wipes out any part of your ImpactfulSkills Hauling reduction that lowered the cart below its base weight.
 

@@ -1,10 +1,8 @@
-using System;
 using System.Reflection;
 using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
 using NUnit.Framework;
-using UnityEngine;
 using static Fakes;
 
 [TestFixture]
@@ -15,13 +13,11 @@ public sealed class GoneObjectTests
     private static bool ran;
 
     private readonly Harmony fixture = new Harmony(Fixture);
-    private Player? previousPlayer;
     private object? previousWeather;
 
     [SetUp]
     public void SetUp()
     {
-        previousPlayer = Player.m_localPlayer;
         previousWeather = Weather.GetValue(null);
         ran = false;
     }
@@ -29,36 +25,13 @@ public sealed class GoneObjectTests
     [TearDown]
     public void TearDown()
     {
-        GoneObjectPatch.Elevators.Reset();
         GoneObjectPatch.Saplings.Reset();
         GoneObjectPatch.Fires.Reset();
         fixture.UnpatchSelf();
-        Player.m_localPlayer = previousPlayer!;
         Weather.SetValue(null, previousWeather);
     }
 
     private static FieldInfo Weather => AccessTools.Field(typeof(EnvMan), "s_instance");
-
-    [ClientOnly]
-    [TestCase(true, true, TestName = "Elevator reads its keys")]
-    [TestCase(false, false, TestName = "Elevator waits when the target just disappeared")]
-    public void ElevatorSkipsAGoneTarget(bool exists, bool expected)
-    {
-        MethodInfo hook = Of("OdinArchitect.dll", "OdinArchitect.MultiFloorElevator", "Update");
-        GoneObjectPatch.PrepareElevators(hook.DeclaringType!.Assembly);
-        GoneObjectPatch.Elevators.Confirm();
-        Assert.That(GoneObjectPatch.Elevators.Enabled, "the group did not install");
-
-        Player.m_localPlayer = Fake<Player>();
-        GameObject target = Fake<GameObject>();
-
-        // Unity zeroes the pointer when it destroys an object, and == null goes by that
-        if (!exists)
-            AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(target, IntPtr.Zero);
-
-        AccessTools.Field(typeof(Player), "m_hovering").SetValue(Player.m_localPlayer, target);
-        Assert.That(Runs(hook, FormatterServices.GetUninitializedObject(hook.DeclaringType)), Is.EqualTo(expected));
-    }
 
     [ClientOnly]
     [TestCase(true, TestName = "Sapling shows the time left")]

@@ -77,7 +77,7 @@ namespace CrossModCompat
             bool wasInRadial = inRadial;
             inRadial = Hud.InRadial();
 
-            // G also opens the game's quick menu, so a press that does that isn't a press inside the menu
+            // G also opens the game's radial menu, so a press that does that isn't a press inside the menu
             bool inMenu = wasInRadial || (inRadial && !ZInput.GetButtonDown("OpenRadial"));
             return !inMenu && takeInput(player);
         }

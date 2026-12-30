@@ -6,13 +6,13 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // G is MagicRevamp's key for the next spell and the game's key for the quick menu, so with a staff in your hands
+    // G is MagicRevamp's key for the next spell and the game's key for the radial menu, so with a staff in your hands
     // every new spell also throws that menu in your face
     internal static class MagicRevampCycleKeyPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
             "MagicRevamp.CycleKey",
-            applied: "the key for the next spell doesn't open the quick menu while you hold a staff."
+            applied: "the key for the next spell doesn't open the radial menu while you hold a staff."
         );
 
         internal sealed class Members

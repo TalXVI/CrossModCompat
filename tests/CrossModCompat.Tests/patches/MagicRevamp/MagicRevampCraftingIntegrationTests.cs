@@ -52,7 +52,6 @@ public sealed class MagicRevampCraftingIntegrationTests
         if (player == null || impact == null)
             Assert.Ignore("MagicRevamp.dll, Backpacks.dll, or ImpactfulSkills.dll is not installed in PROFILE_PATH.");
 
-        var fixture = new Harmony(Fixture);
         var owner = new Harmony("MidnightMods.ImpactfulSkills");
 
         MethodInfo add = MagicRevampCraftingPatch.Group.State.Add;
@@ -86,10 +85,6 @@ public sealed class MagicRevampCraftingIntegrationTests
                 add,
                 prefix: new HarmonyMethod(AccessTools.Method(forgedHook, "Prefix")),
                 postfix: new HarmonyMethod(AccessTools.Method(forgedHook, "Postfix"))
-            );
-            fixture.Patch(
-                AccessTools.Method(impact.GetType("ImpactfulSkills.Logger", true), "LogDebug"),
-                prefix: Hook(nameof(Skip))
             );
             Inventory source = MagicRevampCraftingTests.PlayerInventory(player);
             MagicRevampCraftingTests.book = new Inventory("book", null, 3, 1);
@@ -132,7 +127,6 @@ public sealed class MagicRevampCraftingIntegrationTests
             qualityField.SetValue(null, oldQuality);
             prefabField.SetValue(null, oldPrefab);
             owner.UnpatchSelf();
-            fixture.UnpatchSelf();
         }
     }
 

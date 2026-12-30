@@ -12,19 +12,19 @@ The "Runs on" column only shows where each fix runs. It does not show where Cros
 
 | Mod | Version | Runs on |
 | --- | --- | --- |
-| AAA Crafting | 2.1.12 (Hexium) | Client |
+| AAA Crafting | 2.1.13 (Hexium) | Client |
 | AdvancedTerrainModifiers | 1.6.2 | Client, server |
 | AirAnimals | 0.3.2 | Client, server |
 | AzuCraftyBoxes | 1.8.28 (Hexium) | Client, server |
 | AzuExtendedPlayerInventory | 2.6.6 (Hexium) | Client |
 | AzuWorkbenchTweaks | 1.0.8 (Hexium) | Client, server |
 | Backpacks | 1.3.10 (Hexium) | Client |
-| BetterMap | 1.1.1 | Client, server |
+| BetterMap | 1.1.2 | Client, server |
 | CartographySkill | 3.2.0 | Client |
-| FarLands | 1.7.6 | Client |
+| FarLands | 1.8.3 | Client |
 | HearthBelow | 0.7.1 (Hexium) | Client, server |
 | Heightmap Unlimited JvL | 2.0.2 | Client, server |
-| ImpactfulSkills | 0.29.0 | Client, server |
+| ImpactfulSkills | 0.30.0 | Client, server |
 | MagicRevamp | 1.5.1 | Client |
 | MultiUserChest | 0.6.2 | Client, server |
 | My Little UI | 1.2.35 | Client |
@@ -32,23 +32,23 @@ The "Runs on" column only shows where each fix runs. It does not show where Cros
 | NoBuildDust | 1.0.7 (Hexium) | Client |
 | NoCultivatorDust | 1.0.7 (Hexium) | Client |
 | NoSmokeStayLit | 2.4.4 | Client, server |
-| OdinArchitect | 1.9.6 | Client, server |
+| OdinArchitect | 1.9.10 | Client, server |
 | OdinShip | 0.8.8 | Client, server |
 | PlanBuild | 0.20.0 | Client |
 | PlantEasily | 2.3.1 | Client |
 | PlantEverything | 1.21.4 | Client |
 | Quick Stack - Store - Sort - Trash - Restock | 1.4.16 | Client, server |
-| QuickTeleport | 2.0.9 | Client |
+| QuickTeleport | 2.1.0 | Client |
 | ReforgedPotential | 2.0.13 | Client |
 | RuneMagic | 1.5.1 | Client, server |
 | SeaAnimals | 0.3.9 | Client, server |
-| StarLevelSystem | 1.38.0 | Client, server |
-| SteadyFrame | 1.3.10 | Client |
+| StarLevelSystem | 1.38.1 | Client, server |
+| SteadyFrame | 1.5.1 | Client |
 | TeleportBoats | 0.1.9 | Client |
 | TeleportEverything | 3.0.20 | Client |
 | UsefulPaths | 1.1.1 | Client, server |
-| Valheim Visuals | 1.5.1 | Client |
-| ValheimCommunityPatch | 0.52.2 | Client, server |
+| Valheim Visuals | 1.5.2 | Client |
+| ValheimCommunityPatch | 0.54.0 | Client, server |
 | ValheimPerformanceOptimizations | 2.5.3 | Client, server |
 | ValheimTune | 0.7.10 | Client |
 | ValPerfMonitor | 1.0.4, 1.6.1 | Client, server |
@@ -114,7 +114,7 @@ Fixes for Vanilla Valheim are listed first, followed by each mod in alphabetical
 
 | Without CrossModCompat | With CrossModCompat |
 | --- | --- |
-| ImpactfulSkills only checks your own inventory when it determines ingredient quality for a craft, while AzuCraftyBoxes can pull different-quality ingredients from nearby chests. Both the crafting menu preview and the finished item can get the wrong bonus, and crafting can spend higher-quality ingredients than it should. | ImpactfulSkills checks the chests you can craft from as well, so the bonus shown in the menu and the one applied to the item both match the actual ingredients used. If another player changes those ingredients while your game is waiting for the chest so the quality would change or there aren't enough left, the craft is cancelled before taking anything, and if a craft fails before it finishes taking ingredients, anything already reserved is put back. With AAA Crafting installed, the preview stays on a single craft even if you hold Valheim's multi-craft key, matching AAA Crafting's one-at-a-time queue. |
+| ImpactfulSkills only checks your inventory when it picks ingredients. With AzuCraftyBoxes, the ingredients you use from nearby chests can give you a different bonus than the menu shows. You can also end up using gear you have equipped when you have spares in a chest. | ImpactfulSkills checks nearby chests too and prefers spare ingredients over equipped or customized gear. The bonus in the menu matches what you get. If another player takes enough ingredients to change the bonus or leave you short, the craft is cancelled. If the craft fails while taking ingredients, you get them back. With AAA Crafting, the menu shows the bonus for one craft at a time, even if you hold the multi-craft key. |
 
 [What's patched in AAA Crafting](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/AAA-Crafting.md)
 
@@ -174,7 +174,7 @@ Fixes for Vanilla Valheim are listed first, followed by each mod in alphabetical
 
 | Without CrossModCompat | With CrossModCompat |
 | --- | --- |
-| ImpactfulSkills only checks your own inventory when it determines ingredient quality for a craft, while AzuCraftyBoxes can pull different-quality ingredients from nearby chests. Both the crafting menu preview and the finished item can get the wrong bonus, and crafting can spend higher-quality ingredients than it should. | ImpactfulSkills checks the chests you can craft from as well, so the bonus shown in the menu and the one applied to the item both match the actual ingredients used. If another player changes those ingredients while your game is waiting for the chest so the quality would change or there aren't enough left, the craft is cancelled before taking anything, and if a craft fails before it finishes taking ingredients, anything already reserved is put back. With AAA Crafting installed, the preview stays on a single craft even if you hold Valheim's multi-craft key, matching AAA Crafting's one-at-a-time queue. |
+| ImpactfulSkills only checks your inventory when it picks ingredients. With AzuCraftyBoxes, the ingredients you use from nearby chests can give you a different bonus than the menu shows. You can also end up using gear you have equipped when you have spares in a chest. | ImpactfulSkills checks nearby chests too and prefers spare ingredients over equipped or customized gear. The bonus in the menu matches what you get. If another player takes enough ingredients to change the bonus or leave you short, the craft is cancelled. If the craft fails while taking ingredients, you get them back. With AAA Crafting, the menu shows the bonus for one craft at a time, even if you hold the multi-craft key. |
 
 **With PlanBuild**
 
@@ -342,17 +342,13 @@ What's patched in [AdvancedTerrainModifiers](https://github.com/Txlents/CrossMod
 </details>
 
 <details>
-<summary><b>ImpactfulSkills</b>: Voyager on boats, and ingredient quality, planter growth, forge chances and hauling with other mods</summary>
-
-| Without CrossModCompat | With CrossModCompat |
-| --- | --- |
-| ImpactfulSkills can only see your own skills, so it treats everyone else on your boat as if they had no Voyager skill. It also uses the boat owner's skill for sailing speed, wind angle and paddling, even if another player is steering. | The player who is steering gives the boat its sailing speed, wind-angle and paddling bonuses, and everyone else on board adds the optional sailing bonus for skilled friends. |
+<summary><b>ImpactfulSkills</b>: crafting, planter growth, forge chances, woodcutting and hauling with other mods</summary>
 
 **With AzuCraftyBoxes**
 
 | Without CrossModCompat | With CrossModCompat |
 | --- | --- |
-| ImpactfulSkills only checks your own inventory when it determines ingredient quality for a craft, while AzuCraftyBoxes can pull different-quality ingredients from nearby chests. Both the crafting menu preview and the finished item can get the wrong bonus, and crafting can spend higher-quality ingredients than it should. | ImpactfulSkills checks the chests you can craft from as well, so the bonus shown in the menu and the one applied to the item both match the actual ingredients used. If another player changes those ingredients while your game is waiting for the chest so the quality would change or there aren't enough left, the craft is cancelled before taking anything, and if a craft fails before it finishes taking ingredients, anything already reserved is put back. With AAA Crafting installed, the preview stays on a single craft even if you hold Valheim's multi-craft key, matching AAA Crafting's one-at-a-time queue. |
+| ImpactfulSkills only checks your inventory when it picks ingredients. With AzuCraftyBoxes, the ingredients you use from nearby chests can give you a different bonus than the menu shows. You can also end up using gear you have equipped when you have spares in a chest. | ImpactfulSkills checks nearby chests too and prefers spare ingredients over equipped or customized gear. The bonus in the menu matches what you get. If another player takes enough ingredients to change the bonus or leave you short, the craft is cancelled. If the craft fails while taking ingredients, you get them back. With AAA Crafting, the menu shows the bonus for one craft at a time, even if you hold the multi-craft key. |
 
 **With OdinArchitect**
 
@@ -365,6 +361,12 @@ What's patched in [AdvancedTerrainModifiers](https://github.com/Txlents/CrossMod
 | Without CrossModCompat | With CrossModCompat |
 | --- | --- |
 | Both mods show their own upgrade chances at the Forge of Potential, leaving you with two different sets of chances for the same upgrade (ReforgedPotential's config odds even when Forging overrides them, or ImpactfulSkills' Forging odds even when ReforgedPotential's `Use Custom Chances` overrides them). | You only see the chances the forge actually uses, without a downgrade chance when the item can't lose a level. You'll still see how many materials you get back if the item breaks, whether levels can drop and whether you get your idols back. |
+
+**With StarLevelSystem**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| With StarLevelSystem installed, you miss out on the extra drops from your Woodcutting skill when you fell a tree. | You get the extra drops from ImpactfulSkills along with the tree's usual drops from StarLevelSystem. |
 
 **With UsefulPaths**
 
@@ -488,11 +490,7 @@ The MagicRevamp spellbook count fix applies with Backpacks 1.3.10 (Hexium).
 </details>
 
 <details>
-<summary><b>OdinArchitect</b>: elevator error and planter growth with ImpactfulSkills</summary>
-
-| Without CrossModCompat | With CrossModCompat |
-| --- | --- |
-| If the thing you're looking at disappears while you're near an elevator, such as an item you just picked up, the elevator causes an error. | The elevator ignores the vanished object until the game clears what you were looking at, without causing an error. |
+<summary><b>OdinArchitect</b>: planter growth with ImpactfulSkills</summary>
 
 **With ImpactfulSkills**
 
@@ -571,11 +569,13 @@ The MagicRevamp spellbook count fix applies with Backpacks 1.3.10 (Hexium).
 </details>
 
 <details>
-<summary><b>QuickTeleport</b>: endless loading screen</summary>
+<summary><b>QuickTeleport</b>: blocked dungeon doors with SteadyFrame</summary>
+
+**With SteadyFrame**
 
 | Without CrossModCompat | With CrossModCompat |
 | --- | --- |
-| If there's no floor in front of a portal, Valheim waits 15 seconds and then puts you on top of the ground. QuickTeleport keeps resetting that timer, so you never leave the loading screen. | The timer runs out after 15 seconds like it normally would, and you come out on top of the ground once the area has loaded. |
+| With a long `Dungeon fade` in SteadyFrame, you can get stuck on the loading screen if there's nowhere to stand on the other side of a dungeon door. | If the way is blocked, the game sends you back through the door. |
 
 [What's patched in QuickTeleport](https://github.com/Txlents/CrossModCompat/blob/main/docs/fixes/QuickTeleport.md)
 
@@ -630,11 +630,17 @@ The MagicRevamp spellbook count fix applies with Backpacks 1.3.10 (Hexium).
 </details>
 
 <details>
-<summary><b>StarLevelSystem</b>: extra creatures in your base and the Love Potion with ValheimCommunityPatch</summary>
+<summary><b>StarLevelSystem</b>: extra creatures in your base, woodcutting with ImpactfulSkills and the Love Potion with ValheimCommunityPatch</summary>
 
 | Without CrossModCompat | With CrossModCompat |
 | --- | --- |
 | StarLevelSystem can add extra creatures next to one that has just appeared. Valheim normally keeps wild creatures out of your base, but StarLevelSystem doesn't check for a base when it adds those extra ones. | Extra creatures stay out of your base unless the first one is tamed or appeared inside your base too, so tamed animals can still get extra spawns at home when StarLevelSystem's tame multiplication is on. When ValheimCommunityPatch is installed, its unloaded-base protection counts too. |
+
+**With ImpactfulSkills**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| With StarLevelSystem installed, you miss out on the extra drops from your Woodcutting skill when you fell a tree. | You get the extra drops from ImpactfulSkills along with the tree's usual drops from StarLevelSystem. |
 
 **With ValheimCommunityPatch**
 
@@ -647,13 +653,19 @@ The MagicRevamp spellbook count fix applies with Backpacks 1.3.10 (Hexium).
 </details>
 
 <details>
-<summary><b>SteadyFrame</b>: support while loading with ValheimPerformanceOptimizations and grass over HearthBelow holes</summary>
+<summary><b>SteadyFrame</b>: grass over HearthBelow holes, blocked dungeon doors with QuickTeleport and support while loading with ValheimPerformanceOptimizations</summary>
 
 **With HearthBelow**
 
 | Without CrossModCompat | With CrossModCompat |
 | --- | --- |
 | When GPU grass is enabled in FarLands or SteadyFrame, digging a hole with HearthBelow can leave the grass floating at the original ground height. | GPU grass uses the ground height from HearthBelow when it puts grass over the hole. GPU grass drawing and your grass distance setting still work. |
+
+**With QuickTeleport**
+
+| Without CrossModCompat | With CrossModCompat |
+| --- | --- |
+| With a long `Dungeon fade` in SteadyFrame, you can get stuck on the loading screen if there's nowhere to stand on the other side of a dungeon door. | If the way is blocked, the game sends you back through the door. |
 
 **With ValheimPerformanceOptimizations**
 
@@ -729,7 +741,7 @@ What's patched in [RuneMagic](https://github.com/Txlents/CrossModCompat/blob/mai
 | Without CrossModCompat | With CrossModCompat |
 | --- | --- |
 | ValheimCommunityPatch keeps creatures from appearing in your base before it has loaded, but it doesn't count the extra range from upgrades on workbenches and other base-protecting crafting stations, or the range from AzuWorkbenchTweaks. This means you can come home to wolves inside your walls. | ValheimCommunityPatch counts that range as well. |
-| Digging along the line where two zones meet can leave a step in the ground when ValheimCommunityPatch's `Fix Terrain Height Seams` is turned on. The same setting can also cause an error while an area loads, which leaves the ground there unfinished. | There's no step, and the ground finishes loading. |
+| Digging along the line where two zones meet can leave a step in the ground when ValheimCommunityPatch's `Fix Terrain Height Seams` is turned on. | The ground on either side meets as you dig. |
 | ValheimCommunityPatch fixes the double click sound on the Craft and Upgrade tabs, but removes the controller vibration and sound cooldown reset from those two tabs. | CrossModCompat handles those two tabs instead, so the click sound still only plays once while keeping both controller vibration and the sound cooldown. |
 
 **With StarLevelSystem**
@@ -864,4 +876,3 @@ CrossModCompat is the successor to DeepNorthCompat under a new name. It has all 
 ## Report a problem
 
 To report a bug in CrossModCompat, open an issue at <https://github.com/Txlents/CrossModCompat/issues>.
-

@@ -1,6 +1,6 @@
 # AAA Crafting
 
-Covers AAA Crafting 2.1.12 (Hexium) with Valheim 1.0.32.
+Covers AAA Crafting 2.1.13 (Hexium) with Valheim 1.0.32.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 

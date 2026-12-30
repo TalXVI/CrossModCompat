@@ -146,13 +146,7 @@ namespace CrossModCompat
             );
         }
 
-        // VPO hijacks ZNetScene.CreateDestroyObjects and shoves pending ZDOs into its own List<QueuedZDO>
-        // queue while leaving vanilla m_tempCurrentObjects completely empty for every other mod like
-        // SteadyFrame to read.
-        // Since QueuedZDO is a private struct in VPO's assembly, iterating it via IList would box every
-        // single ZDO every frame
-        // Full IL organ transplant to the rescue!
-        // Swap SteadyFrame.Collect's List<ZDO> and Enumerator locals straight to VPO's private types!
+        // VPO keeps the pending ZDOs in a List<QueuedZDO>. Going through IList would box every one each frame.
         private static IEnumerable<CodeInstruction> Rewrite(
             IEnumerable<CodeInstruction> instructions,
             MethodBase __originalMethod,

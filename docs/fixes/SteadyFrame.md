@@ -1,6 +1,6 @@
 # SteadyFrame
 
-Covers SteadyFrame 1.3.10 with Valheim 1.0.32. The structural support entry also needs ValheimPerformanceOptimizations 2.5.3.
+Covers SteadyFrame 1.5.1 with Valheim 1.0.32. The structural support entry also needs ValheimPerformanceOptimizations 2.5.3.
 
 Fix group names match `BepInEx/LogOutput.log`. Back to the [README](../../README.md).
 
@@ -18,4 +18,5 @@ Fix group: `SteadyFrame.Structures`. Runs on clients. Needs ValheimPerformanceOp
 
 ## Related fixes on other pages
 
+- **Blocked dungeon doors with QuickTeleport.** Covered under `QuickTeleport.DungeonDoors` in [QuickTeleport](QuickTeleport.md#blocked-dungeon-doors-with-steadyframe).
 - **GPU grass floating over HearthBelow holes.** Covered under `Grass.ColliderGround` in [HearthBelow](HearthBelow.md#gpu-grass-floats-over-dug-holes-with-farlands-or-steadyframe).

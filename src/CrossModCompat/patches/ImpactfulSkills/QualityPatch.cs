@@ -97,6 +97,7 @@ namespace CrossModCompat
 
         internal sealed class Members
         {
+            internal required Func<ItemDrop.ItemData, bool> IsSpare { get; init; }
             internal required Func<bool> QualityEnabled { get; init; }
             internal required CraftyAccess Crafty { get; init; }
             internal required Action<Inventory, bool, bool> InventoryChanged { get; init; }
@@ -179,6 +180,9 @@ namespace CrossModCompat
 
             Group.State = new Members
             {
+                IsSpare = ModAccess.Call<Func<ItemDrop.ItemData, bool>>(
+                    Guard.Method(ingredient, "IsSpare", typeof(bool), typeof(ItemDrop.ItemData))
+                ),
                 QualityEnabled = AccessTools.MethodDelegate<Func<bool>>(
                     Guard.Getter(ingredient, "AnyFeatureEnabled", typeof(bool))
                 ),
@@ -263,6 +267,9 @@ namespace CrossModCompat
                                 source.Container.Present,
                                 index
                             )
+                            {
+                                Spare = Group.State.IsSpare(item),
+                            }
                         );
                     }
                 }
