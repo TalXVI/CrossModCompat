@@ -15,17 +15,17 @@
 - Fixes an issue where crafting with ImpactfulSkills and AzuCraftyBoxes could use equipped or customized gear when you had spare ingredients in a chest.
 - Fixes an issue where you missed out on the extra drops from your Woodcutting skill when you felled a tree with ImpactfulSkills and StarLevelSystem installed.
 - Fixes an issue where you could get stuck going through a blocked dungeon door with QuickTeleport and SteadyFrame installed.
-- Removes the sailing bonus fix now that ImpactfulSkills counts the skills of everyone on board.
-- Removes the fix for blocked portals now that QuickTeleport lets you out if it can't find a floor.
-- Removes the fix for an elevator error that OdinArchitect now fixes itself.
-- Removes the fix for an error while loading terrain that ValheimCommunityPatch now fixes itself.
-- The links to this mod's GitHub page now use its new address.
 - Fixes an issue where a change you made to the ground could count twice right after you got to an area.
 - Fixes an issue where precision raising from AdvancedTerrainModifiers raised the ground in a HearthBelow hole by at least 0.1 m when another player owned the area.
 - Fixes an issue where creatures could still appear in a base that hadn't loaded yet, inside the range you set in AzuWorkbenchTweaks, with ValheimCommunityPatch installed.
 - Fixes an error with MagicRevamp when you told a summon to follow you while you were at the summon limit.
 - Fixes an issue where the item you were dragging out of a chest came off your cursor when another player changed that chest with MultiUserChest installed.
 - Fixes an issue where you got an upgraded copy of an item from ReforgedPotential by dropping the item while its upgrade was running.
+- Removes the sailing bonus fix now that ImpactfulSkills counts the skills of everyone on board.
+- Removes the fix for blocked portals now that QuickTeleport lets you out if it can't find a floor.
+- Removes the fix for an elevator error that OdinArchitect now fixes itself.
+- Removes the fix for an error while loading terrain that ValheimCommunityPatch now fixes itself.
+- The links to this mod's GitHub page now use its new address.
 
 ## 1.0.7
 
