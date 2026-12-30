@@ -87,29 +87,22 @@ namespace CrossModCompat
 
             FieldInfo? ammo = AccessTools.Field(cell, "m_ammo");
             FieldInfo? bait = AccessTools.Field(cell, "baitAmountText");
-            // m_ammo.SetText(count.ToString()), then baitAmountText.SetText(...)
-            bool match;
             if (ammo == null || bait == null || writes.Length != 2)
-            {
-                match = false;
-            }
-            else
-            {
-                bool countWrite =
-                    code.Count(instruction => instruction.Calls(number)) == 2
-                    && Sequence(
-                        code,
-                        writes[0] - 3,
-                        Loads(ammo),
-                        CountAddress,
-                        Plain(Calls(number)),
-                        Plain(Calls(setText))
-                    );
+                return false;
 
-                match = countWrite && Sequence(code, writes[1] - 1, Loads(bait), Calls(setText));
-            }
-
-            if (!match)
+            // m_ammo.SetText(count.ToString()), then baitAmountText.SetText(...)
+            if (
+                code.Count(instruction => instruction.Calls(number)) != 2
+                || !Sequence(
+                    code,
+                    writes[0] - 3,
+                    Loads(ammo),
+                    CountAddress,
+                    Plain(Calls(number)),
+                    Plain(Calls(setText))
+                )
+                || !Sequence(code, writes[1] - 1, Loads(bait), Calls(setText))
+            )
                 return false;
 
             int index = writes[0];
@@ -137,7 +130,7 @@ namespace CrossModCompat
 
         private static bool Shows(string? text, int count)
         {
-            if (text == null || count < 0)
+            if (text == null)
                 return false;
 
             int i = text.Length;

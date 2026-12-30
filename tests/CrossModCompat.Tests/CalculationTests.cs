@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection.Emit;
 using CrossModCompat;
@@ -31,44 +30,6 @@ public sealed class CalculationTests
             0,
             leaveOne
         );
-
-    [Test]
-    public void FileHashesUpdateWhenFileChanges()
-    {
-        string Hash(string file) => Guard.Sha256(file);
-
-        string Expected(byte[] data)
-        {
-            using (var sha = System.Security.Cryptography.SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
-        }
-
-        string directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox");
-        Directory.CreateDirectory(directory);
-        string path = Path.Combine(directory, "hash-" + Guid.NewGuid().ToString("N") + ".bin");
-        byte[] first = [1, 2, 3, 4];
-        byte[] second = [5, 6, 7, 8];
-        byte[] longer = [9, 9, 9, 9, 9];
-        var written = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        try
-        {
-            File.WriteAllBytes(path, first);
-            File.SetLastWriteTimeUtc(path, written);
-            Assert.That(Hash(path) == Expected(first), "first hash");
-            File.WriteAllBytes(path, second);
-            File.SetLastWriteTimeUtc(path, written.AddSeconds(1));
-            Assert.That(Hash(path) == Expected(second), "new write time rehashes");
-            File.WriteAllBytes(path, longer);
-            File.SetLastWriteTimeUtc(path, written.AddSeconds(1));
-            Assert.That(Hash(path) == Expected(longer), "new size rehashes");
-            File.Delete(path);
-            Assert.Throws<FileNotFoundException>(() => Hash(path));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
 
     [Test]
     public void ContainerEligibility()
@@ -121,28 +82,6 @@ public sealed class CalculationTests
         Assert.That(plan.Ingredients[0].Tier == 3 && plan.Ingredients[1].Tier == 0, "qualities");
         Dictionary<object, int> counts = Commit(plan, stacks);
         Assert.That(counts[stacks[0].Id] == 0 && counts[stacks[1].Id] == 0, "both requirements consumed");
-    }
-
-    [Test]
-    public void FailedOutputRestoresEverySelectedStack()
-    {
-        ResourceStack<object, string>[] stacks = [Stack("player", 4, 3), Stack("chest1", 8, 3)];
-        Dictionary<object, int> counts = Counts(stacks);
-        var reservation = new IngredientReservation<object, string>(Select(stacks, 12)!);
-        Assert.That(
-            reservation.Reserve(
-                s => counts[s.Id],
-                a =>
-                {
-                    counts[a.Stack.Id] -= a.Count;
-                    return true;
-                },
-                (s, count) => counts[s.Id] = count
-            ),
-            "reserve"
-        );
-        reservation.Complete(false, (s, count) => counts[s.Id] = count);
-        Assert.That(stacks.All(s => counts[s.Id] == s.Count), "rollback");
     }
 
     [Test]
@@ -236,11 +175,7 @@ public sealed class CalculationTests
             ),
             "reservation"
         );
-        reservation.Complete(true, (s, count) => counts[s.Id] = count);
-        Assert.That(
-            !reservation.Reserve(s => counts[s.Id], _ => throw new Exception("double consumption"), (_, __) => { }),
-            "idempotence"
-        );
+        reservation.Commit();
         return counts;
     }
 

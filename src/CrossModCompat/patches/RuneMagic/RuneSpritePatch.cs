@@ -94,8 +94,6 @@ namespace CrossModCompat
         {
             if (material != null)
                 Destroy(material);
-
-            material = null;
         }
     }
 }

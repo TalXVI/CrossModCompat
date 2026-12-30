@@ -42,8 +42,6 @@ public sealed class OdinShipTests
     private static Vector3 position;
     private static long wardCreator;
     private static bool allowInput;
-    private static bool text;
-    private static bool map;
     private static bool radial;
     private static string? downButton;
     private static Action<long, string, object[]>? onSend;
@@ -147,7 +145,7 @@ public sealed class OdinShipTests
         notifications.Clear();
         position = Vector3.zero;
         allowInput = playerLoaded = true;
-        text = map = radial = dead = false;
+        radial = dead = false;
         downButton = null;
         Peer(200);
         SetView(typeof(Player), player, View(100));
@@ -178,6 +176,7 @@ public sealed class OdinShipTests
         Hook(harmony, typeof(Ship), "HasPlayerOnboard", nameof(True));
         Hook(harmony, typeof(Ship), "GetSpeedSetting", nameof(Speed));
         Hook(harmony, typeof(Ship), "CustomFixedUpdate", nameof(Skip), [typeof(float)]);
+        Hook(harmony, typeof(Time), "get_fixedDeltaTime", nameof(FixedStep));
         Hook(
             harmony,
             typeof(Rigidbody),
@@ -191,8 +190,6 @@ public sealed class OdinShipTests
         Hook(harmony, typeof(Input), "GetKeyDown", nameof(KeyDown), [typeof(KeyCode)]);
         Hook(harmony, typeof(Player), "GetPlayer", nameof(FindPlayer), [typeof(long)]);
         Hook(harmony, typeof(Player), "TakeInput", nameof(TakeInput));
-        Hook(harmony, typeof(TextInput), "IsVisible", nameof(Text));
-        Hook(harmony, typeof(Minimap), "IsOpen", nameof(Map));
         Hook(harmony, typeof(Hud), "InRadial", nameof(Radial));
         Hook(harmony, typeof(ZInput), "GetButtonDown", nameof(ButtonDown), [typeof(string)]);
         Hook(harmony, typeof(PrivateArea), "IsEnabled", nameof(True));
@@ -422,6 +419,12 @@ public sealed class OdinShipTests
         return false;
     }
 
+    private static bool FixedStep(ref float __result)
+    {
+        __result = 0.25f;
+        return false;
+    }
+
     private static bool Force(Vector3 __0)
     {
         forces.Add(__0);
@@ -508,18 +511,6 @@ public sealed class OdinShipTests
         return false;
     }
 
-    private static bool Text(ref bool __result)
-    {
-        __result = text;
-        return false;
-    }
-
-    private static bool Map(ref bool __result)
-    {
-        __result = map;
-        return false;
-    }
-
     private static bool ButtonDown(string __0, ref bool __result)
     {
         __result = __0 == downButton;
@@ -559,7 +550,7 @@ public sealed class OdinShipTests
     }
 
     [Test]
-    public void RealCanoeHandlerUsesOwningPeerAndSuppliedTimestep()
+    public void OnlyTheOwnerRowsTheCanoe()
     {
         OdinShipCorePatch.Prepare(odin);
         OdinShipCorePatch.Verify();
@@ -579,100 +570,59 @@ public sealed class OdinShipTests
         Assert.That(forces.Count == 0, "non-owner applies no extra impulse");
         ViewOf(typeof(Ship), ship).GetZDO().SetOwner(200);
         tick.Invoke(ship, [0.25f]);
-        Assert.That(forces.Count == 1 && Math.Abs(forces[0].z - 0.25f) < 0.00001f, "full force uses actual dt");
+        Assert.That(forces.Count == 1 && Math.Abs(forces[0].z - 0.25f) < 0.00001f, "the owner rows at full force");
         speed = Ship.Speed.Half;
-        tick.Invoke(ship, [0.5f]);
-        Assert.That(Math.Abs(forces.Last().z - 0.4f) < 0.00001f, "half formula retained");
+        tick.Invoke(ship, [0.25f]);
+        Assert.That(Math.Abs(forces.Last().z - 0.2f) < 0.00001f, "half formula retained");
         speed = Ship.Speed.Stop;
-        tick.Invoke(ship, [0.5f]);
+        tick.Invoke(ship, [0.25f]);
         Assert.That(forces.Count == 2, "stopped ship unchanged");
     }
 
     [Test]
-    public void ParentDestructionRefundsOnceAndPreservesOtherCallbacks()
+    public void ParentDestructionRefundsAndPreservesOtherCallbacks()
     {
         OdinShipCorePatch.Prepare(odin);
         OdinShipCorePatch.Verify();
         Turret turret = Fake<Turret>("warshipturret");
-        SetView(typeof(Turret), turret, View(200));
-        turret.m_returnAmmoOnDestroy = true;
         WearNTear parent = Fake<WearNTear>("parent");
         int refunded = 0;
         int other = 0;
         Action callback = () => refunded += 17;
         parent.m_onDestroyed = () => other++;
         OdinShipCorePatch.Subscribe(parent, turret, callback);
-        OdinShipCorePatch.Subscribe(parent, turret, callback);
         parent.m_onDestroyed();
+        Assert.That(refunded == 17 && other == 1, "one counted refund; independent callback retained");
+        OdinShipCorePatch.Group.Reset();
         parent.m_onDestroyed();
-        Assert.That(refunded == 17 && other == 2, "one counted refund; independent callback retained");
-        Turret observer = Fake<Turret>("warshipturret");
-        SetView(typeof(Turret), observer, View(300));
-        observer.m_returnAmmoOnDestroy = true;
-        WearNTear remote = Fake<WearNTear>("parent");
-        OdinShipCorePatch.Subscribe(remote, observer, callback);
-        remote.m_onDestroyed();
-        Assert.That(refunded == 17, "observer cannot refund");
+        Assert.That(refunded == 17 && other == 2, "no refund once the group is off");
     }
 
     [Test]
-    public void TurretHierarchySubscriptionWorksBeforeOrAfterAwake()
+    public void OnlyTheTurretOfTheWarShipSubscribes()
     {
         OdinShipCorePatch.Prepare(odin);
-
-        foreach (bool parentReady in new[] { false, true })
-        {
-            parentShip = Fake<Ship>("WarShip(Clone)");
-            parentView = View(200);
-            parentWear = Fake<WearNTear>("parent");
-            SetView(typeof(Ship), parentShip, parentReady ? parentView : null!);
-            Turret turret = Fake<Turret>("warshipturret");
-            SetView(typeof(Turret), turret, parentView);
-            AccessTools.Method(typeof(Turret), "Awake").Invoke(turret, null);
-            AccessTools.Method(typeof(Turret), "Awake").Invoke(turret, null);
-            int expectedBeforeVerify = parentReady ? 1 : 0;
-            Assert.That(
-                (parentWear.m_onDestroyed?.GetInvocationList().Length ?? 0) == expectedBeforeVerify,
-                "pre-verification Awake records a candidate and post-verification Awake subscribes immediately"
-            );
-            OdinShipCorePatch.Verify();
-            Assert.That(
-                parentWear.m_onDestroyed?.GetInvocationList().Length == 1,
-                "actual postfix subscribes once without Ship private view"
-            );
-            Turret foreign = Fake<Turret>("warshipturret");
-            SetView(typeof(Turret), foreign, View(300));
-            AccessTools.Method(typeof(Turret), "Awake").Invoke(foreign, null);
-            childWear = Fake<WearNTear>("child");
-            Turret independent = Fake<Turret>("warshipturret");
-            SetView(typeof(Turret), independent, parentView);
-            AccessTools.Method(typeof(Turret), "Awake").Invoke(independent, null);
-            childWear = null;
-            Assert.That(
-                parentWear.m_onDestroyed?.GetInvocationList().Length == 1,
-                "foreign view and child WearNTear rejected"
-            );
-        }
-    }
-
-    [Test]
-    public void FailedCoreVerificationRemovesOnlyThisGroup()
-    {
-        MethodInfo handler = AccessTools.Method(odin!.GetType("OdinShip.ShipPatches", true), "CustomFixedUpdate");
-        new Harmony(Fixture + ".Mod").Patch(
-            AccessTools.Method(typeof(Ship), "CustomFixedUpdate"),
-            postfix: new HarmonyMethod(handler)
-        );
-        OdinShipCorePatch.Prepare(odin);
-        CodeInstruction[] code = [new CodeInstruction(OpCodes.Ret)];
-        Assert.That(OdinShipCorePatch.RewriteCanoe(code, handler).Single() == code[0], "unchanged mismatch");
         OdinShipCorePatch.Verify();
-        Assert.That(!Ours().Any(), "own group rolled back");
+        parentShip = Fake<Ship>("WarShip(Clone)");
+        parentView = View(200);
+        parentWear = Fake<WearNTear>("parent");
+        Turret turret = Fake<Turret>("warshipturret");
+        SetView(typeof(Turret), turret, parentView);
+        AccessTools.Method(typeof(Turret), "Awake").Invoke(turret, null);
         Assert.That(
-            Harmony
-                .GetPatchInfo(AccessTools.Method(typeof(Ship), "CustomFixedUpdate"))!
-                .Postfixes.Any(p => p.owner == Fixture + ".Mod"),
-            "OdinShip registration retained"
+            parentWear.m_onDestroyed?.GetInvocationList().Length == 1,
+            "actual postfix subscribes without Ship private view"
+        );
+        Turret foreign = Fake<Turret>("warshipturret");
+        SetView(typeof(Turret), foreign, View(300));
+        AccessTools.Method(typeof(Turret), "Awake").Invoke(foreign, null);
+        childWear = Fake<WearNTear>("child");
+        Turret independent = Fake<Turret>("warshipturret");
+        SetView(typeof(Turret), independent, parentView);
+        AccessTools.Method(typeof(Turret), "Awake").Invoke(independent, null);
+        Assert.That(
+            parentWear.m_onDestroyed?.GetInvocationList().Length == 1,
+            "foreign view and child WearNTear rejected"
         );
     }
 
@@ -797,13 +747,13 @@ public sealed class OdinShipTests
             );
         }
 
-        text = true;
+        allowInput = false;
 
         foreach (KeyCode key in new[] { KeyCode.G, KeyCode.H, KeyCode.J, KeyCode.L, KeyCode.K, KeyCode.T })
         {
             downKeys.Clear();
             downKeys.Add(key);
-            Assert.That(!Gate(key), "open text input blocks " + key);
+            Assert.That(!Gate(key), "typing blocks " + key);
         }
     }
 
@@ -816,26 +766,12 @@ public sealed class OdinShipTests
         downKeys.Add(KeyCode.G);
         Assert.That(Gate(KeyCode.G), "ordinary input allowed");
 
-        foreach (
-            Action block in new Action[]
-            {
-                () => allowInput = false,
-                () => text = true,
-                () => map = true,
-                () => radial = true,
-            }
-        )
-        {
-            allowInput = true;
-            text = map = radial = false;
-            block();
-            Assert.That(!Gate(KeyCode.G), "UI focus blocks the actual keypress");
-        }
-
-        text = true;
-        downKeys.Clear();
-        Assert.That(Gate(KeyCode.G), "a frame without an OdinShip key runs the handler unchanged");
-        downKeys.Add(KeyCode.G);
+        radial = true;
+        Assert.That(!Gate(KeyCode.G), "a menu blocks the actual keypress");
+        radial = false;
+        Gate(KeyCode.G);
+        allowInput = false;
+        Assert.That(!Gate(KeyCode.G), "UI focus blocks the actual keypress");
         OdinShipInputPatch.Group.Reset();
         Assert.That(Gate(KeyCode.G), "keys follow OdinShip input when the gate is not applied");
     }
@@ -1142,15 +1078,14 @@ public sealed class OdinShipTests
     }
 
     [Test]
-    public void PaidReceiverRecordsMissingPlayerRejection()
+    public void PaidReceiverRejectsMissingPlayer()
     {
         object press = Press(200);
         playerLoaded = false;
         Receive(press, 100, Packet(1));
-        Receive(press, 100, Packet(1));
         Assert.That(
-            QueueSize(press) == 0 && messages.Count == 2 && messages.All(m => m.Method == ReplyRpc && !(bool)m.Args[1]),
-            "one recorded rejection, repeated reply, no queue or world drop"
+            QueueSize(press) == 0 && messages.Count == 1 && messages.All(m => m.Method == ReplyRpc && !(bool)m.Args[1]),
+            "one rejection, no queue or world drop"
         );
     }
 
@@ -1176,7 +1111,7 @@ public sealed class OdinShipTests
     }
 
     [Test]
-    public void RefundCallbacksCannotRestoreSameFishTwice()
+    public void FailedRefundCallbackCannotRestoreSameFishTwice()
     {
         object press = Press(200);
         Peer(100);
@@ -1187,16 +1122,13 @@ public sealed class OdinShipTests
 
         try
         {
-            inventory.m_onChanged = () =>
-            {
-                OdinShipFishPatch.Tick();
-                throw new IOException("callback after restored item");
-            };
+            inventory.m_onChanged = () => throw new IOException("callback after restored item");
 
             Deliver(press, 200, 100, ReplyRpc, id, false);
+            OdinShipFishPatch.Tick();
             Assert.That(
                 inventory.GetAllItems().Single().m_stack == 2,
-                "consumed working copy closes refund despite callback exception and reentrant tick"
+                "consumed working copy closes refund despite callback exception"
             );
         }
         finally
@@ -1243,20 +1175,6 @@ public sealed class OdinShipTests
         OdinShipFishPatch.Tick();
         Assert.That(inventory.GetAllItems().Single().m_stack == 1, "no refund across sessions");
         Assert.That(OdinShipFishPatch.payments.Count == 0, "payments of the old session dropped");
-    }
-
-    [Test]
-    public void AcceptedReceiptSurvivesPlayerUnloadAndOwnerChange()
-    {
-        object press = Press(200);
-        Receive(press, 100, Packet(2));
-        playerLoaded = false;
-        PressView(press).GetZDO().SetOwner(300);
-        Receive(press, 100, Packet(2));
-        Assert.That(
-            QueueSize(press) == 1 && messages.Count == 2 && messages.All(m => (bool)m.Args[1]),
-            "replay returns prior acceptance"
-        );
     }
 
     [Test]

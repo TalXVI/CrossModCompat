@@ -10,7 +10,10 @@ namespace CrossModCompat
     // every new spell also throws that menu in your face
     internal static class MagicRevampCycleKeyPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("MagicRevamp.CycleKey");
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
+            "MagicRevamp.CycleKey",
+            applied: "the key for the next spell doesn't open the quick menu while you hold a staff."
+        );
 
         internal sealed class Members
         {
@@ -50,9 +53,6 @@ namespace CrossModCompat
 
             Group.Prefix(Guard.Method(typeof(Player), "HandleRadialInput", typeof(void)), LeaveMenuClosed);
         }
-
-        internal static void Verify() =>
-            Group.Confirm("the key for the next spell doesn't open the quick menu while you hold a staff.");
 
         private static bool LeaveMenuClosed(Player __instance)
         {

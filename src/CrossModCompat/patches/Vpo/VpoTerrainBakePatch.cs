@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using Unity.Jobs;
@@ -65,7 +64,7 @@ namespace CrossModCompat
                 ),
             };
 
-            Group.Prefix(rebuild, FinishFirst, Priority.First);
+            Group.Prefix(rebuild, FinishFirst);
         }
 
         internal static void Verify()
@@ -74,7 +73,7 @@ namespace CrossModCompat
                 return;
 
             Members m = Group.State;
-            if (Harmony.GetPatchInfo(m.Collision)?.Prefixes.Any(p => p.PatchMethod == m.CollisionPrefix) != true)
+            if (Guard.Registrations(m.Collision, m.CollisionPrefix) == 0)
             {
                 Group.Inactive("VPO threaded terrain collision is inactive");
                 Group.Reset();

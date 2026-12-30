@@ -5,7 +5,6 @@ using System.Reflection.Emit;
 using HarmonyLib;
 using UnityEngine;
 using static CrossModCompat.ILMatch;
-using Object = UnityEngine.Object;
 
 namespace CrossModCompat
 {

@@ -20,18 +20,13 @@ namespace CrossModCompat
             internal required AccessTools.FieldRef<object, int> RuleCategory { get; init; }
             internal required Func<object, Vector3, float, bool> RecordHas { get; init; }
             internal required Action<object, Vector3> RecordAdd { get; init; }
-            internal required Func<IEnumerable<PinRule>> Rules { get; init; }
+            internal required AccessTools.FieldRef<System.Collections.IEnumerable> AllRules { get; init; }
+            internal required AccessTools.FieldRef<object, string[]?> RulePrefabs { get; init; }
+            internal required AccessTools.FieldRef<object, string?> RuleToken { get; init; }
+            internal required AccessTools.FieldRef<object, bool> RuleLocation { get; init; }
+            internal required Func<object, GameObject?, string> NameFor { get; init; }
             internal required Action<Minimap, Minimap.PinData> DestroyMarker { get; init; }
             internal required Action<Minimap> RefreshFilters { get; init; }
-        }
-
-        internal sealed class PinRule
-        {
-            internal required int Category { get; init; }
-            internal required string? Token { get; init; }
-            internal required string[]? Prefabs { get; init; }
-            internal required bool Location { get; init; }
-            internal required Func<GameObject?, string> NameFor { get; init; }
         }
 
         // Player custom data key BetterMap stores pinned records under
@@ -74,7 +69,6 @@ namespace CrossModCompat
         private sealed class LoadState
         {
             internal int Depth;
-            internal bool Finished;
             internal bool Shared;
             internal BetterMapMapData? Data;
             internal HashSet<Minimap.PinData> Existing = [];
@@ -113,11 +107,11 @@ namespace CrossModCompat
                     api.Field("Pins.PinRules", "All", typeof(List<>).MakeGenericType(api.Rule))
                 );
 
-            AccessTools.FieldRef<object, string[]> rulePrefabs = AccessTools.FieldRefAccess<object, string[]>(
+            AccessTools.FieldRef<object, string[]?> rulePrefabs = AccessTools.FieldRefAccess<object, string[]?>(
                 Guard.Field(api.Rule, "Prefabs", typeof(string[]), isStatic: false)
             );
 
-            AccessTools.FieldRef<object, string> ruleToken = AccessTools.FieldRefAccess<object, string>(
+            AccessTools.FieldRef<object, string?> ruleToken = AccessTools.FieldRefAccess<object, string?>(
                 Guard.Field(api.Rule, "NameToken", typeof(string), isStatic: false)
             );
 
@@ -143,17 +137,11 @@ namespace CrossModCompat
                 RuleCategory = ruleCategory,
                 RecordHas = recordHas,
                 RecordAdd = recordAdd,
-                Rules = () =>
-                    allRules()
-                        .Cast<object>()
-                        .Select(rule => new PinRule
-                        {
-                            Category = ruleCategory(rule),
-                            Token = ruleToken(rule),
-                            Prefabs = rulePrefabs(rule),
-                            Location = ruleLocation(rule),
-                            NameFor = prefab => nameFor(rule, prefab),
-                        }),
+                AllRules = allRules,
+                RulePrefabs = rulePrefabs,
+                RuleToken = ruleToken,
+                RuleLocation = ruleLocation,
+                NameFor = nameFor,
                 DestroyMarker = destroyMarker,
                 RefreshFilters = refreshFilters,
             };
@@ -485,11 +473,8 @@ namespace CrossModCompat
 
         private static void FinishLoad(LoadState? __state)
         {
-            if (__state == null || __state.Finished)
-                return;
-
-            __state.Finished = true;
-            loading = __state.Depth;
+            if (__state != null)
+                loading = __state.Depth;
         }
 
         private static void BeforeAdd(Minimap __instance, Minimap.PinType type, out bool __state)
@@ -532,11 +517,7 @@ namespace CrossModCompat
 
             int category = m.RuleCategory(__0);
             placing = category;
-            Minimap map = Minimap.instance;
-            if (map == null)
-                return true;
-
-            return PinPlacement(map, category, __2, m.Api.AutoPinMergeDistance);
+            return PinPlacement(Minimap.instance, category, __2, m.Api.AutoPinMergeDistance);
         }
 
         private static bool BeginPortalPlacement(ZDO __0, Vector3 __1, float __2, float __3, out int? __state)
@@ -548,9 +529,6 @@ namespace CrossModCompat
 
             int category = BetterMapAccess.PortalCategory;
             placing = category;
-            Minimap map = Minimap.instance;
-            if (map == null)
-                return true;
 
             // Mirror BetterMap's own early exits first
             if (!m.Api.AutoPinPortals)
@@ -560,7 +538,7 @@ namespace CrossModCompat
             if ((position - __1).sqrMagnitude > __2)
                 return true;
 
-            return PinPlacement(map, category, position, __3);
+            return PinPlacement(Minimap.instance, category, position, __3);
         }
 
         private static bool PinPlacement(Minimap map, int category, Vector3 position, float merge)
@@ -605,25 +583,15 @@ namespace CrossModCompat
             return found;
         }
 
-        private static void BeginRemoval(out int? __state)
-        {
-            __state = Group.Enabled ? removing : null;
+        private static void BeginRemoval(out int __state) => __state = removing++;
 
-            if (Group.Enabled)
-                removing++;
-        }
-
-        private static void EndRemoval(int? __state)
-        {
-            if (__state.HasValue)
-                removing = __state.Value;
-        }
+        private static void EndRemoval(int __state) => removing = __state;
 
         private static void BeforeRemoval(Minimap.PinData pin)
         {
             // Only record manual removals.
             // Table sync calls RemovePin(PinData) directly without going through RemovePin(pos, radius).
-            if (!Group.Enabled || removing == 0 || pin == null)
+            if (!Group.Enabled || removing == 0)
                 return;
 
             if (!Current.Identities.TryGetValue(pin, out PinIdentity value) || !value.Automatic || value.Category < 0)
@@ -659,24 +627,7 @@ namespace CrossModCompat
             && value.Automatic
             && value.Category == BetterMapAccess.PortalCategory;
 
-        private static bool Restore()
-        {
-            if (!Group.Enabled)
-                return true;
-
-            try
-            {
-                Tick();
-            }
-            catch (Exception error)
-            {
-                CompatibilityInstaller.Error(
-                    "Map.Persistence: pin restoration failed during the map load. " + error.Message
-                );
-            }
-
-            return false;
-        }
+        private static bool Restore() => !Group.Enabled;
 
         internal static void Tick()
         {
@@ -871,40 +822,30 @@ namespace CrossModCompat
             Current.NamesMap = Minimap.instance;
             Current.Names = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
 
-            foreach (PinRule rule in m.Rules())
-                BuildRuleNames(rule, Current.Names);
+            foreach (object rule in m.AllRules())
+            {
+                int category = m.RuleCategory(rule);
+                bool location = m.RuleLocation(rule);
+                Remember(m.RuleToken(rule), category);
+
+                foreach (string prefab in m.RulePrefabs(rule) ?? [])
+                {
+                    GameObject? go = location ? null : ZNetScene.instance.GetPrefab(prefab);
+                    if (go != null || location)
+                        Remember(m.NameFor(rule, go), category);
+                }
+            }
         }
 
-        private static void BuildRuleNames(PinRule rule, Dictionary<string, HashSet<int>> names)
+        private static void Remember(string? name, int category)
         {
-            int category = rule.Category;
-            if (category is < 0 or > BetterMapAccess.BossAltarCategory)
+            if (name == null || name.Length == 0)
                 return;
 
-            void Remember(string? name)
-            {
-                if (name == null || name.Length == 0)
-                    return;
+            if (!Current.Names.TryGetValue(name, out HashSet<int> set))
+                Current.Names[name] = set = [];
 
-                if (!names.TryGetValue(name, out HashSet<int> set))
-                    names[name] = set = [];
-
-                set.Add(category);
-            }
-
-            Remember(rule.Token);
-            string[]? list = rule.Prefabs;
-            if (list == null)
-                return;
-
-            foreach (string prefab in list)
-            {
-                GameObject? go = rule.Location ? null : ZNetScene.instance.GetPrefab(prefab);
-                if (go == null && !rule.Location)
-                    continue;
-
-                Remember(rule.NameFor(go));
-            }
+            set.Add(category);
         }
     }
 }

@@ -17,22 +17,14 @@ namespace CrossModCompat
             NotOwner,
         }
 
-        private static bool ready;
-
         internal static void Prepare(Assembly? crafty)
         {
             Wards.Resolve();
             CraftyAccess.ResolveSettings(crafty);
-            ready = true;
         }
-
-        internal static void Clear() => ready = false;
 
         internal static void Register(Container chest, ZNetView nview)
         {
-            if (!ready)
-                return;
-
             nview.Register<ZPackage>(RequestRpc, (sender, packet) => ReceiveRequest(chest, sender, packet));
             nview.Register<ZPackage>(ReplyRpc, (sender, packet) => ChestCraftPatch.ReceiveReply(chest, sender, packet));
         }
@@ -116,6 +108,7 @@ namespace CrossModCompat
             if (status == Status.Granted)
                 hash = Grant(chest, sender, requesterRevision, zdo);
 
+            bool ahead = status == Status.Granted && requesterRevision > ownerRevision;
             CompatEvents.Emit(
                 "craft-handoff-owner",
                 chest,
@@ -135,10 +128,8 @@ namespace CrossModCompat
                     + ownerRevision
                     + ";revision="
                     + zdo.DataRevision,
-                status == Status.Granted && requesterRevision > ownerRevision
-                    ? CompatEvents.Problem
-                    : CompatEvents.Info,
-                status == Status.Granted && requesterRevision > ownerRevision
+                ahead ? CompatEvents.Problem : CompatEvents.Info,
+                ahead
                     ? "revision-ahead: the requester held a newer revision than the owner, "
                         + "which only a save without ownership produces. "
                         + "The owner's copy replaces it; look for NON_OWNER_WRITE on the requester."

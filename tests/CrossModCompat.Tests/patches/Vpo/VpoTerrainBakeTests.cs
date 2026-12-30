@@ -39,7 +39,11 @@ public sealed class VpoTerrainBakeTests
         );
 
         // Neither Unity's threads nor its meshes exist here, so only the order counts
-        fixture.Patch(write, prefix: new HarmonyMethod(typeof(VpoTerrainBakeTests), nameof(Write)));
+        fixture.Patch(
+            write,
+            prefix: new HarmonyMethod(typeof(VpoTerrainBakeTests), nameof(Write)) { priority = Priority.Last }
+        );
+
         fixture.Patch(
             AccessTools.Method(typeof(JobHandle), "Complete"),
             prefix: new HarmonyMethod(typeof(VpoTerrainBakeTests), nameof(Finish))

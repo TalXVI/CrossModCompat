@@ -8,7 +8,10 @@ namespace CrossModCompat
     // the game only does it when there's a player. So the item is gone as soon as the chest loads again.
     internal static class LostItemPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("MultiUserChest.LostItems");
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
+            "MultiUserChest.LostItems",
+            applied: "nothing gets lost in a chest that somebody else has open."
+        );
 
         internal sealed class Members
         {
@@ -57,8 +60,6 @@ namespace CrossModCompat
                 KeepWhatYouCantEat
             );
         }
-
-        internal static void Verify() => Group.Confirm("nothing gets lost in a chest that somebody else has open.");
 
         private static void Save(Inventory __0, bool __result)
         {

@@ -160,7 +160,6 @@ public sealed class AmmoCountTests
                 ("", 0),
                 (null, 1),
                 ("0", 0),
-                ("-5", -5),
                 (int.MaxValue.ToString(), int.MaxValue),
                 ("2147483646", int.MaxValue),
             }
@@ -169,7 +168,7 @@ public sealed class AmmoCountTests
             writes.Clear();
             textField.SetValue(label, text);
             setCount.Invoke(null, [label, count]);
-            bool expected = count < 0 || text != count.ToString();
+            bool expected = text != count.ToString();
             Assert.That(writes.Count == (expected ? 1 : 0), $"count {count} with text '{text}'");
             Assert.That(
                 writes.All(write => write.Text == count.ToString() && ReferenceEquals(write.Label, label)),

@@ -1,6 +1,5 @@
 using System;
 using System.Reflection;
-using HarmonyLib;
 
 namespace CrossModCompat
 {
@@ -10,7 +9,8 @@ namespace CrossModCompat
     internal static class BlockedPortalPatch
     {
         internal static readonly PatchGroup<Func<object, float>> Group = new PatchGroup<Func<object, float>>(
-            "QuickTeleport.BlockedPortals"
+            "QuickTeleport.BlockedPortals",
+            applied: "portals that face a slope let you out on top of it after 15 seconds."
         );
 
         private const float DistantTrip = 8f;
@@ -28,15 +28,8 @@ namespace CrossModCompat
             Guard.Build(typeof(Player).Assembly, ExpectedBuilds.ValheimClient);
             Type policy = Guard.Type(teleport, "QuickTeleport.Teleport.TeleportPolicy");
             Group.State = ModAccess.Call<Func<object, float>>(Guard.Getter(policy, "Elapsed", typeof(float)));
-            Group.Postfix(
-                Guard.Method(policy, "Advance", typeof(float), typeof(float), typeof(bool)),
-                PassRealTime,
-                Priority.Last
-            );
+            Group.Postfix(Guard.Method(policy, "Advance", typeof(float), typeof(float), typeof(bool)), PassRealTime);
         }
-
-        internal static void Verify() =>
-            Group.Confirm("portals that face a slope let you out on top of it after 15 seconds.");
 
         private static void PassRealTime(object __instance, ref float __result)
         {

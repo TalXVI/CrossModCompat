@@ -22,7 +22,7 @@ public sealed class BlockedPortalTests
 
         BlockedPortalPatch.Group.Reset();
         BlockedPortalPatch.Prepare(teleport);
-        BlockedPortalPatch.Verify();
+        BlockedPortalPatch.Group.Confirm();
         Assert.That(BlockedPortalPatch.Group.Enabled, "the group did not install");
     }
 

@@ -97,15 +97,13 @@ namespace CrossModCompat
 
         internal int CategoryFor(Minimap.PinType type) => categoryOf(type, out int category) ? category : -1;
 
-        private Minimap.PinType TypeFor(int category) => category == PortalCategory ? PortalType : typeOf(category);
-
         internal Minimap.PinType? AllocatedTypeFor(int category)
         {
-            // Boss altars intentionally fall back to vanilla without a legend row
-            if (category is BossAltarCategory or PortalCategory)
-                return TypeFor(category);
+            if (category == PortalCategory)
+                return PortalType;
 
-            return hasType(category) ? TypeFor(category) : null;
+            // Boss altars intentionally fall back to vanilla without a legend row
+            return category == BossAltarCategory || hasType(category) ? typeOf(category) : null;
         }
 
         internal Minimap.PinType PortalType => portalType();

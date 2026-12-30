@@ -47,9 +47,12 @@ namespace CrossModCompat
         // How many of count Crafty will actually take from one chest
         internal static int Pullable(int count) => IngredientSelector.Available(count, LeavingOne);
 
-        // Emitting ldsfld on AzuCraftyBoxesPlugin triggers its static ctor under Mono
-        // and makes ServerSync explode offline.
-        // FieldInfo.GetValue skips that for whatever cursed reason, so read it once and cache it.
+        // AzuCraftyBoxes puts Harmony, ManualLogSource, and ServerSync's ConfigSync
+        // inside static fields in the plugin class.
+        // Why?
+        // Emitting ldsfld triggers that cursed .cctor under Mono and makes ServerSync explode offline.
+        // FieldInfo.GetValue(null) somehow skips it?
+        // Forced to use reflection. I don't like this any more than you do.
         private static T? Read<T>(FieldInfo? field)
             where T : class => field?.GetValue(null) as T;
 

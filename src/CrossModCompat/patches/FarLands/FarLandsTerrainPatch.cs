@@ -4,10 +4,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
-using Mono.Cecil;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
 using UnityEngine;
+using static CrossModCompat.CecilMatch;
 using static CrossModCompat.ILMatch;
 using CecilOpCodes = Mono.Cecil.Cil.OpCodes;
 using EmitOpCodes = System.Reflection.Emit.OpCodes;
@@ -189,7 +189,9 @@ namespace CrossModCompat
                 }
             );
 
-        // HarmonyX's transpiler chokes on the exception filter in Parse, so patch the Cecil IL directly
+        // Parse uses a standard 'catch when' filter, and HarmonyX's transpiler
+        // pipeline literally shits itself trying to round trip valid CIL exception filters.
+        // Bypass HarmonyX's cancerous CodeInstruction layer and patch the raw MonoMod Cecil IL directly
         private static void RewriteParse(ILContext il, MethodBase original) =>
             Group.Manipulate(
                 original,
@@ -239,30 +241,18 @@ namespace CrossModCompat
             smooth = null;
 
             Mono.Collections.Generic.Collection<Instruction> instructions = il.Instrs;
-            if (instructions.Count < 6)
+            int[] sites = Calls(il, sum);
+            if (sites.Length != 1)
                 return false;
 
-            HashSet<Instruction> branches = BranchTargets(instructions);
-            if (branches.Contains(instructions[0]))
-                return false;
-
-            int site = UniqueDeltaCall(instructions, sum);
+            int site = sites[0];
             if (site < 4 || site + 1 >= instructions.Count)
                 return false;
 
-            HashSet<Instruction> boundaries = HandlerBoundaries(il.Body.ExceptionHandlers);
             Instruction call = instructions[site];
             Instruction stelem = instructions[site + 1];
 
-            if (stelem.OpCode != CecilOpCodes.Stelem_R4)
-                return false;
-
-            if (
-                branches.Contains(call)
-                || branches.Contains(stelem)
-                || boundaries.Contains(call)
-                || boundaries.Contains(stelem)
-            )
+            if (stelem.OpCode != CecilOpCodes.Stelem_R4 || Boundary(il, call, stelem))
                 return false;
 
             if (
@@ -280,90 +270,6 @@ namespace CrossModCompat
             return true;
         }
 
-        private static int UniqueDeltaCall(
-            Mono.Collections.Generic.Collection<Instruction> instructions,
-            MethodInfo sum
-        )
-        {
-            int site = -1;
-            for (int i = 0; i < instructions.Count; i++)
-            {
-                if (!CallsDelta(instructions[i], sum))
-                    continue;
-
-                if (site >= 0)
-                    return -1;
-
-                site = i;
-            }
-
-            return site;
-        }
-
-        private static bool CallsDelta(Instruction instruction, MethodInfo sum)
-        {
-            if (instruction.OpCode != CecilOpCodes.Call || instruction.Operand is not MethodReference target)
-                return false;
-
-            if (target.Name != sum.Name || target.DeclaringType?.FullName != sum.DeclaringType?.FullName)
-                return false;
-
-            return target.Parameters.Count == 2
-                && target.Parameters[0].ParameterType.FullName == "System.Single"
-                && target.Parameters[1].ParameterType.FullName == "System.Single"
-                && target.ReturnType.FullName == "System.Single";
-        }
-
-        private static HashSet<Instruction> BranchTargets(Mono.Collections.Generic.Collection<Instruction> instructions)
-        {
-            var targets = new HashSet<Instruction>();
-            foreach (Instruction instruction in instructions)
-                AddBranchTarget(targets, instruction);
-
-            return targets;
-        }
-
-        private static void AddBranchTarget(HashSet<Instruction> targets, Instruction instruction)
-        {
-            if (instruction.Operand is Instruction single)
-                _ = targets.Add(single);
-            else if (instruction.Operand is ILLabel { Target: { } labeled })
-                _ = targets.Add(labeled);
-            else if (instruction.Operand is Instruction[] list)
-            {
-                foreach (Instruction item in list)
-                    _ = targets.Add(item);
-            }
-            else if (instruction.Operand is ILLabel[] labels)
-            {
-                foreach (ILLabel item in labels)
-                    Add(targets, item.Target);
-            }
-        }
-
-        private static HashSet<Instruction> HandlerBoundaries(
-            Mono.Collections.Generic.Collection<ExceptionHandler> handlers
-        )
-        {
-            var boundaries = new HashSet<Instruction>();
-            foreach (ExceptionHandler handler in handlers)
-            {
-                Add(boundaries, handler.TryStart);
-                Add(boundaries, handler.TryEnd);
-                Add(boundaries, handler.HandlerStart);
-                Add(boundaries, handler.HandlerEnd);
-                Add(boundaries, handler.FilterStart);
-            }
-
-            return boundaries;
-        }
-
-        private static void Add(HashSet<Instruction> set, Instruction? instruction)
-        {
-            if (instruction != null)
-                _ = set.Add(instruction);
-        }
-
         private static bool LoadsLocal(
             ILContext il,
             Instruction instruction,
@@ -372,10 +278,9 @@ namespace CrossModCompat
         )
         {
             variable = null;
-            int index = LocalIndex(instruction);
             Mono.Collections.Generic.Collection<VariableDefinition> locals = il.Body.Variables;
 
-            if (index < 0 || index >= locals.Count)
+            if (!instruction.MatchLdloc(out int index) || index >= locals.Count)
                 return false;
 
             VariableDefinition candidate = locals[index];
@@ -384,29 +289,6 @@ namespace CrossModCompat
 
             variable = candidate;
             return true;
-        }
-
-        private static int LocalIndex(Instruction instruction)
-        {
-            if (instruction.OpCode == CecilOpCodes.Ldloc_0)
-                return 0;
-
-            if (instruction.OpCode == CecilOpCodes.Ldloc_1)
-                return 1;
-
-            if (instruction.OpCode == CecilOpCodes.Ldloc_2)
-                return 2;
-
-            if (instruction.OpCode == CecilOpCodes.Ldloc_3)
-                return 3;
-
-            if (
-                (instruction.OpCode == CecilOpCodes.Ldloc_S || instruction.OpCode == CecilOpCodes.Ldloc)
-                && instruction.Operand is VariableDefinition found
-            )
-                return found.Index;
-
-            return -1;
         }
 
         private static ClampBounds ReadBounds() =>
@@ -459,11 +341,8 @@ namespace CrossModCompat
                 code =>
                 {
                     Members m = Group.State;
-                    int site = Site(code, i => code[i].LoadsField(m.Codec));
                     if (
-                        !Locals(__originalMethod, 0)
-                        || code.Count != 12
-                        || site != 4
+                        code.Count != 12
                         || !Sequence(
                             code,
                             0,
@@ -471,7 +350,7 @@ namespace CrossModCompat
                             Loads(m.Path),
                             Is(EmitOpCodes.Ldarg_0),
                             Loads(m.Identity),
-                            Loads(m.Codec),
+                            Plain(Loads(m.Codec)),
                             Is(EmitOpCodes.Ldarg_0),
                             Loads(m.Seed),
                             Is(EmitOpCodes.Ldarg_0),
@@ -483,7 +362,7 @@ namespace CrossModCompat
                     )
                         return false;
 
-                    code.Insert(site, new CodeInstruction(EmitOpCodes.Call, cacheIdentity));
+                    code.Insert(4, new CodeInstruction(EmitOpCodes.Call, cacheIdentity));
                     return true;
                 }
             );

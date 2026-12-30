@@ -25,12 +25,12 @@ namespace CrossModCompat
 
         internal sealed class OperationHandle
         {
-            private readonly Action<IReadOnlyList<Container>, IReadOnlyList<(Container Chest, float Distance)>>? track;
-            private readonly Action<Exception?>? end;
+            private readonly Action<IReadOnlyList<Container>, IReadOnlyList<(Container Chest, float Distance)>> track;
+            private readonly Action<Exception?> end;
 
             internal OperationHandle(
-                Action<IReadOnlyList<Container>, IReadOnlyList<(Container Chest, float Distance)>>? track,
-                Action<Exception?>? end
+                Action<IReadOnlyList<Container>, IReadOnlyList<(Container Chest, float Distance)>> track,
+                Action<Exception?> end
             )
             {
                 this.track = track;
@@ -40,17 +40,9 @@ namespace CrossModCompat
             internal void TrackChests(
                 IReadOnlyList<Container> refreshed,
                 IReadOnlyList<(Container Chest, float Distance)> outside
-            )
-            {
-                if (track != null)
-                    Safe("CompatEvents.TrackChests", () => track(refreshed, outside));
-            }
+            ) => Safe("CompatEvents.TrackChests", () => track(refreshed, outside));
 
-            internal void End(Exception? exception)
-            {
-                if (end != null)
-                    Safe("CompatEvents.EndOperation", () => end(exception));
-            }
+            internal void End(Exception? exception) => Safe("CompatEvents.EndOperation", () => end(exception));
         }
 
         private sealed class Observer
@@ -77,15 +69,11 @@ namespace CrossModCompat
 
             public void Dispose()
             {
-                lock (gate)
-                {
-                    if (ReferenceEquals(observer, owned))
-                        observer = null;
-                }
+                if (ReferenceEquals(observer, owned))
+                    observer = null;
             }
         }
 
-        private static readonly object gate = new object();
         private static readonly HashSet<string> reportedFaults = new HashSet<string>(StringComparer.Ordinal);
         private static Observer? observer;
 
@@ -98,21 +86,18 @@ namespace CrossModCompat
             OperationCallback onOperation
         )
         {
-            lock (gate)
+            if (observer != null)
+                return null;
+
+            observer = new Observer
             {
-                if (observer != null)
-                    return null;
+                OnEvent = onEvent,
+                OnOperationScope = onOperationScope,
+                OnCraft = onCraft,
+                OnOperation = onOperation,
+            };
 
-                observer = new Observer
-                {
-                    OnEvent = onEvent,
-                    OnOperationScope = onOperationScope,
-                    OnCraft = onCraft,
-                    OnOperation = onOperation,
-                };
-
-                return new Registration(observer);
-            }
+            return new Registration(observer);
         }
 
         public static string PatchOutcomes() => CompatibilityInstaller.Outcomes();
@@ -210,11 +195,7 @@ namespace CrossModCompat
 
         private static void ReportFault(string site, Exception error)
         {
-            bool first;
-            lock (gate)
-                first = reportedFaults.Add(site);
-
-            if (first)
+            if (reportedFaults.Add(site))
                 CompatibilityInstaller.Error(
                     "CompatEvents observer fault in " + site + "; gameplay continues. " + error
                 );

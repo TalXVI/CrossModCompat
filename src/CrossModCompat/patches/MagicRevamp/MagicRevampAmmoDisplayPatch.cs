@@ -37,11 +37,6 @@ namespace CrossModCompat
             typeof(bool)
         );
 
-        private static readonly MethodInfo rewrite = AccessTools.DeclaredMethod(
-            typeof(MagicRevampAmmoDisplayPatch),
-            nameof(Rewrite)
-        );
-
         private static readonly MethodInfo selectedCount = AccessTools.DeclaredMethod(
             typeof(MagicRevampAmmoDisplayPatch),
             nameof(SelectedCount)
@@ -104,17 +99,9 @@ namespace CrossModCompat
 
         internal static void Verify()
         {
-            if (!Group.Pending)
-                return;
-
-            MethodInfo target = Group.State.Target;
-
             Group.Confirm(
                 "spell staff ammo display reads from the spellbook.",
-                () =>
-                {
-                    Group.Transpiler(target, new HarmonyMethod(rewrite) { after = [AmmoCountPatch.Group.Owner] });
-                }
+                () => Group.Transpiler(Group.State.Target, Rewrite)
             );
         }
 
@@ -123,9 +110,6 @@ namespace CrossModCompat
             MethodBase original
         )
         {
-            if (Group.Lost)
-                return instructions;
-
             return Group.Transpile(original, instructions, "the selected ammo count no longer matches", Edit);
         }
 

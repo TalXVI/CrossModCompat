@@ -16,7 +16,6 @@ namespace CrossModCompat
             Direct,
             Cast,
             Unbox,
-            Box,
             OutUpcast,
         }
 
@@ -35,7 +34,7 @@ namespace CrossModCompat
 
         // Delegate args match the method (receiver first for instance methods),
         // allowing object, enum, underlying, or subclass.
-        // Returns and out params go the other way (supertype is fine, object boxes value types).
+        // Returns and out params go the other way (supertype is fine).
         internal static T Call<T>(MethodInfo method)
             where T : Delegate
         {
@@ -109,22 +108,6 @@ namespace CrossModCompat
         // FieldRefAccess<object, F> blows up on struct fields,
         // and Unity's ancient Mono can't emit by-ref returns anyway.
         // Fuck it, just work on the boxed struct directly.
-        internal static Func<object, F> BoxedGetter<F>(FieldInfo field)
-        {
-            Type declaring = StructField<F>(field);
-
-            return Emit<Func<object, F>>(
-                "CMC_get_" + declaring.Name + "." + field.Name,
-                il =>
-                {
-                    il.Emit(OpCodes.Ldarg_0);
-                    il.Emit(OpCodes.Unbox, declaring);
-                    il.Emit(OpCodes.Ldfld, field);
-                    il.Emit(OpCodes.Ret);
-                }
-            );
-        }
-
         internal static Action<object, F> BoxedSetter<F>(FieldInfo field)
         {
             Type declaring = StructField<F>(field);
@@ -197,9 +180,6 @@ namespace CrossModCompat
             if (SameStorage(actual, returns) || IsUpcast(actual, returns))
                 return Pass.Direct;
 
-            if (returns == typeof(object) && actual.IsValueType && actual != typeof(void))
-                return Pass.Box;
-
             throw Mismatch(member, $"returns {actual.Name} where the delegate returns {returns.Name}");
         }
 
@@ -221,9 +201,6 @@ namespace CrossModCompat
                     break;
                 case Pass.Unbox:
                     il.Emit(OpCodes.Unbox_Any, type);
-                    break;
-                case Pass.Box:
-                    il.Emit(OpCodes.Box, type);
                     break;
                 case Pass.Direct:
                     break;

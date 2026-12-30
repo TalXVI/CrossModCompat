@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -13,7 +14,11 @@ namespace CrossModCompat
     // HoldVersion and HoldEdits keep the hold right.
     internal static class TakeoverPatch
     {
-        internal static readonly PatchGroup Group = new PatchGroup("Network.Takeovers", clearState: Forget);
+        internal static readonly PatchGroup Group = new PatchGroup(
+            "Network.Takeovers",
+            clearState: Forget,
+            applied: "animals and boats that mods bring through portals stay with you."
+        );
 
         private static readonly MethodInfo create = Guard.Method(
             typeof(ZDOMan),
@@ -22,17 +27,6 @@ namespace CrossModCompat
             typeof(ZDOID),
             typeof(Vector3),
             typeof(int)
-        );
-
-        private static readonly MethodInfo setRevision = Guard.Setter(typeof(ZDO), "OwnerRevision", typeof(ushort));
-        private static readonly MethodInfo getRevision = Guard.Getter(typeof(ZDO), "OwnerRevision", typeof(ushort));
-        private static readonly MethodInfo getContents = Guard.Getter(typeof(ZDO), "DataRevision", typeof(uint));
-
-        private static readonly MethodInfo setOwner = Guard.Method(
-            typeof(ZDO),
-            "SetOwnerInternal",
-            typeof(void),
-            typeof(long)
         );
 
         private static readonly MethodInfo find = Guard.Method(
@@ -67,6 +61,10 @@ namespace CrossModCompat
             typeof(ZPackage)
         );
 
+        private static readonly Action<ZDOMan, ZDO, int> addIfPortal = AccessTools.MethodDelegate<
+            Action<ZDOMan, ZDO, int>
+        >(Guard.Method(typeof(ZDOMan), "AddIfPortal", typeof(void), typeof(ZDO), typeof(int)));
+
         private static readonly AccessTools.FieldRef<Player, bool> traveling = AccessTools.FieldRefAccess<Player, bool>(
             Guard.Field(typeof(Player), "m_teleporting", typeof(bool), isStatic: false)
         );
@@ -78,12 +76,12 @@ namespace CrossModCompat
 
         private static readonly MethodInfo judge = AccessTools.DeclaredMethod(typeof(TakeoverPatch), nameof(Judge));
 
-        // What the update being read said, and whether we know the owner better
-        private static ushort arrived;
-        private static uint said;
-        private static bool outdated;
+        private static readonly MethodInfo takeContents = AccessTools.DeclaredMethod(
+            typeof(TakeoverPatch),
+            nameof(TakeContents)
+        );
 
-        // And how it was here before that
+        // How it was here before the update being read
         private static long whose;
         private static byte[]? had;
 
@@ -119,9 +117,6 @@ namespace CrossModCompat
             );
         }
 
-        internal static void Verify() =>
-            Group.Confirm("animals and boats that mods bring through portals stay with you.");
-
         private static IEnumerable<CodeInstruction> Rewrite(
             IEnumerable<CodeInstruction> instructions,
             MethodBase __originalMethod
@@ -149,18 +144,12 @@ namespace CrossModCompat
                     if (locals.Contains(-1) || body < 0)
                         return false;
 
-                    int[] sites = new[] { setRevision, setOwner, getContents, getRevision, deserialize }
-                        .Select(step => Unique(code, i => i > start && code[i].Calls(step)))
-                        .ToArray();
-
-                    if (sites.Contains(-1) || !sites.SequenceEqual(sites.OrderBy(site => site)))
+                    int taken = Unique(code, i => i > start && code[i].Calls(deserialize));
+                    if (taken < 0)
                         return false;
 
-                    Replace(code[sites[0]], nameof(TakeRevision));
-                    Replace(code[sites[1]], nameof(TakeOwner));
-                    Replace(code[sites[2]], nameof(TheirContents));
-                    Replace(code[sites[3]], nameof(TheirRevision));
-                    Replace(code[sites[4]], nameof(TakeContents));
+                    code[taken].opcode = OpCodes.Call;
+                    code[taken].operand = takeContents;
 
                     code.InsertRange(
                         found + 2,
@@ -178,12 +167,6 @@ namespace CrossModCompat
                     return true;
                 }
             );
-
-        private static void Replace(CodeInstruction call, string method)
-        {
-            call.opcode = OpCodes.Call;
-            call.operand = AccessTools.DeclaredMethod(typeof(TakeoverPatch), method);
-        }
 
         private static CodeInstruction Local(OpCode load, int index) => new CodeInstruction(load, (byte)index);
 
@@ -243,7 +226,7 @@ namespace CrossModCompat
         private static bool IsWithTheHost(ZDO zdo)
         {
             Player host = Player.m_localPlayer;
-            if (!sweeping || !zdo.IsOwner() || !host || !ZNet.instance.IsServer())
+            if (!sweeping || !zdo.IsOwner() || !host)
                 return false;
 
             return (traveling(host) || sinceTrip(host) < Patience) && IsLeftBehind(zdo) && ComesAlong(zdo);
@@ -272,9 +255,6 @@ namespace CrossModCompat
             ref uint contents
         )
         {
-            arrived = revision;
-            said = contents;
-            outdated = false;
             whose = 0L;
             had = zdo != null ? HoldVersion.Hold(zdo) : null;
 
@@ -284,74 +264,80 @@ namespace CrossModCompat
 
             whose = zdo.GetOwner();
 
-            if (!ZNet.instance.IsServer())
-            {
-                Hear(peer, zdo, owner, ref revision, ref contents);
-                return;
-            }
+            var update = new ZdoUpdate(revision, contents, owner, position);
 
-            switch (Takeovers.Take(peer, zdo, new ZdoUpdate(revision, contents, owner, position), body))
-            {
-                case Arrival.Taken:
-                    break;
-                case Arrival.Contents:
-                    outdated = true;
-                    contents++;
-                    break;
-                case Arrival.Done:
-                    revision = 0;
-                    contents = 0;
-                    break;
-            }
+            Arrival arrival = ZNet.instance.IsServer()
+                ? Takeovers.Take(peer, zdo, update, body)
+                : Hear(peer, zdo, update);
+
+            if (arrival == Arrival.Taken)
+                return;
+
+            if (arrival == Arrival.Contents)
+                TakeOnlyContents(peer, zdo, update, body);
+
+            // The game skips an update with nothing new in it
+            revision = 0;
+            contents = 0;
         }
 
         // What the server says about something your game knows
-        private static void Hear(ZDOMan.ZDOPeer server, ZDO zdo, long owner, ref ushort revision, ref uint contents)
+        private static Arrival Hear(ZDOMan.ZDOPeer server, ZDO zdo, in ZdoUpdate update)
         {
-            bool news = contents > zdo.DataRevision;
-            int behind = Takeovers.Newer(zdo.OwnerRevision, revision);
+            bool news = update.Contents > zdo.DataRevision;
+            int behind = Takeovers.Newer(zdo.OwnerRevision, update.Revision);
 
             // The server can go back to an older owner, and everybody else has to follow
-            bool tied = IsYours(whose) && behind == 0 && Yields(owner, server.m_peer.m_uid);
-            outdated = tied || (IsYours(whose) && behind > 0);
-
-            if (outdated)
-            {
-                revision = Keep(zdo, server, tied, ref contents);
-                return;
-            }
+            bool tied = IsYours(whose) && behind == 0 && Yields(update.Owner, server.m_peer.m_uid);
+            if (tied || (IsYours(whose) && behind > 0))
+                return Keep(zdo, server, tied, update);
 
             // With the same number for the contents the game takes the owner, and then it thinks that the server has the rest
-            if (owner != whose && (news || (behind < 0 && contents == zdo.DataRevision)))
+            if (update.Owner != whose && (news || (behind < 0 && update.Contents == zdo.DataRevision)))
                 HoldEdits.SendLast(zdo, server);
 
-            if (!news && revision < zdo.OwnerRevision && behind < 0)
+            if (!news && update.Revision < zdo.OwnerRevision && behind < 0)
             {
                 // The game doesn't know that the count starts over
-                zdo.SetOwnerInternal(owner);
-                zdo.OwnerRevision = revision;
+                zdo.SetOwnerInternal(update.Owner);
+                zdo.OwnerRevision = update.Revision;
             }
+
+            return Arrival.Taken;
         }
 
-        private static ushort Keep(ZDO zdo, ZDOMan.ZDOPeer server, bool tied, ref uint contents)
+        private static Arrival Keep(ZDO zdo, ZDOMan.ZDOPeer server, bool tied, in ZdoUpdate update)
         {
+            bool news = update.Contents > zdo.DataRevision;
+
             // Everybody else only goes along with a higher number for the contents
-            bool news = contents > zdo.DataRevision;
-            if (news)
-                contents++;
-            else if (tied && contents == zdo.DataRevision)
+            if (tied && update.Contents == zdo.DataRevision)
                 zdo.DataRevision++;
 
             if (news || tied)
             {
                 // They have the other owner, and they'd only hear of you when it moves again
-                server.m_zdos[zdo.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(said, arrived, Time.time);
+                NoteTheirs(server, zdo, update);
                 ZDOMan.instance.ClientChanged(zdo.m_uid);
             }
 
-            // The game skips an update with nothing new in it, unless it has the higher number for the owner
-            return news ? arrived : zdo.OwnerRevision;
+            return news ? Arrival.Contents : Arrival.Done;
         }
+
+        // The game would take the owner along with them
+        private static void TakeOnlyContents(ZDOMan.ZDOPeer peer, ZDO zdo, in ZdoUpdate update, ZPackage body)
+        {
+            // Everybody else only goes along with a higher number
+            zdo.DataRevision = update.Contents + 1;
+            zdo.InternalSetPosition(update.Position);
+            NoteTheirs(peer, zdo, update);
+            TakeContents(zdo, body);
+            addIfPortal(ZDOMan.instance, zdo, zdo.GetPrefab());
+        }
+
+        // The game sends them whatever is newer than that
+        private static void NoteTheirs(ZDOMan.ZDOPeer peer, ZDO zdo, in ZdoUpdate update) =>
+            peer.m_zdos[zdo.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(update.Contents, update.Revision, Time.time);
 
         private static bool IsYours(long owner) => owner == ZDOMan.GetSessionID();
 
@@ -384,18 +370,6 @@ namespace CrossModCompat
             quiet = 0L;
         }
 
-        private static void TakeRevision(ZDO zdo, ushort revision)
-        {
-            if (!outdated)
-                zdo.OwnerRevision = revision;
-        }
-
-        private static void TakeOwner(ZDO zdo, long owner)
-        {
-            if (!outdated)
-                zdo.SetOwnerInternal(owner);
-        }
-
         private static void TakeContents(ZDO zdo, ZPackage body)
         {
             byte[]? yours =
@@ -408,12 +382,7 @@ namespace CrossModCompat
             if (yours != null)
                 HoldEdits.SendAgain(zdo, yours);
             else if (Group.Enabled)
-                OpenHoldPatch.Show(zdo, had);
+                ChestRegistry.Show(zdo, had);
         }
-
-        // The game notes down what the sender knows, and sends them whatever is newer than that
-        private static uint TheirContents(ZDO zdo) => outdated ? said : zdo.DataRevision;
-
-        private static ushort TheirRevision(ZDO zdo) => outdated ? arrived : zdo.OwnerRevision;
     }
 }

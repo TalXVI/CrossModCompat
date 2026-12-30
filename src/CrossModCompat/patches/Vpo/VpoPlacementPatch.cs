@@ -7,12 +7,16 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // VPO rewrites Player.UpdatePlacement to cache its transform. HarmonyX 2.9 drops a leave when it's the last
-    // thing in a try block, so after the foreach at the end the game carries on into "you're not holding a build
-    // tool, hide the ghost". Every frame. Whatever has to run on the ghost never gets to.
+    // HarmonyX 2.9's ILManipulator.WriteTo silently deletes a `leave` when it's the last instruction before
+    // BeginFinallyBlock. No exception, no warning, it just corrupts your control flow and ships broken IL like
+    // that's somehow acceptable. VPO transpiling Player.UpdatePlacement triggers this brain-damaged bug, so
+    // every single frame falls out of the foreach straight into the else branch that hides your build ghost.
     internal static class VpoPlacementPatch
     {
-        internal static readonly PatchGroup Group = new PatchGroup("VPO.Placement");
+        internal static readonly PatchGroup Group = new PatchGroup(
+            "VPO.Placement",
+            applied: "the piece you're placing is no longer switched off and on every frame."
+        );
 
         internal static void Prepare(Assembly? vpo)
         {
@@ -31,9 +35,6 @@ namespace CrossModCompat
             );
         }
 
-        internal static void Verify() =>
-            Group.Confirm("the piece you're placing is no longer switched off and on every frame.");
-
         private static IEnumerable<CodeInstruction> KeepJumps(
             IEnumerable<CodeInstruction> instructions,
             MethodBase __originalMethod
@@ -49,7 +50,10 @@ namespace CrossModCompat
                         .Where(i => Sequence(code, i, Leaves, EndsTry))
                         .ToArray();
 
-                    // Any instruction in between does it
+                    // The holy nop.
+                    // In the year of our lord, we insert a literal nop because
+                    // HarmonyX 2.9 can't emit a try/finally without fucking eating the leave instruction
+                    // This is brain dead dogshit and I fucking hate Harmony
                     foreach (int jump in jumps.Reverse())
                         code.Insert(jump + 1, new CodeInstruction(OpCodes.Nop));
 

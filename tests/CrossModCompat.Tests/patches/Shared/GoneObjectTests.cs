@@ -46,7 +46,7 @@ public sealed class GoneObjectTests
     {
         MethodInfo hook = Of("OdinArchitect.dll", "OdinArchitect.MultiFloorElevator", "Update");
         GoneObjectPatch.PrepareElevators(hook.DeclaringType!.Assembly);
-        GoneObjectPatch.VerifyElevators();
+        GoneObjectPatch.Elevators.Confirm();
         Assert.That(GoneObjectPatch.Elevators.Enabled, "the group did not install");
 
         Player.m_localPlayer = Fake<Player>();
@@ -66,7 +66,7 @@ public sealed class GoneObjectTests
     public void SaplingNeedsItsRecord(bool exists)
     {
         GoneObjectPatch.PrepareSaplings(Program.LoadOrIgnore("MyLittleUI.dll"));
-        GoneObjectPatch.VerifySaplings();
+        GoneObjectPatch.Saplings.Confirm();
         Assert.That(GoneObjectPatch.Saplings.Enabled, "the group did not install");
 
         Plant plant = Fake<Plant>();
@@ -87,7 +87,7 @@ public sealed class GoneObjectTests
     {
         MethodInfo hook = Of("NoSmokeStayLit.dll", "NoSmokeStayLit.Patches.FireplaceIsBurning_Patch", "Postfix");
         GoneObjectPatch.PrepareFires(hook.DeclaringType!.Assembly);
-        GoneObjectPatch.VerifyFires();
+        GoneObjectPatch.Fires.Confirm();
         Assert.That(GoneObjectPatch.Fires.Enabled, "the group did not install");
 
         Weather.SetValue(null, exists ? Fake<EnvMan>() : null);

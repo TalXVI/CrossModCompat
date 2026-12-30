@@ -9,7 +9,10 @@ namespace CrossModCompat
     // things into it, and they're gone
     internal static class OpenHoldPatch
     {
-        internal static readonly PatchGroup Group = new PatchGroup("Chests.Window");
+        internal static readonly PatchGroup Group = new PatchGroup(
+            "Chests.Window",
+            applied: "open chests show what's really in them."
+        );
 
         private static readonly AccessTools.FieldRef<InventoryGui, Container> opened = Field<Container>(
             "m_currentContainer"
@@ -90,8 +93,6 @@ namespace CrossModCompat
             );
         }
 
-        internal static void Verify() => Group.Confirm("open chests show what's really in them.");
-
         private static AccessTools.FieldRef<InventoryGui, T> Field<T>(string name) =>
             AccessTools.FieldRefAccess<InventoryGui, T>(
                 Guard.Field(typeof(InventoryGui), name, typeof(T), isStatic: false)
@@ -157,27 +158,5 @@ namespace CrossModCompat
         // MultiUserChest asks the owner to put them in. Without an owner there's nobody to ask
         private static bool IsShared(Container chest) =>
             isShared && ChestRegistry.LiveZdo(chest) is { } zdo && zdo.HasOwner() && !zdo.GetBool(ignored);
-
-        // The server has something else in it than what was here.
-        // Closed boxes too, mods build and stack out of those and the game only looks once a second
-        internal static void Show(ZDO zdo, byte[]? had)
-        {
-            if (HoldVersion.IsSame(had, HoldVersion.Hold(zdo)))
-                return;
-
-            Container? chest = ChestRegistry.Find(zdo.m_uid);
-            if (chest == null)
-                return;
-
-            bool used = inUse(chest);
-            uint revision = ContainerAccess.LastRevision(chest);
-            inUse(chest) = false;
-            ContainerAccess.Load(chest);
-            inUse(chest) = used;
-
-            // The game still has to see that something changed. That's when it closes the lid and removes empty crates
-            if (!used)
-                ContainerAccess.LastRevision(chest) = revision;
-        }
     }
 }

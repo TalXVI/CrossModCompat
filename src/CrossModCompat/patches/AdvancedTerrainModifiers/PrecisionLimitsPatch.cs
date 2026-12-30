@@ -30,32 +30,26 @@ namespace CrossModCompat
             internal required MethodInfo UnlimitedMax { get; init; }
         }
 
-        private static void CheckGame() => Guard.Build(typeof(TerrainComp).Assembly, ExpectedBuilds.ValheimAllRoles);
-
         internal static CoreMembers Terrain(Assembly assembly)
         {
             Guard.Build(assembly, ExpectedBuilds.TerrainTools);
-            CheckGame();
+            Guard.Build(typeof(TerrainComp).Assembly, ExpectedBuilds.ValheimAllRoles);
             Type operations = Guard.Type(assembly, "TerrainTools.Core.TerrainOperations");
             Type api = Guard.Type(assembly, "AdvancedHeightMap.API.AdvancedHeightMapAPI");
-            MethodInfo min = Guard.Method(api, "GetMinHeightChange", typeof(float));
-            MethodInfo max = Guard.Method(api, "GetMaxHeightChange", typeof(float));
-
-            MethodInfo raise = Guard.Method(
-                operations,
-                "PreciseRaiseTerrain",
-                typeof(void),
-                typeof(TerrainComp),
-                typeof(Vector3),
-                typeof(float)
-            );
 
             return new CoreMembers
             {
                 Operations = operations,
-                Min = min,
-                Max = max,
-                Raise = raise,
+                Min = Guard.Method(api, "GetMinHeightChange", typeof(float)),
+                Max = Guard.Method(api, "GetMaxHeightChange", typeof(float)),
+                Raise = Guard.Method(
+                    operations,
+                    "PreciseRaiseTerrain",
+                    typeof(void),
+                    typeof(TerrainComp),
+                    typeof(Vector3),
+                    typeof(float)
+                ),
             };
         }
 
@@ -105,14 +99,8 @@ namespace CrossModCompat
                 {
                     Members l = Group.State;
                     int site = Unique(code, i => code[i].Calls(l.Min));
-                    if (
-                        site < 0
-                        || !Sequence(code, site, Calls(l.Min), Calls(l.Max))
-                        || code.Count(i => i.Calls(l.Max)) != 1
-                    )
-                    {
+                    if (!Sequence(code, site, Calls(l.Min), Calls(l.Max)) || code.Count(i => i.Calls(l.Max)) != 1)
                         return false;
-                    }
 
                     code[site].operand = l.UnlimitedMin;
                     code[site + 1].operand = l.UnlimitedMax;

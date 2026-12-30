@@ -11,14 +11,7 @@ namespace CrossModCompat
     // the view, so key lifetime off ZNetView and stash the ZDOID in Awake.
     internal static class ChestRegistry
     {
-        internal static readonly PatchGroup Group = new PatchGroup(
-            "Chests.Registry",
-            clearState: () =>
-            {
-                ClearTracking();
-                ChestHandoff.Clear();
-            }
-        );
+        internal static readonly PatchGroup Group = new PatchGroup("Chests.Registry", clearState: ClearTracking);
 
         private static readonly Dictionary<ZNetView, Container> views = new Dictionary<ZNetView, Container>(
             ReferenceComparer<ZNetView>.Instance
@@ -47,11 +40,7 @@ namespace CrossModCompat
         internal static void Verify() =>
             Group.Confirm("loaded chests are tracked and this peer answers crafting handoff requests.");
 
-        internal static ZNetView? View(Container? chest)
-        {
-            ZNetView? owner = chest == null ? null : ContainerAccess.View(chest);
-            return owner == null ? null : owner;
-        }
+        internal static ZNetView? View(Container? chest) => chest == null ? null : ContainerAccess.View(chest);
 
         internal static bool Owned(Container chest)
         {
@@ -86,6 +75,28 @@ namespace CrossModCompat
                 ContainerAccess.Load(chest);
         }
 
+        // The server has something else in it than what was here.
+        // Closed boxes too, mods build and stack out of those and the game only looks once a second
+        internal static void Show(ZDO zdo, byte[]? had)
+        {
+            if (HoldVersion.IsSame(had, HoldVersion.Hold(zdo)))
+                return;
+
+            Container? chest = Find(zdo.m_uid);
+            if (chest == null)
+                return;
+
+            bool used = ContainerAccess.InUse(chest);
+            uint revision = LoadedRevision(chest);
+            ContainerAccess.InUse(chest) = false;
+            ContainerAccess.Load(chest);
+            ContainerAccess.InUse(chest) = used;
+
+            // The game still has to see that something changed. That's when it closes the lid and removes empty crates
+            if (!used)
+                SetLoadedRevision(chest, revision);
+        }
+
         // Hash of s_items bytes so craft handoff can verify the requester got the exact inventory the owner approved
         internal static string PayloadHash(ZDO zdo)
         {
@@ -102,9 +113,6 @@ namespace CrossModCompat
                 using (var sha = SHA256.Create())
                     hash = BitConverter.ToString(sha.ComputeHash(payload)).Replace("-", "").ToLowerInvariant();
             }
-
-            if (hashes.Count > 4096)
-                hashes.Clear();
 
             hashes[zdo.m_uid] = (zdo.DataRevision, hash);
             return hash;

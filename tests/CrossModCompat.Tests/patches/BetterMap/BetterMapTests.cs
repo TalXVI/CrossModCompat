@@ -1327,63 +1327,34 @@ public sealed class BetterMapTests
     }
 
     [Test, ClientOnly]
-    public void VersionOneTrailersLoadAndUpgradeWithoutChangingClassifications()
+    public void ImportedTrailersKeepClassificationsAndSavedFormat()
     {
         Install();
         Minimap map = NewMap(18);
         NewPlayer("");
-        var trailer = new ZPackage();
-        trailer.Write(1);
-        trailer.Write(1);
-        trailer.Write(1);
-        trailer.Write(true);
-        var footer = new ZPackage();
-        footer.Write(trailer.Size());
-        footer.Write(0x444E4D50);
-
-        byte[] old = Shared(20, "$item_mushroom", new Vector3(12, 0, 23), 71, true)
-            .Concat(trailer.GetArray())
-            .Concat(footer.GetArray())
-            .ToArray();
-
-        map.AddSharedMapData(old);
+        map.AddSharedMapData(Metadata(Shared(20, "$item_mushroom", new Vector3(12, 0, 23), 71, true), [(1, true)]));
         Assert.That(
             (int)Pins(map).Single().m_type == 19 && !Has(1, new Vector3(12, 0, 23)),
-            "version-one category lost or shared pin wrote a discovery record"
+            "imported category lost or shared pin wrote a discovery record"
         );
         Place(1, "$item_mushroom", new Vector3(12, 0, 23));
-        Assert.That(Pins(map).Count == 1, "version-one automatic identity lost");
-        byte[] upgraded = GetMap(map);
+        Assert.That(Pins(map).Count == 1, "imported automatic identity lost");
+        byte[] saved = GetMap(map);
         // "DNMP" from DeepNorthCompat, so old map saves keep their categories
         Assert.That(
-            BitConverter.ToInt32(upgraded, upgraded.Length - 4) == 0x444E4D50,
+            BitConverter.ToInt32(saved, saved.Length - 4) == 0x444E4D50,
             "map trailer lost the DeepNorthCompat magic"
         );
-        int length = BitConverter.ToInt32(upgraded, upgraded.Length - 8);
+        int length = BitConverter.ToInt32(saved, saved.Length - 8);
         Assert.That(
-            BitConverter.ToInt32(upgraded, upgraded.Length - 8 - length) == 2,
-            "metadata writer did not upgrade version one"
+            BitConverter.ToInt32(saved, saved.Length - 8 - length) == 2,
+            "metadata version changed, old map saves would lose their categories"
         );
         map = NewMap(18);
-        trailer = new ZPackage();
-        trailer.Write(1);
-        trailer.Write(1);
-        trailer.Write(-1);
-        trailer.Write(false);
-        footer = new ZPackage();
-        footer.Write(trailer.Size());
-        footer.Write(0x444E4D50);
-        old = Shared(19, "$piece_beehive", new Vector3(50, 0, 50), 71, true)
-            .Concat(trailer.GetArray())
-            .Concat(footer.GetArray())
-            .ToArray();
         NewPlayer("42;6;50;50");
-        map.AddSharedMapData(old);
+        map.AddSharedMapData(Metadata(Shared(19, "$piece_beehive", new Vector3(50, 0, 50), 71, true), [(-1, false)]));
         BetterMapPersistencePatch.Tick();
-        Assert.That(
-            (int)Pins(map).Single().m_type == 19,
-            "version-one foreign identity was treated as unresolved legacy data"
-        );
+        Assert.That((int)Pins(map).Single().m_type == 19, "foreign identity was treated as unresolved legacy data");
     }
 
     [Test, ClientOnly]

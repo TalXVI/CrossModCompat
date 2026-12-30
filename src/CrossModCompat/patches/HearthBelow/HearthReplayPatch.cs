@@ -20,10 +20,11 @@ namespace CrossModCompat
             "saved terrain repairs replay as the original pickaxe cuts"
         );
 
-        // Custom CarveOp using an unused Type byte (200) so HearthBelow serializes/merges/restores it for free
-        // and silently ignores it if someone loads the world without CMC.
-        // Sequence packs "DNC\x01" + float offset bits.
-        // The tag is left over from DeepNorthCompat, don't change it or old worlds lose their fills.
+        // HearthBelow owns the ZDO byte array and MaxOpsPerZone with zero API and no fill op for surface hoe/rune
+        // edits over caves, so we're reduced to smuggling fill records through its binary stream like contraband.
+        // Steal unused Type byte 200 and bit-pack "DNC\x01" + raw IEEE-754 float offset bits into `long Sequence`
+        // so HearthBelow serializes, merges, and syncs it for free and ignores it without CMC.
+        // The "DNC\x01" tag is left over from DeepNorthCompat, don't touch it or old worlds lose their fills.
         private const byte RepairType = 200;
         private const long RepairTag = 0x444E4301L;
 
@@ -50,7 +51,6 @@ namespace CrossModCompat
             internal required ReadCall Read { get; init; }
             internal required Func<object, byte[]> Serialize { get; init; }
             internal required Func<Vector3, float, long, object> Encode { get; init; }
-            internal required Func<object, Vector3> PointOf { get; init; }
             internal required Action<object, int> SetId { get; init; }
             internal required Func<object, object, bool> ApplyOp { get; init; }
             internal required Action<Heightmap, object> DirtyNeighbors { get; init; }
@@ -90,22 +90,6 @@ namespace CrossModCompat
             Type plugin = Guard.Type(hearth, "HearthBelow.HearthBelowPlugin");
             Type list = typeof(List<>).MakeGenericType(op);
 
-            if (!op.IsValueType)
-                throw new NotSupportedException("HearthBelow CarveOp is no longer a value type.");
-
-            Func<Heightmap, object> getZone = ModAccess.Call<Func<Heightmap, object>>(
-                Guard.Method(world, "GetZone", zone, typeof(Heightmap))
-            );
-
-            Func<TerrainComp, long, bool> sync = ModAccess.Call<Func<TerrainComp, long, bool>>(
-                Guard.Method(world, "TryApplyData", typeof(bool), typeof(TerrainComp), typeof(long))
-            );
-
-            Func<Vector3, long> zoneKey = ModAccess.Call<Func<Vector3, long>>(
-                Guard.Method(world, "ZoneKey", typeof(long), typeof(Vector3))
-            );
-
-            Func<int> newId = ModAccess.Call<Func<int>>(Guard.Method(world, "NewOpId", typeof(int)));
             MethodInfo dirty = Guard.Method(world, "DirtyNeighborsForOp", typeof(void), typeof(Heightmap), op);
             Type integerRef = typeof(int).MakeByRefType();
 
@@ -139,16 +123,7 @@ namespace CrossModCompat
                 typeof(bool)
             );
 
-            Action<object> ensureDensity = ModAccess.Call<Action<object>>(
-                Guard.Method(zone, "EnsureDensity", typeof(void))
-            );
-
-            Func<object, int, int, float> heightAt = ModAccess.Call<Func<object, int, int, float>>(
-                Guard.Method(zone, "H", typeof(float), typeof(int), typeof(int))
-            );
-
             MethodInfo apply = Guard.Method(zone, "ApplyOp", typeof(bool), op);
-            Action<object?> rush = ModAccess.Call<Action<object?>>(Guard.Method(zone, "Rush", typeof(void)));
 
             MethodInfo readMethod = Guard.Method(
                 data,
@@ -158,26 +133,6 @@ namespace CrossModCompat
                 list.MakeByRefType()
             );
 
-            ReadCall read = ModAccess.Call<ReadCall>(readMethod);
-
-            Func<object, byte[]> serialize = ModAccess.Call<Func<object, byte[]>>(
-                Guard.Method(data, "Serialize", typeof(byte[]), list)
-            );
-
-            int dataKey = AccessTools.StaticFieldRefAccess<int>(Guard.Field(data, "ZdoKey", typeof(int)))();
-
-            AccessTools.FieldRef<ConfigEntry<int>> cap = AccessTools.StaticFieldRefAccess<ConfigEntry<int>>(
-                Guard.Field(plugin, "MaxOpsPerZone", typeof(ConfigEntry<int>))
-            );
-
-            AccessTools.FieldRef<object, float[]> density = Ref<float[]>(zone, "Density");
-            AccessTools.FieldRef<object, Vector3> origin = Ref<Vector3>(zone, "Origin");
-            AccessTools.FieldRef<object, int> nx = Ref<int>(zone, "NX");
-            AccessTools.FieldRef<object, int> ny = Ref<int>(zone, "NY");
-            AccessTools.FieldRef<object, int> nz = Ref<int>(zone, "NZ");
-            AccessTools.FieldRef<object, float> spacing = Ref<float>(zone, "HorizontalSpacing");
-            AccessTools.FieldRef<object, int> ownedX = Ref<int>(zone, "_ownedMaximumX");
-            AccessTools.FieldRef<object, int> ownedZ = Ref<int>(zone, "_ownedMaximumZ");
             FieldInfo opId = Guard.Field(op, "Id", typeof(int));
             FieldInfo opRadius = Guard.Field(op, "Radius", typeof(float));
             FieldInfo opSequence = Guard.Field(op, "Sequence", typeof(long));
@@ -185,8 +140,9 @@ namespace CrossModCompat
             FieldInfo opPoint = Guard.Field(op, "Point", typeof(Vector3));
             FieldInfo floorHeight = Guard.Field(op, "FloorHeight", typeof(float));
 
-            // CarveOp is a struct with no matching ctor.
-            // Emit a small builder once instead of boxing/reflecting per vertex.
+            // HearthBelow made CarveOp a 10 field public struct with zero constructors.
+            // Constructors are overrated
+            // Hand-emit a DynamicMethod just to build the damn thing without boxing or reflecting on every vertex.
             Func<Vector3, float, long, object> encode = ModAccess.Emit<Func<Vector3, float, long, object>>(
                 "CMC_HearthEncode",
                 il =>
@@ -213,39 +169,45 @@ namespace CrossModCompat
                 }
             );
 
-            Func<object, object, bool> applyOp = ModAccess.Call<Func<object, object, bool>>(apply);
-            Action<Heightmap, object> dirtyNeighbors = ModAccess.Call<Action<Heightmap, object>>(dirty);
-
             Group.State = new Members
             {
-                GetZone = getZone,
-                Sync = sync,
-                ZoneKey = zoneKey,
-                NewId = newId,
-                EnsureDensity = ensureDensity,
-                HeightAt = heightAt,
-                Rush = rush,
-                Read = read,
-                Serialize = serialize,
-                Cap = cap,
-                DataKey = dataKey,
-                Density = density,
-                Origin = origin,
-                Nx = nx,
-                Ny = ny,
-                Nz = nz,
-                Spacing = spacing,
-                OwnedX = ownedX,
-                OwnedZ = ownedZ,
+                GetZone = ModAccess.Call<Func<Heightmap, object>>(
+                    Guard.Method(world, "GetZone", zone, typeof(Heightmap))
+                ),
+                Sync = ModAccess.Call<Func<TerrainComp, long, bool>>(
+                    Guard.Method(world, "TryApplyData", typeof(bool), typeof(TerrainComp), typeof(long))
+                ),
+                ZoneKey = ModAccess.Call<Func<Vector3, long>>(
+                    Guard.Method(world, "ZoneKey", typeof(long), typeof(Vector3))
+                ),
+                NewId = ModAccess.Call<Func<int>>(Guard.Method(world, "NewOpId", typeof(int))),
+                EnsureDensity = ModAccess.Call<Action<object>>(Guard.Method(zone, "EnsureDensity", typeof(void))),
+                HeightAt = ModAccess.Call<Func<object, int, int, float>>(
+                    Guard.Method(zone, "H", typeof(float), typeof(int), typeof(int))
+                ),
+                Rush = ModAccess.Call<Action<object?>>(Guard.Method(zone, "Rush", typeof(void))),
+                Read = ModAccess.Call<ReadCall>(readMethod),
+                Serialize = ModAccess.Call<Func<object, byte[]>>(Guard.Method(data, "Serialize", typeof(byte[]), list)),
+                Cap = AccessTools.StaticFieldRefAccess<ConfigEntry<int>>(
+                    Guard.Field(plugin, "MaxOpsPerZone", typeof(ConfigEntry<int>))
+                ),
+                DataKey = AccessTools.StaticFieldRefAccess<int>(Guard.Field(data, "ZdoKey", typeof(int)))(),
+                Density = Ref<float[]>(zone, "Density"),
+                Origin = Ref<Vector3>(zone, "Origin"),
+                Nx = Ref<int>(zone, "NX"),
+                Ny = Ref<int>(zone, "NY"),
+                Nz = Ref<int>(zone, "NZ"),
+                Spacing = Ref<float>(zone, "HorizontalSpacing"),
+                OwnedX = Ref<int>(zone, "_ownedMaximumX"),
+                OwnedZ = Ref<int>(zone, "_ownedMaximumZ"),
                 OpSequence = opSequence,
                 OpType = opType,
                 OpPoint = opPoint,
                 FloorHeight = floorHeight,
                 Encode = encode,
-                PointOf = ModAccess.BoxedGetter<Vector3>(opPoint),
                 SetId = ModAccess.BoxedSetter<int>(opId),
-                ApplyOp = applyOp,
-                DirtyNeighbors = dirtyNeighbors,
+                ApplyOp = ModAccess.Call<Func<object, object, bool>>(apply),
+                DirtyNeighbors = ModAccess.Call<Action<Heightmap, object>>(dirty),
             };
 
             Group.Transpiler(bounds, RewriteBounds);
@@ -344,8 +306,7 @@ namespace CrossModCompat
                     Members m = Group.State;
 
                     if (
-                        code.Count == 0
-                        || !Parameters(
+                        !Parameters(
                             __originalMethod,
                             "operation",
                             "minimumColumnX",
@@ -531,7 +492,6 @@ namespace CrossModCompat
                 || x > Math.Min(grid.OwnedX, maximumColumnX)
                 || z < Math.Max(1, minimumColumnZ)
                 || z > Math.Min(grid.OwnedZ, maximumColumnZ)
-                || fill.First > fill.Last
             )
             {
                 return false;

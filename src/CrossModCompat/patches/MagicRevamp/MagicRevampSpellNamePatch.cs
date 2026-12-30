@@ -10,7 +10,10 @@ namespace CrossModCompat
     internal static class MagicRevampSpellNamePatch
     {
         internal static readonly PatchGroup<AccessTools.FieldRef<string>[]> Group =
-            new PatchGroup<AccessTools.FieldRef<string>[]>("MagicRevamp.SpellName");
+            new PatchGroup<AccessTools.FieldRef<string>[]>(
+                "MagicRevamp.SpellName",
+                applied: "your spell's name shows up again after you rejoin."
+            );
 
         internal static void Prepare(Assembly? magic)
         {
@@ -31,8 +34,6 @@ namespace CrossModCompat
 
             Group.Postfix(Guard.Method(typeof(Hud), "Awake", typeof(void)), Forget);
         }
-
-        internal static void Verify() => Group.Confirm("your spell's name shows up again after you rejoin.");
 
         private static void Forget()
         {

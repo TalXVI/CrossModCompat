@@ -1,11 +1,11 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
+using static CrossModCompat.CecilMatch;
 using OpCodes = Mono.Cecil.Cil.OpCodes;
 
 namespace CrossModCompat
@@ -56,16 +56,7 @@ namespace CrossModCompat
                 Biome = Guard.Field(limits, "Biome", typeof(Heightmap.Biome), isStatic: false),
                 Heat = Guard.Field(limits, "TolerateHeat", typeof(bool), isStatic: false),
                 Cold = Guard.Field(limits, "TolerateCold", typeof(bool), isStatic: false),
-                Repair = Guard.Method(
-                    typeof(PlanterGrowthPatch),
-                    nameof(Repair),
-                    typeof(void),
-                    state.MakeByRefType(),
-                    typeof(bool),
-                    typeof(Heightmap.Biome),
-                    typeof(bool),
-                    typeof(bool)
-                ),
+                Repair = AccessTools.DeclaredMethod(typeof(PlanterGrowthPatch), nameof(Repair)),
             };
 
             Group.Await();
@@ -119,7 +110,6 @@ namespace CrossModCompat
             // Another prefix between these can write the same values, so we can't tell whose state to restore.
             if (
                 impact + 3 != odin
-                || odin + 1 >= il.Instrs.Count
                 || Boundary(il, il.Instrs[odin - 2], il.Instrs[odin - 1])
                 || Boundary(il, il.Instrs[odin], il.Instrs[odin + 1])
             )
@@ -153,21 +143,6 @@ namespace CrossModCompat
             return true;
         }
 
-        private static int[] Calls(ILContext il, MethodInfo method)
-        {
-            MethodReference expected = il.Import(method);
-            return il
-                .Instrs.Select((instruction, index) => (instruction, index))
-                .Where(item =>
-                    item.instruction.OpCode == OpCodes.Call
-                    && item.instruction.Operand is MethodReference actual
-                    && actual.FullName == expected.FullName
-                    && actual.DeclaringType.Scope.Name == expected.DeclaringType.Scope.Name
-                )
-                .Select(item => item.index)
-                .ToArray();
-        }
-
         private static bool Cleanup(
             ILContext il,
             int postfix,
@@ -180,7 +155,6 @@ namespace CrossModCompat
             Type state = typeof(ValueTuple<Heightmap.Biome, bool, bool, bool>);
             return lastPrefix < postfix
                 && postfix < finalizers[0]
-                && finalizers[0] < finalizers[1]
                 && StateArgument(il, postfix, Group.State.ImpactLimits, false, out VariableDefinition? impactCleanup)
                 && StateArgument(il, finalizers[0], state, false, out VariableDefinition? odinCleanup)
                 && StateArgument(il, finalizers[1], state, false, out VariableDefinition? odinCatch)
@@ -217,44 +191,6 @@ namespace CrossModCompat
             return true;
         }
 
-        private static bool Boundary(ILContext il, Instruction call, Instruction next)
-        {
-            foreach (ExceptionHandler handler in il.Body.ExceptionHandlers)
-            {
-                if (
-                    Array.Exists(
-                        [
-                            handler.TryStart,
-                            handler.TryEnd,
-                            handler.HandlerStart,
-                            handler.HandlerEnd,
-                            handler.FilterStart,
-                        ],
-                        i => i == call || i == next
-                    )
-                )
-                    return true;
-            }
-
-            foreach (Instruction instruction in il.Instrs)
-            {
-                if (Targets(instruction, call, next))
-                    return true;
-            }
-
-            return false;
-        }
-
-        private static bool Targets(Instruction instruction, Instruction call, Instruction next) =>
-            instruction.Operand switch
-            {
-                Instruction target => target == call || target == next,
-                ILLabel label => label.Target == call || label.Target == next,
-                Instruction[] targets => Array.Exists(targets, target => target == call || target == next),
-                ILLabel[] labels => Array.Exists(labels, label => label.Target == call || label.Target == next),
-                _ => false,
-            };
-
         private static void Repair(
             ref (Heightmap.Biome Biome, bool Heat, bool Cold, bool Changed) state,
             bool applied,
@@ -266,14 +202,7 @@ namespace CrossModCompat
             if (!Group.Enabled || !applied || !state.Changed)
                 return;
 
-            if (state.Biome == Heightmap.Biome.All)
-                state.Biome = biome;
-
-            if (state.Heat)
-                state.Heat = heat;
-
-            if (state.Cold)
-                state.Cold = cold;
+            state = (biome, heat, cold, true);
         }
     }
 }

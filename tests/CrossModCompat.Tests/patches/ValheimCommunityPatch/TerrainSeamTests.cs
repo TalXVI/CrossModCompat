@@ -117,7 +117,7 @@ public sealed class TerrainSeamTests
         east.Ground.Poke();
         TerrainSeamPatch.Group.Reset();
         TerrainSeamPatch.Prepare(vcp);
-        TerrainSeamPatch.Verify();
+        TerrainSeamPatch.Group.Confirm();
         Assert.That(TerrainSeamPatch.Group.Enabled, "the group did not install");
     }
 

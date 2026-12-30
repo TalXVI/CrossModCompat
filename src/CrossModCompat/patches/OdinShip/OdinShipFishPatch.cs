@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using HarmonyLib;
 using UnityEngine;
 
@@ -40,7 +39,6 @@ namespace CrossModCompat
             internal required AccessTools.FieldRef<Player, bool> IsLoading { get; init; }
         }
 
-        private static readonly ConditionalWeakTable<object, State> states = new ConditionalWeakTable<object, State>();
         internal static readonly Dictionary<long, Payment> payments = [];
         private static readonly Stopwatch clock = Stopwatch.StartNew();
 
@@ -48,20 +46,11 @@ namespace CrossModCompat
 
         private static void Clear() => payments.Clear();
 
-        private sealed class State
-        {
-            internal bool Registered;
-            internal readonly Dictionary<(long Sender, long Nonce), bool> Receipts = [];
-            internal readonly Queue<(long, long)> Order = new Queue<(long, long)>();
-        }
-
         internal enum Stage
         {
             Checking,
-            Debiting,
             AwaitingResult,
             RefundDue,
-            Restoring,
         }
 
         internal sealed class Payment
@@ -72,7 +61,6 @@ namespace CrossModCompat
             internal readonly long Payer;
             internal readonly ZDOID PressId;
             internal readonly Player Actor;
-            internal readonly Inventory Inventory;
             internal readonly ItemDrop.ItemData Held;
             internal ItemDrop.ItemData Paid;
             internal Stage Stage;
@@ -88,7 +76,6 @@ namespace CrossModCompat
                 PressId = nview.GetZDO().m_uid;
                 Actor = actor;
                 Payer = actor.GetPlayerID();
-                Inventory = actor.GetInventory();
                 Held = held;
                 Paid = held.Clone();
                 Paid.m_stack = 1;
@@ -197,7 +184,6 @@ namespace CrossModCompat
                 this.instance = instance;
             }
 
-            internal State State => states.GetOrCreateValue(instance);
             internal ZNetView View => members.View(instance);
             internal List<ItemDrop> Allowed => members.Allowed(instance);
             internal bool Initialized => members.Initialized(instance);
@@ -232,10 +218,6 @@ namespace CrossModCompat
             if (nview == null || !nview.IsValid())
                 return;
 
-            State state = states.GetOrCreateValue(__instance);
-            if (state.Registered)
-                return;
-
             nview.Register<long>(QueryRpc, (sender, id) => Query(press, sender, id));
             nview.Register<long, bool>(
                 CapabilityRpc,
@@ -243,27 +225,17 @@ namespace CrossModCompat
             );
             nview.Register<ZPackage>(FeedRpc, (sender, packet) => Receive(press, sender, packet));
             nview.Register<long, bool>(ReplyRpc, (sender, id, accepted) => Reply(press, sender, id, accepted));
-            state.Registered = true;
         }
 
-        private static bool Eligible(FishPress press, Player player, ItemDrop.ItemData? item)
-        {
-            ZNetView nview = press.View;
-            if (nview == null || !nview.IsValid() || !press.Initialized || player.IsDead())
-                return false;
-
-            return !press.Loading(player) && player.GetPlayerID() != 0 && ValidItem(press, nview, player, item);
-        }
+        private static bool Eligible(FishPress press, Player player, ItemDrop.ItemData? item) =>
+            !player.IsDead()
+            && !press.Loading(player)
+            && player.GetPlayerID() != 0
+            && ValidItem(press, press.View, player, item);
 
         private static bool ValidItem(FishPress press, ZNetView nview, Player player, ItemDrop.ItemData? item)
         {
             if (item == null || item.m_dropPrefab == null)
-                return false;
-
-            if (item.m_stack <= 0 || item.m_quality <= 0 || item.m_variant < 0 || item.m_worldLevel < 0)
-                return false;
-
-            if (float.IsNaN(item.m_durability) || float.IsInfinity(item.m_durability))
                 return false;
 
             return player.GetInventory().ContainsItem(item) && Accepts(press, nview, player, item.m_dropPrefab.name);
@@ -282,7 +254,6 @@ namespace CrossModCompat
                 return true;
 
             __result = false;
-            Tick();
 
             if (user is not Player player || user != Player.m_localPlayer)
                 return false;
@@ -324,7 +295,6 @@ namespace CrossModCompat
                 return false;
             }
 
-            Register(__instance);
             var payment = new Payment(++nonce, receiver, nview, player, item);
             payments.Add(payment.Id, payment);
 
@@ -347,7 +317,7 @@ namespace CrossModCompat
             if (!Targeted(nview) || sender == 0 || id <= 0)
                 return;
 
-            bool supported = Group.Enabled && nview.IsOwner() && press.Initialized && press.State.Registered;
+            bool supported = Group.Enabled && nview.IsOwner();
             nview.InvokeRPC(sender, CapabilityRpc, id, supported);
         }
 
@@ -377,9 +347,7 @@ namespace CrossModCompat
             bool stale =
                 clock.Elapsed.TotalSeconds >= payment.Expires
                 || press.View.GetZDO().GetOwner() != sender
-                || Player.m_localPlayer != payment.Actor
-                || payment.Actor.GetInventory() != payment.Inventory
-                || payment.Actor.GetPlayerID() != payment.Payer;
+                || Player.m_localPlayer != payment.Actor;
 
             if (!Group.Enabled || !supported || stale || !Eligible(press, payment.Actor, payment.Held))
             {
@@ -395,18 +363,11 @@ namespace CrossModCompat
             packet.Write(payment.Payer);
             packet.Write(payment.Paid.m_dropPrefab.name);
 
-            if (packet.Size() > 256)
-            {
-                payments.Remove(id);
-                Notify("The fish press cannot take that fish. Your fish has been kept.");
-                return;
-            }
-
-            payment.Stage = Stage.Debiting;
+            Inventory inventory = payment.Actor.GetInventory();
             int before = payment.Held.m_stack;
             try
             {
-                if (!payment.Inventory.RemoveItem(payment.Held, 1))
+                if (!inventory.RemoveItem(payment.Held, 1))
                 {
                     payments.Remove(id);
                     return;
@@ -414,7 +375,7 @@ namespace CrossModCompat
             }
             catch (Exception error)
             {
-                bool removed = !payment.Inventory.ContainsItem(payment.Held) || payment.Held.m_stack == before - 1;
+                bool removed = !inventory.ContainsItem(payment.Held) || payment.Held.m_stack == before - 1;
                 if (removed)
                 {
                     payment.Stage = Stage.RefundDue;
@@ -506,13 +467,6 @@ namespace CrossModCompat
                 return;
             }
 
-            State state = press.State;
-            if (state.Receipts.TryGetValue((sender, id), out bool earlier))
-            {
-                nview.InvokeRPC(sender, ReplyRpc, id, earlier);
-                return;
-            }
-
             var player = Player.GetPlayer(playerId);
 
             bool accepted =
@@ -524,16 +478,9 @@ namespace CrossModCompat
 
             // If Queue throws we don't know if it took the fish, so don't send a false ack and dupe it
             if (accepted)
+            {
                 press.Queue(fish);
 
-            state.Receipts.Add((sender, id), accepted);
-            state.Order.Enqueue((sender, id));
-
-            if (state.Order.Count > 1024)
-                state.Receipts.Remove(state.Order.Dequeue());
-
-            if (accepted)
-            {
                 try
                 {
                     press.TriggerEffect();
@@ -595,9 +542,6 @@ namespace CrossModCompat
             }
             catch (Exception error)
             {
-                if (payment.Stage == Stage.Restoring)
-                    payment.Stage = Stage.RefundDue;
-
                 RefundFailed(payment, error);
             }
         }
@@ -647,11 +591,9 @@ namespace CrossModCompat
                 return;
             }
 
-            payment.Stage = Stage.Restoring;
-            ItemDrop.ItemData? work = null;
+            ItemDrop.ItemData work = payment.Paid.Clone();
             try
             {
-                work = payment.Paid.Clone();
                 m.SlotAdd(inventory, work, 1, slot.x, slot.y, false);
             }
             catch (Exception error)
@@ -659,14 +601,10 @@ namespace CrossModCompat
                 RefundFailed(payment, error);
             }
 
-            if (work != null && work.m_stack == 0)
+            if (work.m_stack == 0)
             {
                 payments.Remove(payment.Id);
                 Notify("The fish press rejected the fish; it has been returned to your inventory.");
-            }
-            else
-            {
-                payment.Stage = Stage.RefundDue;
             }
         }
 
@@ -700,13 +638,9 @@ namespace CrossModCompat
                 return;
 
             long session = ZDOMan.instance == null ? 0 : ZDOMan.GetSessionID();
-            // Snapshot values before iterating.
-            // Refunding triggers Inventory.Changed which can re-enter Tick and mutate payments.
+            // Copy them first, Advance removes the ones that are done
             foreach (Payment payment in payments.Values.ToArray())
-            {
-                if (payments.ContainsKey(payment.Id))
-                    Advance(payment, session);
-            }
+                Advance(payment, session);
         }
 
         private static void Advance(Payment payment, long session)

@@ -6,8 +6,10 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // Tacks a small category trailer onto the end of map data. Vanilla/non-CMC readers stop at the normal end
-    // and ignore it, and with CMC we can remap pins back to the right category when BetterMap shuffles slot IDs.
+    // Iron Gate's Minimap save blob leaves zero room for mod metadata, and BetterMap writes volatile load-order-bound
+    // PinType integer slot IDs straight into the map bytes so every slot shuffle scrambles every saved pin on your
+    // map. So we have to bolt a binary category trailer onto the ass end of the compressed map payload where vanilla
+    // and non-CMC readers stop looking.
     internal sealed class BetterMapMapData
     {
         // "DNMP" is left over from DeepNorthCompat, keep it so old map saves keep their pin categories
@@ -20,15 +22,15 @@ namespace CrossModCompat
             internal bool Automatic;
             internal bool Legacy;
 
-            internal Identity(int category, bool automatic)
-                : this(category, automatic, false) { }
-
-            internal Identity(int category, bool automatic, bool legacy)
+            internal Identity(int category, bool automatic, bool legacy = false)
             {
                 Category = category;
                 Automatic = automatic;
                 Legacy = legacy;
             }
+
+            internal bool Valid =>
+                Category == -1 ? !Automatic : BetterMapAccess.SerializableCategory(Category) && !Legacy;
         }
 
         internal sealed class Row
@@ -152,6 +154,10 @@ namespace CrossModCompat
         // Don't bother copying/recompressing the whole map if nothing needed remapping
         internal byte[] Translate(Func<int, Minimap.PinType?> typeFor)
         {
+            // Maps this old aren't compressed and can't have BetterMap pins, so Rewrap doesn't know how to write them
+            if (!shared && version < 7)
+                return input;
+
             byte[]? changed = null;
             foreach (Row row in Rows)
             {
@@ -171,33 +177,18 @@ namespace CrossModCompat
                 row.Type = type;
             }
 
-            return changed == null ? input : NativeWithMetadata(changed);
+            return changed == null ? input : Rewrap(changed);
         }
 
-        private byte[] NativeWithMetadata(byte[] payload)
+        private byte[] Rewrap(byte[] payload)
         {
-            byte[] native;
             if (shared)
-            {
-                native = payload;
-            }
-            else
-            {
-                var wrapper = new ZPackage();
-                wrapper.Write(version);
+                return payload;
 
-                if (version >= 7)
-                {
-                    wrapper.WriteCompressed(new ZPackage(payload));
-                    native = Join(wrapper.GetArray(), Slice(input, tailStart, nativeLength - tailStart));
-                }
-                else
-                {
-                    native = Join(wrapper.GetArray(), payload);
-                }
-            }
-
-            return HasMetadata ? Append(native, Rows.Select(r => r.Identity).ToArray()) : native;
+            var wrapper = new ZPackage();
+            wrapper.Write(version);
+            wrapper.WriteCompressed(new ZPackage(payload));
+            return Join(wrapper.GetArray(), Slice(input, tailStart, nativeLength - tailStart));
         }
 
         internal static byte[] Append(byte[] native, Identity[] identities)
@@ -208,10 +199,7 @@ namespace CrossModCompat
 
             foreach (Identity identity in identities)
             {
-                bool badCategory = identity.Category != -1 && !BetterMapAccess.SerializableCategory(identity.Category);
-                bool badAutomatic = identity.Automatic && identity.Category < 0;
-                bool badLegacy = identity.Legacy && (identity.Category >= 0 || identity.Automatic);
-                if (badCategory || badAutomatic || badLegacy)
+                if (!identity.Valid)
                     throw new InvalidDataException("Invalid category metadata.");
 
                 trailer.Write(identity.Category);
@@ -238,34 +226,28 @@ namespace CrossModCompat
                 throw new InvalidDataException("Invalid BetterMap metadata length.");
 
             var package = new ZPackage(Slice(input, input.Length - 8 - length, length));
-            int metadataVersion = package.ReadInt();
-            if (metadataVersion is not 1 and not MetadataVersion)
+            if (package.ReadInt() != MetadataVersion)
                 throw new NotSupportedException("Unsupported BetterMap pin metadata version.");
 
             int count = package.ReadInt();
-            if (count < 0 || 8L + (metadataVersion == 1 ? 5L : 6L) * count != length)
+            if (count < 0 || 8L + 6L * count != length)
                 throw new InvalidDataException("Invalid BetterMap metadata count.");
 
             var identities = new Identity[count];
             for (int i = 0; i < count; i++)
-                identities[i] = ReadIdentity(package, metadataVersion);
+                identities[i] = ReadIdentity(package);
 
             nativeLength = input.Length - 8 - length;
             return identities;
         }
 
-        private static Identity ReadIdentity(ZPackage package, int metadataVersion)
+        private static Identity ReadIdentity(ZPackage package)
         {
-            int category = package.ReadInt();
-            bool automatic = package.ReadBool();
-            bool legacy = metadataVersion >= 2 && package.ReadBool();
-            bool badCategory = category != -1 && !BetterMapAccess.SerializableCategory(category);
-            bool badAutomatic = automatic && category < 0;
-            bool badLegacy = legacy && (category >= 0 || automatic);
-            if (badCategory || badAutomatic || badLegacy)
+            var identity = new Identity(package.ReadInt(), package.ReadBool(), package.ReadBool());
+            if (!identity.Valid)
                 throw new InvalidDataException("Invalid BetterMap category metadata.");
 
-            return new Identity(category, automatic, legacy);
+            return identity;
         }
 
         private static byte[] Slice(byte[] source, int start, int length)

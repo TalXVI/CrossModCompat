@@ -15,7 +15,6 @@ namespace System.Runtime.CompilerServices
         internal CompilerFeatureRequiredAttribute(string featureName) => FeatureName = featureName;
 
         internal string FeatureName { get; }
-        internal bool IsOptional { get; init; }
     }
 }
 

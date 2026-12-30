@@ -127,7 +127,7 @@ public sealed class StarLevelSystemTests
         );
 
         TwinPatch.Prepare(stars, vcp);
-        TwinPatch.Verify();
+        TwinPatch.Group.Confirm();
         Assert.That(TwinPatch.Group.Enabled, "the group did not install");
 
         Character creature = Fake<Character>();
@@ -169,7 +169,7 @@ public sealed class StarLevelSystemTests
         );
 
         LovePotionPatch.Prepare(stars, vcp);
-        LovePotionPatch.Verify();
+        LovePotionPatch.Group.Confirm();
         Assert.That(LovePotionPatch.Group.Enabled, "the group did not install");
 
         GameObject troll = Fake<GameObject>();

@@ -369,7 +369,7 @@ namespace CrossModCompat
 
         private static string Describe(CraftRequest request) =>
             "recipe="
-            + (request.Recipe.m_item != null ? request.Recipe.m_item.name : request.Recipe.name)
+            + request.Recipe.m_item.name
             + ";quality="
             + request.Quality
             + ";multiplier="
@@ -382,7 +382,7 @@ namespace CrossModCompat
             if (pending != null)
                 return false;
 
-            if (!Group.Active(out Members? m) || ZNet.instance == null || ZRoutedRpc.instance == null)
+            if (!Group.Active(out Members? m))
                 return true;
 
             if (player != Player.m_localPlayer || CraftRequest.Free(player) || m.Crafty.ShouldPrevent())
@@ -715,7 +715,6 @@ namespace CrossModCompat
         {
             // Hold onto the chests until DoCrafting finishes so nobody else can yoink them mid-craft
             pending = null;
-            InvalidateQuery();
 
             foreach (Request request in craft.Requests)
                 reserved[request.Chest] = Time.unscaledTime + ReservationTime;

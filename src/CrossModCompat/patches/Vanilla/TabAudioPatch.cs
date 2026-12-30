@@ -66,38 +66,27 @@ namespace CrossModCompat
                 Created,
                 Priority.Last
             );
-            Group.Transpiler(
-                Guard.Method(typeof(ButtonSfx), "PlaySfx", typeof(void), typeof(GameObject), typeof(GameObject)),
-                Rewrite
-            );
+            Group.Transpiler(play, Rewrite);
         }
 
         internal static void Verify() => Group.Confirm("fixed double click sound on Craft/Upgrade tabs.", InstallVcp);
 
         private static void InstallVcp()
         {
-            Patch[] matches =
-                Harmony
-                    .GetPatchInfo(play)
-                    ?.Prefixes.Where(p =>
-                        p.owner == Mods.Vcp
-                        && p.PatchMethod.DeclaringType?.FullName
-                            == "ValheimCommunityPatch.Patches.Correctness.DoubleClickSoundPatch"
-                        && p.PatchMethod.Name == "PlaySfxPrefix"
-                    )
-                    .ToArray()
-                ?? [];
+            MethodInfo? hook = Harmony
+                .GetPatchInfo(play)
+                ?.Prefixes.FirstOrDefault(p =>
+                    p.owner == Mods.Vcp
+                    && p.PatchMethod.DeclaringType?.FullName
+                        == "ValheimCommunityPatch.Patches.Correctness.DoubleClickSoundPatch"
+                    && p.PatchMethod.Name == "PlaySfxPrefix"
+                )
+                ?.PatchMethod;
 
-            if (matches.Length == 0)
+            if (hook == null)
                 return;
 
-            if (matches.Length != 1)
-                throw new InvalidOperationException("VCP registered the click prefix more than once.");
-
-            MethodInfo hook = matches[0].PatchMethod;
-            if (hook.DeclaringType is not { } hookType)
-                throw new NotSupportedException("VCP click prefix has no declaring type.");
-
+            Type hookType = hook.DeclaringType;
             Guard.Build(hookType.Assembly, ExpectedBuilds.Vcp);
             Guard.Method(
                 hookType,
@@ -116,34 +105,29 @@ namespace CrossModCompat
         private static bool SkipVcpDuplicate(ButtonSfx __0, ref GameObject __1) =>
             !Group.Enabled || ticket == null || !ticket.Matches(__0, __1, Time.frameCount);
 
-        private delegate void BeginHook(InventoryGui __instance, out Scope? __state);
-
-        private static void Tab(string pressed, BeginHook begin)
+        private static void Tab(string pressed, Action<InventoryGui> begin)
         {
             MethodInfo target = Guard.Method(typeof(InventoryGui), pressed, typeof(void));
             Group.Prefix(target, begin, Priority.First);
             Group.Finalizer(target, End);
         }
 
-        internal static void BeginCraft(InventoryGui __instance, out Scope? __state) =>
-            Begin(__instance, __instance.m_tabCraft, out __state);
+        internal static void BeginCraft(InventoryGui __instance) => Begin(__instance, __instance.m_tabCraft);
 
-        internal static void BeginUpgrade(InventoryGui __instance, out Scope? __state) =>
-            Begin(__instance, __instance.m_tabUpgrade, out __state);
+        private static void BeginUpgrade(InventoryGui __instance) => Begin(__instance, __instance.m_tabUpgrade);
 
-        private static void Begin(InventoryGui gui, Button button, out Scope? previous)
+        private static void Begin(InventoryGui gui, Button button)
         {
-            previous = scope;
             scope = Group.Enabled ? new Scope(gui, button) : null;
             ticket = null;
         }
 
-        internal static Exception? End(Exception? __exception, Scope? __state)
+        internal static Exception? End(Exception? __exception)
         {
             if (__exception != null)
                 ticket = null;
 
-            scope = __state;
+            scope = null;
             return __exception;
         }
 
@@ -161,18 +145,11 @@ namespace CrossModCompat
                 return;
 
             ButtonSfx button = components[0];
-            if (!button)
-                return;
-
             GameObject prefab = button.m_sfxPrefab;
             if (!ClickPrefab(prefab, button))
                 return;
 
-            EffectList.EffectData[] entries = __instance.m_effectPrefabs;
-            if (
-                entries == null
-                || entries.Count(e => e != null && e.m_enabled && ReferenceEquals(e.m_prefab, prefab)) != 1
-            )
+            if (__instance.m_effectPrefabs.Count(e => e.m_enabled && ReferenceEquals(e.m_prefab, prefab)) != 1)
                 return;
 
             ZSFX[] sounds = prefab.GetComponents<ZSFX>();

@@ -9,7 +9,11 @@ namespace CrossModCompat
     // and StarLevelSystem sets it straight back to 1 because it rolls every level itself.
     internal static class LovePotionPatch
     {
-        internal static readonly PatchGroup Group = new PatchGroup("StarLevelSystem.LovePotion", clearState: Clear);
+        internal static readonly PatchGroup Group = new PatchGroup(
+            "StarLevelSystem.LovePotion",
+            clearState: Clear,
+            applied: "trolls that come for the Love Potion have at least one star."
+        );
 
         private static readonly Dictionary<SpawnSystem.SpawnData, int> promised = [];
         private static int lowest;
@@ -67,8 +71,6 @@ namespace CrossModCompat
                 RaiseRoll
             );
         }
-
-        internal static void Verify() => Group.Confirm("trolls that come for the Love Potion have at least one star.");
 
         private static void Clear()
         {

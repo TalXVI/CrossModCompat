@@ -8,11 +8,21 @@ namespace CrossModCompat
     // All you get is an error in the log, so skip the question.
     internal static class GoneObjectPatch
     {
-        internal static readonly PatchGroup Elevators = new PatchGroup("OdinArchitect.Elevators");
-        internal static readonly PatchGroup Saplings = new PatchGroup("MyLittleUI.Saplings");
-        internal static readonly PatchGroup Fires = new PatchGroup("NoSmokeStayLit.Leaving");
+        internal static readonly PatchGroup Elevators = new PatchGroup(
+            "OdinArchitect.Elevators",
+            applied: "elevators don't cause errors when what you're looking at disappears."
+        );
 
-        private static AccessTools.FieldRef<Plant, ZNetView>? plantView;
+        internal static readonly PatchGroup<AccessTools.FieldRef<Plant, ZNetView>> Saplings =
+            new PatchGroup<AccessTools.FieldRef<Plant, ZNetView>>(
+                "MyLittleUI.Saplings",
+                applied: "the time left to grow doesn't cause errors when a sapling disappears."
+            );
+
+        internal static readonly PatchGroup Fires = new PatchGroup(
+            "NoSmokeStayLit.Leaving",
+            applied: "fires don't cause errors while you leave a world."
+        );
 
         internal static void PrepareElevators(Assembly? odin)
         {
@@ -30,9 +40,6 @@ namespace CrossModCompat
             );
         }
 
-        internal static void VerifyElevators() =>
-            Elevators.Confirm("elevators don't cause errors when what you're looking at disappears.");
-
         internal static void PrepareSaplings(Assembly? ui)
         {
             if (Saplings.Installed)
@@ -43,16 +50,13 @@ namespace CrossModCompat
 
             Guard.Build(ui, ExpectedBuilds.MyLittleUi);
             Guard.Build(typeof(Plant).Assembly, ExpectedBuilds.ValheimClient);
-            plantView = AccessTools.FieldRefAccess<Plant, ZNetView>(
+            Saplings.State = AccessTools.FieldRefAccess<Plant, ZNetView>(
                 Guard.Field(typeof(Plant), "m_nview", typeof(ZNetView))
             );
 
             // MyLittleUI adds nothing to an empty text
             Saplings.Postfix(Guard.Method(typeof(Plant), "GetHoverText", typeof(string)), Forget, Priority.First);
         }
-
-        internal static void VerifySaplings() =>
-            Saplings.Confirm("the time left to grow doesn't cause errors when a sapling disappears.");
 
         internal static void PrepareFires(Assembly? fires)
         {
@@ -78,8 +82,6 @@ namespace CrossModCompat
             );
         }
 
-        internal static void VerifyFires() => Fires.Confirm("fires don't cause errors while you leave a world.");
-
         // It reads the keys again next frame
         private static bool LooksAtSomethingReal()
         {
@@ -93,7 +95,7 @@ namespace CrossModCompat
 
         private static void Forget(Plant __instance, ref string __result)
         {
-            if (Saplings.Enabled && plantView?.Invoke(__instance).IsValid() == false)
+            if (Saplings.Active(out AccessTools.FieldRef<Plant, ZNetView>? view) && !view(__instance).IsValid())
                 __result = "";
         }
 

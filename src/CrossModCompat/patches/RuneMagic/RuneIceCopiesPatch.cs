@@ -13,7 +13,10 @@ namespace CrossModCompat
     // loading. Pick the same piece on every PC and delete it for everybody.
     internal static class RuneIceCopiesPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("RuneMagic.IceCopies");
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
+            "RuneMagic.IceCopies",
+            applied: "portals next to another player's water-walking ice finish loading."
+        );
 
         private static readonly MethodInfo copy = AccessTools.DeclaredMethod(typeof(RuneIceCopiesPatch), nameof(Copy));
 
@@ -39,12 +42,11 @@ namespace CrossModCompat
             Guard.Build(rune, ExpectedBuilds.RuneMagic);
             Guard.Build(typeof(ZNet).Assembly, ExpectedBuilds.ValheimAllRoles);
             Type ice = Guard.Type(rune, "ValheimMod.Monobehaviours.IceTimedDestruction");
-            MethodInfo destroy = Guard.Method(ice, "DestroyNow", typeof(void));
             Type map = typeof(Dictionary<,>).MakeGenericType(typeof(string), ice);
 
             Group.State = new Members
             {
-                DestroyNow = destroy,
+                DestroyNow = Guard.Method(ice, "DestroyNow", typeof(void)),
                 Has = Guard.Method(map, "ContainsKey", typeof(bool), typeof(string)),
                 Pieces = AccessTools.StaticFieldRefAccess<object>(Guard.Field(ice, "cellMapping", map, isStatic: true)),
                 Get = ModAccess.Call<Func<object, string, MonoBehaviour>>(Guard.Getter(map, "Item", ice)),
@@ -59,9 +61,6 @@ namespace CrossModCompat
 
             Group.Transpiler(Guard.Method(ice, "ensureUniqueness", typeof(void)), Rewrite);
         }
-
-        internal static void Verify() =>
-            Group.Confirm("portals next to another player's water-walking ice finish loading.");
 
         private static IEnumerable<CodeInstruction> Rewrite(
             IEnumerable<CodeInstruction> instructions,

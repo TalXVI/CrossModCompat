@@ -11,7 +11,10 @@ namespace CrossModCompat
     // its edge looks just like that, so the step stays. It can also ask a zone it just forgot, and that's an error.
     internal static class TerrainSeamPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("VCP.TerrainSeams");
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
+            "VCP.TerrainSeams",
+            applied: "the ground meets at the edge of a zone while you dig there."
+        );
 
         internal sealed class Members
         {
@@ -81,8 +84,6 @@ namespace CrossModCompat
             );
             Group.Postfix(Guard.Method(typeof(TerrainComp), "Load", typeof(bool)), Loaded);
         }
-
-        internal static void Verify() => Group.Confirm("the ground meets at the edge of a zone while you dig there.");
 
         // Only ValheimCommunityPatch can name what it keeps for a zone
         private static Func<int, object?> Find<T>(FieldInfo field)

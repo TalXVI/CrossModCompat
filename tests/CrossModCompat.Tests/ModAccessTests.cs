@@ -68,7 +68,6 @@ public sealed class ModAccessTests
     {
         Func<object, int> length = ModAccess.Call<Func<object, int>>(Method(nameof(Length)));
         Func<object, int> twice = ModAccess.Call<Func<object, int>>(Method(nameof(Twice)));
-        Func<object> origin = ModAccess.Call<Func<object>>(Method(nameof(MakePoint)));
 
         Func<object, int, int> add = ModAccess.Call<Func<object, int, int>>(
             Method(typeof(Counter), nameof(Counter.Add))
@@ -77,7 +76,6 @@ public sealed class ModAccessTests
         var counter = new Counter();
         Assert.That(length("abc") == 3, "The object argument was not cast to string.");
         Assert.That(twice(4) == 8, "The object argument was not unboxed to int.");
-        Assert.That(((Point)origin()).X == 1, "The Point result was not boxed.");
         Assert.That(add(counter, 2) == 2 && counter.Total == 2, "The receiver was not cast to Counter.");
     }
 
@@ -99,17 +97,16 @@ public sealed class ModAccessTests
         Rejects<SwapCall>(Method(nameof(Swap)));
         Rejects<Func<object, int>>(Method(typeof(Point), nameof(Point.Length)));
         Rejects<Func<object, object>>(Method(nameof(Echo)));
+        Rejects<Func<object>>(Method(nameof(MakePoint)));
     }
 
     [Test]
-    public void BoxedFieldReadsAndWrites()
+    public void BoxedFieldWrites()
     {
-        FieldInfo x = Field(typeof(Point), nameof(Point.X));
-        Func<object, int> get = ModAccess.BoxedGetter<int>(x);
-        Action<object, int> set = ModAccess.BoxedSetter<int>(x);
+        Action<object, int> set = ModAccess.BoxedSetter<int>(Field(typeof(Point), nameof(Point.X)));
         object boxed = Activator.CreateInstance(typeof(Point));
         set(boxed, 7);
-        Assert.That(get(boxed) == 7 && ((Point)boxed).X == 7, "The write did not reach the boxed Point.");
+        Assert.That(((Point)boxed).X == 7, "The write did not reach the boxed Point.");
     }
 
     [Test]
@@ -151,14 +148,11 @@ public sealed class ModAccessTests
             $"ModAccess.Call bound {method.Name} to {typeof(T).Name}."
         );
 
-    private static void RejectsField<F>(FieldInfo field)
-    {
-        RejectsFieldBinding(() => ModAccess.BoxedGetter<F>(field), "BoxedGetter", field, typeof(F));
-        RejectsFieldBinding(() => ModAccess.BoxedSetter<F>(field), "BoxedSetter", field, typeof(F));
-    }
-
-    private static void RejectsFieldBinding(Action bind, string api, FieldInfo field, Type type) =>
-        Assert.Throws<ArgumentException>(() => bind(), $"ModAccess.{api} bound {field.Name} as {type.Name}.");
+    private static void RejectsField<F>(FieldInfo field) =>
+        Assert.Throws<ArgumentException>(
+            () => ModAccess.BoxedSetter<F>(field),
+            $"ModAccess.BoxedSetter bound {field.Name} as {typeof(F).Name}."
+        );
 
     private static MethodInfo Method(string name) => Method(typeof(ModAccessTests), name);
 

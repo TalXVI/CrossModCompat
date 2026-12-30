@@ -35,8 +35,6 @@ namespace CrossModCompat
         private static readonly ConditionalWeakTable<Character, Clock> clocks =
             new ConditionalWeakTable<Character, Clock>();
 
-        private static readonly ConditionalWeakTable<Character, Clock>.CreateValueCallback makeClock = _ => new Clock();
-
         internal sealed class EffectMembers
         {
             internal required FieldInfo Timer { get; init; }
@@ -148,7 +146,7 @@ namespace CrossModCompat
                         j => NoBlocks(j) && j.LoadsField(m.Timer),
                         Plain(Is(OpCodes.Ldarg_1)),
                         Plain(Is(OpCodes.Add)),
-                        Plain(j => StoresTimer(m, j)),
+                        Plain(j => j.StoresField(m.Timer)),
                         Plain(Loads(m.Timer)),
                         Plain(Calls(m.Interval)),
                         Plain(Is(OpCodes.Clt)),
@@ -157,7 +155,7 @@ namespace CrossModCompat
                         Plain(Is(OpCodes.Brfalse)),
                         Plain(Is(OpCodes.Br)),
                         j => NoBlocks(j) && Zero(j),
-                        Plain(j => StoresTimer(m, j)),
+                        Plain(j => j.StoresField(m.Timer)),
                         Calls(m.EnabledGetter)
                     )
             );
@@ -171,18 +169,15 @@ namespace CrossModCompat
 
         private static bool EffectCounts(List<CodeInstruction> code, EffectMembers m, Label exit) =>
             code.Count(i => i.LoadsField(m.Timer)) == 2
-            && code.Count(i => StoresTimer(m, i)) == 2
+            && code.Count(i => i.StoresField(m.Timer)) == 2
             && code.Count(i => i.labels.Contains(exit) && i.opcode == OpCodes.Ret) == 1;
-
-        private static bool StoresTimer(EffectMembers m, CodeInstruction instruction) =>
-            instruction.opcode == OpCodes.Stsfld && Equals(instruction.operand, m.Timer);
 
         private static bool Zero(CodeInstruction instruction) =>
             instruction.opcode == OpCodes.Ldc_R4 && instruction.operand is float f && f == 0f;
 
         private static bool NotDue(Character character, float dt)
         {
-            Clock clock = clocks.GetValue(character, makeClock);
+            Clock clock = clocks.GetOrCreateValue(character);
             clock.Elapsed += dt;
             if (clock.Elapsed < Effects.State.UpdateInterval())
                 return true;
@@ -249,7 +244,8 @@ namespace CrossModCompat
             );
         }
 
-        // Useless dummy prefix that only exists to force UsefulPaths to run before ImpactfulSkills
+        // Completely empty dummy prefix because HarmonyX still has no API to add an
+        // ordering edge between two third party mods without owning a patch yourself
         private static void OrderCart() { }
     }
 }

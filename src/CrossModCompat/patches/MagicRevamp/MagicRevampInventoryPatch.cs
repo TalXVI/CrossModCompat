@@ -109,7 +109,7 @@ namespace CrossModCompat
             return player && ReferenceEquals(inventory, player.GetInventory());
         }
 
-        private static bool SpellWeapon(Player player) => player.GetCurrentWeapon()?.m_shared?.m_ammoType == SpellAmmo;
+        internal static bool SpellWeapon(Player player) => player.GetCurrentWeapon()?.m_shared?.m_ammoType == SpellAmmo;
 
         private static bool SpellItem(ItemDrop.ItemData item) => item?.m_shared?.m_ammoType == SpellAmmo;
 

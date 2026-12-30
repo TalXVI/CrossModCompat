@@ -66,7 +66,7 @@ public sealed class RuneIceCopiesTests
 
         RuneIceCopiesPatch.Group.Reset();
         RuneIceCopiesPatch.Prepare(rune);
-        RuneIceCopiesPatch.Verify();
+        RuneIceCopiesPatch.Group.Confirm();
         Assert.That(RuneIceCopiesPatch.Group.Enabled, "the group did not install");
     }
 

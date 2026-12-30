@@ -86,10 +86,10 @@ public sealed class OpenHoldTests
 
         TakeoverPatch.Group.Reset();
         TakeoverPatch.Prepare();
-        TakeoverPatch.Verify();
+        TakeoverPatch.Group.Confirm();
         OpenHoldPatch.Group.Reset();
         OpenHoldPatch.Prepare(multiUser: null);
-        OpenHoldPatch.Verify();
+        OpenHoldPatch.Group.Confirm();
         Assert.That(TakeoverPatch.Group.Enabled && OpenHoldPatch.Group.Enabled, "the groups did not install");
     }
 
@@ -172,7 +172,7 @@ public sealed class OpenHoldTests
     {
         OpenHoldPatch.Group.Reset();
         OpenHoldPatch.Prepare(multiUser: typeof(OpenHoldTests).Assembly);
-        OpenHoldPatch.Verify();
+        OpenHoldPatch.Group.Confirm();
         Open(wood: 1);
 
         if (ignored)

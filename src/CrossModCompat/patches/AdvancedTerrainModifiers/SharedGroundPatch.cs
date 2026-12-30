@@ -13,7 +13,11 @@ namespace CrossModCompat
     // own version of the ground. So leave the zone with its owner and send the scrolled values along.
     internal static class SharedGroundPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("Terrain.SharedGround");
+        internal static readonly PatchGroup<AccessTools.FieldRef<float>[]> Group =
+            new PatchGroup<AccessTools.FieldRef<float>[]>(
+                "Terrain.SharedGround",
+                applied: "players using terrain tools next to each other no longer undo each other's work."
+            );
 
         private const int Marker = 0x434D4347;
         private const int Size = sizeof(int) + 4 * sizeof(float);
@@ -24,34 +28,6 @@ namespace CrossModCompat
             typeof(SharedGroundPatch),
             nameof(KeepsOwner)
         );
-
-        internal sealed class Members
-        {
-            internal required AccessTools.FieldRef<float> Radius { get; init; }
-            internal required AccessTools.FieldRef<float> Raise { get; init; }
-            internal required AccessTools.FieldRef<float> Smooth { get; init; }
-            internal required AccessTools.FieldRef<float> Height { get; init; }
-
-            internal Scrolled Values
-            {
-                get => new Scrolled(Radius(), Raise(), Smooth(), Height());
-                set
-                {
-                    Radius() = value.Radius;
-                    Raise() = value.Raise;
-                    Smooth() = value.Smooth;
-                    Height() = value.Height;
-                }
-            }
-        }
-
-        internal readonly struct Scrolled(float radius, float raise, float smooth, float height)
-        {
-            internal float Radius { get; } = radius;
-            internal float Raise { get; } = raise;
-            internal float Smooth { get; } = smooth;
-            internal float Height { get; } = height;
-        }
 
         internal static void Prepare(Assembly? terrain)
         {
@@ -67,13 +43,14 @@ namespace CrossModCompat
             Type sharpness = Guard.Type(terrain, "TerrainTools.Core.SharpnessModifier");
             Type spinner = Guard.Type(terrain, "TerrainTools.Core.GroundLevelSpinner");
 
-            Group.State = new Members
-            {
-                Radius = Value(radius, "lastTotalDelta"),
-                Raise = Value(sharpness, "lastTotalRaiseDelta"),
-                Smooth = Value(sharpness, "lastTotalSmoothDelta"),
-                Height = Value(spinner, "<Value>k__BackingField"),
-            };
+            // They get sent in this order. DO NOT change
+            Group.State =
+            [
+                Value(radius, "lastTotalDelta"),
+                Value(sharpness, "lastTotalRaiseDelta"),
+                Value(sharpness, "lastTotalSmoothDelta"),
+                Value(spinner, "<Value>k__BackingField"),
+            ];
 
             MethodInfo takeover = Guard.Method(
                 Guard.Type(terrain, "TerrainTools.Core.PreciseTerrainModifier"),
@@ -105,9 +82,6 @@ namespace CrossModCompat
             Group.Finalizer(change, End);
         }
 
-        internal static void Verify() =>
-            Group.Confirm("players using terrain tools next to each other no longer undo each other's work.");
-
         private static AccessTools.FieldRef<float> Value(Type type, string name) =>
             AccessTools.StaticFieldRefAccess<float>(Guard.Field(type, name, typeof(float), isStatic: true));
 
@@ -137,22 +111,20 @@ namespace CrossModCompat
         // Goes at the very end, HearthBelow also adds to this package
         private static void Write(ZPackage pkg)
         {
-            if (!Group.Active(out Members? m))
+            if (!Group.Active(out AccessTools.FieldRef<float>[]? scrolled))
                 return;
 
-            Scrolled values = m.Values;
             pkg.Write(Marker);
-            pkg.Write(values.Radius);
-            pkg.Write(values.Raise);
-            pkg.Write(values.Smooth);
-            pkg.Write(values.Height);
+
+            foreach (AccessTools.FieldRef<float> value in scrolled)
+                pkg.Write(value());
         }
 
-        private static void Begin(ZPackage pkg, out Scrolled? __state)
+        private static void Begin(ZPackage pkg, out float[]? __state)
         {
             __state = null;
 
-            if (!Group.Active(out Members? m))
+            if (!Group.Active(out AccessTools.FieldRef<float>[]? scrolled))
                 return;
 
             int start = pkg.GetPos();
@@ -164,17 +136,23 @@ namespace CrossModCompat
 
             if (pkg.ReadInt() == Marker)
             {
-                __state = m.Values;
-                m.Values = new Scrolled(pkg.ReadSingle(), pkg.ReadSingle(), pkg.ReadSingle(), pkg.ReadSingle());
+                __state = Array.ConvertAll(scrolled, value => value());
+
+                foreach (AccessTools.FieldRef<float> value in scrolled)
+                    value() = pkg.ReadSingle();
             }
 
             pkg.SetPos(start);
         }
 
-        private static void End(Scrolled? __state)
+        private static void End(float[]? __state)
         {
-            if (__state is { } own && Group.State is { } m)
-                m.Values = own;
+            if (__state == null)
+                return;
+
+            AccessTools.FieldRef<float>[] scrolled = Group.State;
+            for (int i = 0; i < scrolled.Length; i++)
+                scrolled[i]() = __state[i];
         }
     }
 }

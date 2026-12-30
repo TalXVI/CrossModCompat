@@ -52,7 +52,7 @@ public sealed class MagicRevampKeyAndNameTests
         MethodInfo awake = AccessTools.Method(typeof(Hud), "Awake");
         fixture.Patch(awake, prefix: Hook(nameof(Skip)));
         MagicRevampSpellNamePatch.Prepare(magic);
-        MagicRevampSpellNamePatch.Verify();
+        MagicRevampSpellNamePatch.Group.Confirm();
         Assert.That(MagicRevampSpellNamePatch.Group.Enabled, "the group did not install");
 
         FieldInfo written = AccessTools.Field(
@@ -104,7 +104,7 @@ public sealed class MagicRevampKeyAndNameTests
         try
         {
             MagicRevampCycleKeyPatch.Prepare(magic);
-            MagicRevampCycleKeyPatch.Verify();
+            MagicRevampCycleKeyPatch.Group.Confirm();
             Assert.That(MagicRevampCycleKeyPatch.Group.Enabled, "the group did not install");
 
             var player = (Player)FormatterServices.GetUninitializedObject(typeof(Player));

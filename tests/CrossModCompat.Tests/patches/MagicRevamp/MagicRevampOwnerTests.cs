@@ -183,7 +183,7 @@ public sealed class MagicRevampOwnerTests
         Hook(typeof(Character), "IsTamed", nameof(Yes));
 
         MagicRevampSummonPatch.Prepare(magic);
-        MagicRevampSummonPatch.Verify();
+        MagicRevampSummonPatch.Group.Confirm();
         Assert.That(MagicRevampSummonPatch.Group.Enabled, "the group did not install");
     }
 
@@ -210,7 +210,7 @@ public sealed class MagicRevampOwnerTests
     private void Install()
     {
         MagicRevampSpellPatch.Prepare(magic);
-        MagicRevampSpellPatch.Verify();
+        MagicRevampSpellPatch.Group.Confirm();
         Assert.That(MagicRevampSpellPatch.Group.Enabled, "the group did not install");
     }
 

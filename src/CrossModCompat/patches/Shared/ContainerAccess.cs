@@ -18,6 +18,11 @@ namespace CrossModCompat
             uint
         >(Guard.Field(typeof(Container), "m_lastRevision", typeof(uint)));
 
+        internal static readonly AccessTools.FieldRef<Container, bool> InUse = AccessTools.FieldRefAccess<
+            Container,
+            bool
+        >(Guard.Field(typeof(Container), "m_inUse", typeof(bool), isStatic: false));
+
         internal static readonly Func<Container, bool> Load = AccessTools.MethodDelegate<Func<Container, bool>>(
             Guard.Method(typeof(Container), "Load", typeof(bool))
         );

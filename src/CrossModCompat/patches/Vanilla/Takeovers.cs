@@ -18,7 +18,7 @@ namespace CrossModCompat
         // The game takes it the way it always does
         Taken,
 
-        // Only the contents, the server knows the owner better
+        // Only the contents, the owner here is newer
         Contents,
 
         // Whatever counts of it is in already
@@ -32,9 +32,6 @@ namespace CrossModCompat
     {
         // A game counts every move until it hears back, and ignores contents with a lower number than its own
         internal const uint Ahead = 100_000;
-
-        // From ZDO.ExtraDataFlags
-        private const int HasRotation = 1 << 12;
 
         // The last change of owner of everything. Loading never takes 5 minutes
         private const float Remembered = 300f;
@@ -259,7 +256,7 @@ namespace CrossModCompat
                 case HoldChange.Changed:
                     HoldVersion.Write(zdo, player, update.Contents, theirs);
                     Outrank(zdo, update);
-                    OpenHoldPatch.Show(zdo, had: null);
+                    ChestRegistry.Show(zdo, had: null);
 
                     // The owner counts on by themselves until they hear of this
                     ZDOMan.instance.ForceSendZDO(zdo.GetOwner(), zdo.m_uid);
@@ -308,6 +305,7 @@ namespace CrossModCompat
         private static Arrival Land(ZDOMan.ZDOPeer peer, ZDO zdo, in ZdoUpdate update, ZPackage body)
         {
             long player = peer.m_peer.m_uid;
+            Vector3 rotation = HoldVersion.Read(body).Rotation;
 
             // Both numbers have to pass the server's, or the other players keep the old place and owner
             if (Newer(zdo.OwnerRevision, update.Revision) < 0)
@@ -322,7 +320,7 @@ namespace CrossModCompat
             Outrank(zdo, update);
             zdo.SetOwnerInternal(player);
             zdo.InternalSetPosition(update.Position);
-            turned(zdo) = Rotation(body);
+            turned(zdo) = rotation;
             peer.m_zdos[zdo.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(update.Contents, update.Revision, Time.time);
             peer.ForceSendZDO(zdo.m_uid);
             return Arrival.Done;
@@ -348,16 +346,6 @@ namespace CrossModCompat
             long user = zdo.GetLong(ZDOVars.s_user, 0L);
             Player? driver = user != 0L ? Player.GetPlayer(user) : null;
             return driver != null && driver.GetOwner() == zdo.GetOwner();
-        }
-
-        private static Vector3 Rotation(ZPackage body)
-        {
-            int start = body.GetPos();
-            int flags = body.ReadUShort();
-            body.ReadInt();
-            Vector3 rotation = (flags & HasRotation) != 0 ? body.ReadVector3() : Vector3.zero;
-            body.SetPos(start);
-            return rotation;
         }
 
         // Their game shows it next to them, but it never left. Have them drop it, and they get the server's when they're

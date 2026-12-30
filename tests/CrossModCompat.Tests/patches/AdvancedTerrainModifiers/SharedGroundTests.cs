@@ -109,7 +109,7 @@ public sealed class SharedGroundTests
         Set(comp, "m_nview", view);
         SharedGroundPatch.Group.Reset();
         SharedGroundPatch.Prepare(terrain);
-        SharedGroundPatch.Verify();
+        SharedGroundPatch.Group.Confirm();
         Assert.That(SharedGroundPatch.Group.Enabled, "the group did not install");
     }
 

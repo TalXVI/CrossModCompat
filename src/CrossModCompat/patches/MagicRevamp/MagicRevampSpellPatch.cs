@@ -12,7 +12,10 @@ namespace CrossModCompat
     // The owner can't fix that, it has no idea which scroll was used. So do it here, right before the hit is sent.
     internal static class MagicRevampSpellPatch
     {
-        internal static readonly PatchGroup Group = new PatchGroup("MagicRevamp.Spells");
+        internal static readonly PatchGroup Group = new PatchGroup(
+            "MagicRevamp.Spells",
+            applied: "woodcutting and mining spells work the same on things that other players own."
+        );
 
         private static readonly MethodInfo invoke = Guard.Method(
             typeof(ZNetView),
@@ -52,9 +55,6 @@ namespace CrossModCompat
 
             Group.Prefix(Guard.Method(typeof(Character), "Damage", typeof(void), typeof(HitData)), SpareCreature);
         }
-
-        internal static void Verify() =>
-            Group.Confirm("woodcutting and mining spells work the same on things that other players own.");
 
         private static IEnumerable<CodeInstruction> Rewrite(
             IEnumerable<CodeInstruction> instructions,

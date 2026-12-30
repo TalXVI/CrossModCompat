@@ -29,11 +29,6 @@ namespace CrossModCompat
 
         internal static void Verify()
         {
-            if (!Group.Pending)
-                return;
-
-            Assembly magic = Group.State;
-
             Group.Confirm(
                 "keeping vanilla crosshair color feedback.",
                 () =>
@@ -47,7 +42,7 @@ namespace CrossModCompat
                     );
 
                     MethodInfo postfix = Guard.Method(
-                        Guard.Type(magic, "MagicRevamp.Patches.HudPatch"),
+                        Guard.Type(Group.State, "MagicRevamp.Patches.HudPatch"),
                         "UpdateCrosshair_Postfix",
                         typeof(void),
                         typeof(Hud),

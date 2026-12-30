@@ -92,17 +92,17 @@ namespace CrossModCompat
         {
             Members m = Group.State;
 
-            if (!Group.Enabled)
-                return m.CountSpellStacks();
-
             Player player = Player.m_localPlayer;
-            if (player.GetCurrentWeapon().m_shared.m_ammoType != MagicRevampInventoryPatch.SpellAmmo)
+
+            if (!Group.Enabled || !MagicRevampInventoryPatch.SpellWeapon(player))
                 return m.CountSpellStacks();
 
             Selection selection = Select(player, m);
             ItemData? current = selection.Current(player.GetAmmoItem());
-            // Cursed hack, but MagicRevamp only runs its equip logic in the default switch case (count >= 2)
-            // Fake 2 when our single spell isn't equipped yet. If it works, it isn't stupid.
+            // Cursed hack, because MagicRevamp's CycleSpell switches on CountSpellStacks(), prints "only have one
+            // spell" in case 1 without even checking if that spell is equipped, and only calls EquipItem in default
+            // (>= 2). Short of nuking and rewriting the whole method, we literally have to lie and return 2 so its
+            // own brain-dead switch falls into the equip branch. If it works, it isn't stupid.
             return selection.Items.Count == 1 && current?.m_shared.m_name != selection.Items[0].m_shared.m_name
                 ? 2
                 : selection.Items.Count;
@@ -112,11 +112,9 @@ namespace CrossModCompat
         {
             Members m = Group.State;
 
-            if (!Group.Enabled)
-                return m.EquipNextSpell();
-
             Player player = Player.m_localPlayer;
-            if (player.GetCurrentWeapon().m_shared.m_ammoType != MagicRevampInventoryPatch.SpellAmmo)
+
+            if (!Group.Enabled || !MagicRevampInventoryPatch.SpellWeapon(player))
                 return m.EquipNextSpell();
 
             Selection selection = Select(player, m);
@@ -125,10 +123,7 @@ namespace CrossModCompat
 
         private static bool Names(Player __0, ref (int, string, int, string, int, string) __result)
         {
-            if (
-                !Group.Active(out Members? m)
-                || __0.GetCurrentWeapon().m_shared.m_ammoType != MagicRevampInventoryPatch.SpellAmmo
-            )
+            if (!Group.Active(out Members? m) || !MagicRevampInventoryPatch.SpellWeapon(__0))
                 return true;
 
             Selection selection = Select(__0, m);

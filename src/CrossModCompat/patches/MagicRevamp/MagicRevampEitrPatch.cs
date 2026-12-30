@@ -121,9 +121,6 @@ namespace CrossModCompat
             MethodBase original
         )
         {
-            if (Group.Lost)
-                return instructions;
-
             return Group.Transpile(
                 original,
                 instructions,

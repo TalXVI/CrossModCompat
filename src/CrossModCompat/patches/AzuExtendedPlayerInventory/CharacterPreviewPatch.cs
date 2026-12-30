@@ -59,15 +59,12 @@ namespace CrossModCompat
 
         internal static void Verify()
         {
-            if (!Group.Pending)
-                return;
-
-            Assembly assembly = Group.State.AzuEpi;
-            Group.Confirm("character preview ignores other players' equipment changes.", () => Replace(assembly));
+            Group.Confirm("character preview ignores other players' equipment changes.", Replace);
         }
 
-        private static void Replace(Assembly assembly)
+        private static void Replace()
         {
+            Assembly assembly = Group.State.AzuEpi;
             var broad = new List<(MethodInfo Target, MethodInfo Postfix)>();
             foreach ((string name, Type result) in new[] { ("EquipItem", typeof(bool)), ("UnequipItem", typeof(void)) })
             {
@@ -137,17 +134,8 @@ namespace CrossModCompat
 
             Animator source = characterAnimator(__0);
             Animator preview = characterAnimator(clone);
-            if (!source || !preview)
-                return;
-
-            int state = source.GetInteger("statei");
-            float blend = source.GetFloat("statef");
-
-            if (preview.GetInteger("statei") != state)
-                preview.SetInteger("statei", state);
-
-            if (preview.GetFloat("statef") != blend)
-                preview.SetFloat("statef", blend);
+            preview.SetInteger("statei", source.GetInteger("statei"));
+            preview.SetFloat("statef", source.GetFloat("statef"));
         }
     }
 }

@@ -10,7 +10,10 @@ namespace CrossModCompat
     // game trips over it at the next door, and all the distant land after it stays hidden.
     internal static class FarLandsTilePatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("FarLands.Tiles");
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
+            "FarLands.Tiles",
+            applied: "the distant land comes back when you leave a dungeon."
+        );
 
         internal sealed class Members
         {
@@ -42,8 +45,6 @@ namespace CrossModCompat
 
             Group.Prefix(Guard.Method(view, "Destroy", typeof(void)), Destroying);
         }
-
-        internal static void Verify() => Group.Confirm("the distant land comes back when you leave a dungeon.");
 
         private static void Destroying(object __instance)
         {

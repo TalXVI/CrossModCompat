@@ -9,8 +9,7 @@ namespace CrossModCompat
 {
     internal static class VpoTerrainGrassPatch
     {
-        private const string Name = "VPO.TerrainGrass";
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(Name);
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("VPO.TerrainGrass");
 
         internal sealed class Members
         {
@@ -111,9 +110,6 @@ namespace CrossModCompat
 
             Members m = Group.State;
             ClutterSystem clutter = ClutterSystem.instance;
-            if (clutter == null)
-                return;
-
             Player player = Player.m_localPlayer;
             Vector3 center = !GameCamera.InFreeFly() && player != null ? player.transform.position : __0;
             foreach (Heightmap map in Heightmap.GetAllHeightmaps())

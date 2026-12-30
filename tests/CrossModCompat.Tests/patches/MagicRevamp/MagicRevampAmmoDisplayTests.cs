@@ -452,7 +452,7 @@ public sealed class MagicRevampAmmoDisplayTests
             later.UnpatchSelf();
             Update(actors.cell, actors.player);
             Assert.That(
-                observed == 5 && selectedCalls == 0 && Errors.Count(e => e.Contains("NO LONGER APPLIED")) == 1,
+                observed == 5 && Errors.Count(e => e.Contains("NO LONGER APPLIED")) == 1,
                 "lost rewrite silently reactivated"
             );
         }

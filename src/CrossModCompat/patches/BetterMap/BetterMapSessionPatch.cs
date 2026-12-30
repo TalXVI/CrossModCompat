@@ -66,43 +66,13 @@ namespace CrossModCompat
             Clear(api, "Pins.AutoPins", "_holds");
             // Leave _forgotten alone, "Forget Pinned Places" is supposed to run once per launch
             Set(api, "Pins.AutoPins", "_nextSweep", 0f);
-            Set(api, "Pins.AutoPins", "_proxyHash", 0);
-
-            foreach (string name in new[] { "_byPrefab", "_byLocation", "_byComponent", "_componentTypes" })
-                SetNull(api, "Pins.AutoPins", name);
-
             SetNull(api, "Pins.PinNames", "_categories");
             SetNull(api, "Pins.PortalPins", "_prefabs");
             Set(api, "Pins.PortalPins", "_typeFound", false);
             Set(api, "Pins.PortalPins", "_type", Minimap.PinType.Icon4);
             SetNull(api, "Vehicles.VehicleKinds", "_all");
             SetNull(api, "Vehicles.VehicleKinds", "_byHash");
-            Clear(api, "Pins.PinLegend", "_types", "_categories");
-            SetProperty(api, "Pins.PinLegend", "CreatureType", Minimap.PinType.Icon3);
-            SetProperty(api, "Pins.PinLegend", "VehicleType", Minimap.PinType.Icon0);
-
-            foreach (string name in new[] { "_builtInto", "_panel", "_extras", "_area" })
-                SetNull(api, "Pins.PinLegend", name);
-
-            SetNull(api, "Pins.PinFilters", "_restoredOnto");
             Set(api, "Creatures.CreatureStars", "_gaveUp", false);
-            resets.Add(AccessTools.MethodDelegate<Action>(api.Method("Map.DeathMarkers", "Invalidate", typeof(void))));
-            Type zoomType = api.Type("Map.MapZoom+Zoom");
-
-            AccessTools.FieldRef<object, bool> ready = AccessTools.FieldRefAccess<object, bool>(
-                Guard.Field(zoomType, "Ready", typeof(bool), isStatic: false)
-            );
-
-            foreach (string name in new[] { "Large", "Small" })
-            {
-                AccessTools.FieldRef<object> zoom = AccessTools.StaticFieldRefAccess<object>(
-                    api.Field("Map.MapZoom", name, zoomType)
-                );
-
-                resets.Add(() => ready(zoom()) = false);
-            }
-
-            Set(api, "Map.MapZoom", "_input", false);
 
             Group.State = new Members
             {
@@ -133,12 +103,6 @@ namespace CrossModCompat
         {
             AccessTools.FieldRef<T> field = AccessTools.StaticFieldRefAccess<T>(api.Field(type, name, typeof(T)));
             resets.Add(() => field() = value);
-        }
-
-        private static void SetProperty<T>(BetterMapAccess api, string type, string name, T value)
-        {
-            Action<T> set = AccessTools.MethodDelegate<Action<T>>(Guard.Setter(api.Type(type), name, typeof(T)));
-            resets.Add(() => set(value));
         }
 
         private static void SetNull(BetterMapAccess api, string type, string name)
@@ -180,42 +144,31 @@ namespace CrossModCompat
 
         private static void BeforePinLoad()
         {
-            if (
-                !Group.Active(out Members? m)
-                || Player.m_localPlayer == null
-                || ReferenceEquals(pinPlayer, Player.m_localPlayer)
-            )
-                return;
-
-            m.ForgetPins();
-            pinPlayer = Player.m_localPlayer;
+            if (Group.Active(out Members? m))
+                Rebind(ref pinPlayer, m.ForgetPins);
         }
 
         private static void BeforeVehicleLoad()
         {
-            if (
-                !Group.Active(out Members? m)
-                || Player.m_localPlayer == null
-                || ReferenceEquals(vehiclePlayer, Player.m_localPlayer)
-            )
+            if (Group.Active(out Members? m))
+                Rebind(ref vehiclePlayer, m.ForgetVehicles);
+        }
+
+        private static void Rebind(ref Player? bound, Action forget)
+        {
+            if (Player.m_localPlayer == null || ReferenceEquals(bound, Player.m_localPlayer))
                 return;
 
-            m.ForgetVehicles();
-            vehiclePlayer = Player.m_localPlayer;
+            forget();
+            bound = Player.m_localPlayer;
         }
 
         private static bool CanFlush() => !Group.Enabled || ReferenceEquals(pinPlayer, Player.m_localPlayer);
 
         private static void BeforeSave(Player player)
         {
-            if (
-                !Group.Active(out Members? m)
-                || !ReferenceEquals(player, pinPlayer)
-                || !ReferenceEquals(player, Player.m_localPlayer)
-            )
-            {
+            if (!Group.Active(out Members? m) || !ReferenceEquals(player, pinPlayer))
                 return;
-            }
 
             // Don't let this throw or we kill the character save
             try

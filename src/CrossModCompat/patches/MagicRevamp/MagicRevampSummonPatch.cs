@@ -10,7 +10,11 @@ namespace CrossModCompat
     // then you can't send it away anymore and they can. So write down on it who summoned it.
     internal static class MagicRevampSummonPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("MagicRevamp.Summons");
+        internal static readonly PatchGroup<AccessTools.FieldRef<Tameable, ZNetView>> Group =
+            new PatchGroup<AccessTools.FieldRef<Tameable, ZNetView>>(
+                "MagicRevamp.Summons",
+                applied: "you can always send your own summons away, and nobody else can."
+            );
 
         internal static readonly int CasterKey = "CrossModCompat_Caster".GetStableHashCode();
 
@@ -25,11 +29,6 @@ namespace CrossModCompat
             nameof(IsMine)
         );
 
-        internal sealed class Members
-        {
-            internal required AccessTools.FieldRef<Tameable, ZNetView> View { get; init; }
-        }
-
         internal static void Prepare(Assembly? magic)
         {
             if (Group.Installed)
@@ -41,12 +40,9 @@ namespace CrossModCompat
             Guard.Build(magic, ExpectedBuilds.MagicRevamp);
             Guard.Build(typeof(Player).Assembly, ExpectedBuilds.ValheimClient);
 
-            Group.State = new Members
-            {
-                View = AccessTools.FieldRefAccess<Tameable, ZNetView>(
-                    Guard.Field(typeof(Tameable), "m_nview", typeof(ZNetView))
-                ),
-            };
+            Group.State = AccessTools.FieldRefAccess<Tameable, ZNetView>(
+                Guard.Field(typeof(Tameable), "m_nview", typeof(ZNetView))
+            );
 
             // At the summon limit it can be gone right after this
             Group.Prefix(Guard.Method(typeof(Tameable), "Command", typeof(void), typeof(Humanoid), typeof(bool)), Sign);
@@ -73,9 +69,6 @@ namespace CrossModCompat
             );
         }
 
-        internal static void Verify() =>
-            Group.Confirm("you can always send your own summons away, and nobody else can.");
-
         private static IEnumerable<CodeInstruction> Rewrite(
             IEnumerable<CodeInstruction> instructions,
             MethodBase __originalMethod
@@ -100,10 +93,14 @@ namespace CrossModCompat
         private static void Sign(Tameable __instance, Humanoid user)
         {
             Player me = Player.m_localPlayer;
-            if (!Group.Active(out Members? m) || user != me || !__instance.name.StartsWith("BMR_"))
+            if (
+                !Group.Active(out AccessTools.FieldRef<Tameable, ZNetView>? view)
+                || user != me
+                || !__instance.name.StartsWith("BMR_")
+            )
                 return;
 
-            ZDO zdo = m.View(__instance).GetZDO();
+            ZDO zdo = view(__instance).GetZDO();
             if (zdo.m_uid.UserID == ZDOMan.GetSessionID() && zdo.GetLong(CasterKey) == 0)
                 zdo.Set(CasterKey, me.GetPlayerID());
         }

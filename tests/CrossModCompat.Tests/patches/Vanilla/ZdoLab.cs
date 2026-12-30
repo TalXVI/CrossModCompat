@@ -8,6 +8,9 @@ using UnityEngine;
 internal sealed class ZdoLab(string fixture) : IDisposable
 {
     internal static readonly List<long> ToldToDrop = [];
+
+    // What the game looked at to see if it's a portal, and where it was by then
+    internal static readonly List<(ZDO What, Vector3 Where)> Listed = [];
     private static readonly int itemsVersion = "itemsVersion".GetStableHashCode();
     private static readonly MethodInfo receive = AccessTools.Method(typeof(ZDOMan), "RPC_ZDOData");
 
@@ -131,6 +134,12 @@ internal sealed class ZdoLab(string fixture) : IDisposable
         if (methodName == "DestroyZDO")
             ToldToDrop.Add(targetPeerID);
 
+        return false;
+    }
+
+    internal static bool List(ZDO zdo)
+    {
+        Listed.Add((zdo, zdo.GetPosition()));
         return false;
     }
 

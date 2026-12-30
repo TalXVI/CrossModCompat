@@ -275,8 +275,7 @@ public sealed class FarLandsRenderingTests
             floats[piece][Shader.PropertyToID("_Cutoff")] = 0.4f;
             floats[piece][Shader.PropertyToID("_Glossiness")] = 0.2f;
             floats[piece][Shader.PropertyToID("_AddSnow")] = 1f;
-            shaderFixture.lab.replacements.Add(piece, copy);
-            AccessTools.DeclaredMethod(shaderFixture.lab.replacer, "TryCreate").Invoke(null, [piece, null]);
+            shaderFixture.lab.sources.Add(copy, piece);
             materials[shaderFixture.lab.renderer] = [copy, shaderFixture.plantCopy];
             Type looks = shaderFixture.lab.far.GetType("FarLands.GameLooks", true)!;
 
@@ -297,7 +296,7 @@ public sealed class FarLandsRenderingTests
             AccessTools.Field(converter, "_loaded").SetValue(farMaterials, true);
             AccessTools.Field(converter, "_shader").SetValue(farMaterials, farShader);
             MethodInfo of = AccessTools.DeclaredMethod(converter, "Of");
-            Material converted = ((ValueTuple<Material, int>)of.Invoke(farMaterials, [copy])).Item1;
+            Material converted = ((ValueTuple<Material, int>)of.Invoke(farMaterials, [read[0]])).Item1;
             Assert.That(
                 !ReferenceEquals(converted, copy)
                     && ReferenceEquals(shaders[converted], farShader)
@@ -393,6 +392,7 @@ public sealed class FarLandsRenderingTests
         var errors = new List<string>();
         using var log = LogScope.Capture(error: errors.Add);
         using var lab = new FarLandsLab(farAssembly, vpoAssembly);
+        lab.Install();
         Assert.That(FarLandsRenderingPatch.Group.Enabled, Is.True, string.Join("\n", errors));
         action(lab);
     }
@@ -401,7 +401,6 @@ public sealed class FarLandsRenderingTests
         WithLab(lab =>
         {
             var shaderFixture = new ShaderFixture(lab);
-            shaderFixture.Activate();
             action(shaderFixture);
         });
 
@@ -665,9 +664,8 @@ public sealed class FarLandsRenderingTests
         internal readonly Type batchedType;
         internal readonly Type instanceType;
         internal readonly Type patchType;
-        internal readonly Type replacer;
-        internal readonly Dictionary<Material, Material> replacements;
-        internal readonly Dictionary<Material, Material> savedReplacements;
+        internal readonly Dictionary<Material, Material> sources;
+        internal readonly Dictionary<Material, Material> savedSources;
         internal readonly object? savedEnabled;
         internal readonly Harmony fixture;
         internal readonly MeshRenderer renderer;
@@ -700,15 +698,45 @@ public sealed class FarLandsRenderingTests
                 "ValheimPerformanceOptimizations.Patches.IndirectRendering.IndirectRendererPatches",
                 true
             )!;
-            replacer = vpo.GetType(
+
+            Type replacer = vpo.GetType(
                 "ValheimPerformanceOptimizations.Patches.IndirectRendering.PieceMaterialReplacer",
                 true
             )!;
-            replacements =
-                (Dictionary<Material, Material>)AccessTools.Field(replacer, "ReplacementByMaterial").GetValue(null);
-            savedReplacements = new Dictionary<Material, Material>(replacements);
+
+            sources =
+                (Dictionary<Material, Material>)AccessTools.Field(replacer, "VanillaByReplacement").GetValue(null);
+            savedSources = new Dictionary<Material, Material>(sources);
             savedEnabled = AccessTools.Field(patchType, "<Enabled>k__BackingField").GetValue(null);
             fixture = new Harmony("CrossModCompat.Tests.FarLandsRendering");
+            renderer = fakes.Fake<MeshRenderer>();
+            instance = (Behaviour)fakes.Fake(instanceType);
+            batch = (Component)fakes.Fake(batchedType);
+            var instances = Array.CreateInstance(instanceType, 1);
+            instances.SetValue(instance, 0);
+            AccessTools.Field(batchedType, "instances").SetValue(batch, instances);
+            AccessTools.Field(batchedType, "toggledRenderers").SetValue(batch, new[] { renderer });
+            companions[renderer] = instance;
+            companions[instance] = renderer;
+            parents[renderer] = batch;
+            parents[instance] = batch;
+            hidden[renderer] = false;
+            native[renderer] = true;
+            active[instance] = false;
+            active[(Behaviour)batch] = true;
+            hider = FormatterServices.GetUninitializedObject(hiderType);
+            AccessTools.Field(hiderType, "_clock").SetValue(hider, new System.Diagnostics.Stopwatch());
+            AccessTools.Field(hiderType, "_budget").SetValue(hider, double.PositiveInfinity);
+            zone = Activator.CreateInstance(zoneType, true)!;
+            hide = AccessTools.DeclaredMethod(hiderType, "SwitchOff");
+            restore = AccessTools.DeclaredMethod(hiderType, "RestoreSome");
+            resume = AccessTools.DeclaredMethod(batchedType, "ResumeIndirectRendering");
+            unity = AccessTools.DeclaredMethod(batchedType, "FallbackToUnityRendering");
+        }
+
+        // Prepare throws on a new FarLands or VPO build. In the constructor nothing would ever unpatch these.
+        internal void Install()
+        {
             Prefix(AccessTools.PropertyGetter(typeof(Object), "name"), nameof(NameOf));
             Prefix(AccessTools.PropertySetter(typeof(Object), "name"), nameof(SetName));
             Prefix(AccessTools.PropertyGetter(typeof(Material), "shader"), nameof(ShaderOf));
@@ -775,29 +803,6 @@ public sealed class FarLandsRenderingTests
             AccessTools
                 .Field(patchType, "<Enabled>k__BackingField")
                 .SetValue(null, config.Bind("fixture", "enabled", true));
-            renderer = fakes.Fake<MeshRenderer>();
-            instance = (Behaviour)fakes.Fake(instanceType);
-            batch = (Component)fakes.Fake(batchedType);
-            var instances = Array.CreateInstance(instanceType, 1);
-            instances.SetValue(instance, 0);
-            AccessTools.Field(batchedType, "instances").SetValue(batch, instances);
-            AccessTools.Field(batchedType, "toggledRenderers").SetValue(batch, new[] { renderer });
-            companions[renderer] = instance;
-            companions[instance] = renderer;
-            parents[renderer] = batch;
-            parents[instance] = batch;
-            hidden[renderer] = false;
-            native[renderer] = true;
-            active[instance] = false;
-            active[(Behaviour)batch] = true;
-            hider = FormatterServices.GetUninitializedObject(hiderType);
-            AccessTools.Field(hiderType, "_clock").SetValue(hider, new System.Diagnostics.Stopwatch());
-            AccessTools.Field(hiderType, "_budget").SetValue(hider, double.PositiveInfinity);
-            zone = Activator.CreateInstance(zoneType, true)!;
-            hide = AccessTools.DeclaredMethod(hiderType, "SwitchOff");
-            restore = AccessTools.DeclaredMethod(hiderType, "RestoreSome");
-            resume = AccessTools.DeclaredMethod(batchedType, "ResumeIndirectRendering");
-            unity = AccessTools.DeclaredMethod(batchedType, "FallbackToUnityRendering");
         }
 
         internal void Prefix(MethodBase target, string method) =>
@@ -810,10 +815,10 @@ public sealed class FarLandsRenderingTests
         {
             FarLandsRenderingPatch.Group.Reset();
             fixture.UnpatchSelf();
-            replacements.Clear();
+            sources.Clear();
 
-            foreach (KeyValuePair<Material, Material> item in savedReplacements)
-                replacements.Add(item.Key, item.Value);
+            foreach (KeyValuePair<Material, Material> item in savedSources)
+                sources.Add(item.Key, item.Value);
 
             AccessTools.Field(patchType, "<Enabled>k__BackingField").SetValue(null, savedEnabled);
             names.Clear();
@@ -854,15 +859,8 @@ public sealed class FarLandsRenderingTests
             rockCopy = Material(vpoRock);
             plant = Material(vanillaPlant);
             plantCopy = Material(vpoPlant);
-            lab.replacements.Add(rock, rockCopy);
-            lab.replacements.Add(plant, plantCopy);
-            lab.Prefix(AccessTools.DeclaredMethod(lab.replacer, "IsCompatible"), nameof(Compatible));
-        }
-
-        internal void Activate()
-        {
-            foreach (Material source in new[] { rock, plant })
-                AccessTools.DeclaredMethod(lab.replacer, "TryCreate").Invoke(null, [source, null]);
+            lab.sources.Add(rockCopy, rock);
+            lab.sources.Add(plantCopy, plant);
         }
     }
 }

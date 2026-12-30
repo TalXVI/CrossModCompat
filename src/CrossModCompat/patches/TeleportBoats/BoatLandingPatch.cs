@@ -13,7 +13,10 @@ namespace CrossModCompat
     // After a few minutes boats fall from the sky or end up on the beach, and later there's no water to be found at all.
     internal static class BoatLandingPatch
     {
-        internal static readonly PatchGroup Group = new PatchGroup("TeleportBoats.Landing");
+        internal static readonly PatchGroup Group = new PatchGroup(
+            "TeleportBoats.Landing",
+            applied: "boats that come through a portal with you land on the water."
+        );
 
         private static readonly MethodInfo surface = Guard.Method(
             typeof(WaterVolume),
@@ -50,8 +53,6 @@ namespace CrossModCompat
                 Rewrite
             );
         }
-
-        internal static void Verify() => Group.Confirm("boats that come through a portal with you land on the water.");
 
         private static IEnumerable<CodeInstruction> Rewrite(
             IEnumerable<CodeInstruction> instructions,

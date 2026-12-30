@@ -97,9 +97,7 @@ namespace CrossModCompat
                                 Is(OpCodes.Ldc_I4_1),
                                 c => c.StoresField(teleported),
                                 Is(OpCodes.Ret)
-                            )
-                            && code.Skip(i).Take(11).All(Plain)
-                            && Sequence(code, i + 11, NoBlocks)
+                            ) && code.Skip(i).Take(11).All(Plain)
                     );
 
                     if (

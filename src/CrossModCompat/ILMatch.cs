@@ -77,11 +77,7 @@ namespace CrossModCompat
 
         internal static bool Locals(MethodBase method, int count, params (int Index, Type Type)[] expected)
         {
-            MethodBody? body = method.GetMethodBody();
-            if (body == null)
-                return false;
-
-            IList<LocalVariableInfo> locals = body.LocalVariables;
+            IList<LocalVariableInfo> locals = method.GetMethodBody().LocalVariables;
             return locals.Count == count && expected.All(local => locals[local.Index].LocalType == local.Type);
         }
 
@@ -106,6 +102,8 @@ namespace CrossModCompat
 
         internal static Func<CodeInstruction, bool> Calls(MethodInfo method) => code => code.Calls(method);
 
+        internal static CodeInstruction Load(int local) => new CodeInstruction(OpCodes.Ldloc_S, (byte)local);
+
         internal static Func<CodeInstruction, bool> IsLoad(int index)
         {
             return code =>
@@ -113,12 +111,10 @@ namespace CrossModCompat
                 || ((code.opcode == OpCodes.Ldloc || code.opcode == OpCodes.Ldloc_S) && Local(code) == index);
         }
 
-        internal static Func<CodeInstruction, bool> IsStore(int index)
-        {
-            return code =>
-                (index < shortStores.Length && code.opcode == shortStores[index])
-                || ((code.opcode == OpCodes.Stloc || code.opcode == OpCodes.Stloc_S) && Local(code) == index);
-        }
+        internal static Func<CodeInstruction, bool> IsStore(int index) => code => StoredIn(code) == index;
+
+        internal static Func<CodeInstruction, bool> IsAddress(int index) =>
+            code => (code.opcode == OpCodes.Ldloca || code.opcode == OpCodes.Ldloca_S) && Local(code) == index;
 
         // -1 if it's not a store
         internal static int StoredIn(CodeInstruction code)

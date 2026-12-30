@@ -56,18 +56,12 @@ namespace CrossModCompat
             };
 
             Group.Await();
-
-            if (TryRepair())
-                Group.Confirm(Applied);
         }
-
-        private const string Applied =
-            "decorative ship construction no longer reshapes terrain, and its supports collide.";
 
         // OdinShip's Awake (or StartupAccelerator) might register the prefab after our Awake
         internal static void Verify() =>
             Group.Confirm(
-                Applied,
+                "decorative ship construction no longer reshapes terrain, and its supports collide.",
                 () =>
                 {
                     if (!TryRepair())

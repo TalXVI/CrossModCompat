@@ -106,9 +106,10 @@ namespace CrossModCompat
                 ? BetterMapAccess.Pins(map).Where(BetterMapPersistencePatch.AutomaticPortal).ToList()
                 : BetterMapAccess.Pins(map);
 
-        // BetterMap refuses to delete a portal pin unless it finds a discovery record for it first.
-        // The funny thing? SHARED AUTO-PINS DONT EVEN FUCKING HAVE ONE!!! >:(
-        // So we seed a fake one right before Destroyed runs so it actually cleans up...
+        // BetterMap's PortalPins.Destroyed refuses to delete a portal pin unless PinRecord.Remove finds a discovery
+        // record for it first. The funny thing? SHARED AUTO-PINS DONT EVEN FUCKING HAVE ONE!!! >:(
+        // BetterMap's own cleanup just bails out and leaves dead pins behind forever, so we seed a fake discovery
+        // record milliseconds before Destroyed runs just to trick BetterMap into cleaning up its own mess.
         private static void BeforeDestruction(ZDO zdo)
         {
             Minimap map = Minimap.instance;
@@ -133,14 +134,14 @@ namespace CrossModCompat
 
         private static void Refresh(ZDO zdo, Vector3 origin, float rangeSqr)
         {
-            Minimap map = Minimap.instance;
-            if (!Group.Active(out Members? m) || map == null || zdo == null || !m.Api.AutoPinPortals)
+            if (!Group.Active(out Members? m) || !m.Api.AutoPinPortals)
                 return;
 
             Vector3 position = zdo.GetPosition();
             if ((position - origin).sqrMagnitude > rangeSqr)
                 return;
 
+            Minimap map = Minimap.instance;
             string current = m.Label(m.Tag(zdo));
             foreach (Minimap.PinData pin in BetterMapAccess.Pins(map))
             {

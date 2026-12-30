@@ -8,7 +8,10 @@ namespace CrossModCompat
     // so you swing your hoe and nothing happens. Have the server pass it on to somebody who's still there.
     internal static class GroundDeliveryPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("Terrain.Delivery");
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
+            "Terrain.Delivery",
+            applied: "digging and leveling still works right after another player leaves."
+        );
 
         private static readonly int change = "RPC_ApplyOperation".GetStableHashCode();
 
@@ -36,9 +39,6 @@ namespace CrossModCompat
             Group.Prefix(send, PassOn);
             Group.Prefix(handle, SendAway);
         }
-
-        internal static void Verify() =>
-            Group.Confirm("digging and leveling still works right after another player leaves.");
 
         private static MethodInfo Routing(string name) =>
             Guard.Method(typeof(ZRoutedRpc), name, typeof(void), typeof(ZRoutedRpc.RoutedRPCData));

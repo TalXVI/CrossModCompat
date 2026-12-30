@@ -118,45 +118,6 @@ public sealed class TabAudioTests
         }
     }
 
-    [Test]
-    [ClientOnly]
-    public void RejectsDuplicateVcpClickHooksWithoutRemovingThem()
-    {
-        if (communityPatch == null || vcpGroup == null)
-            Assert.Ignore("ValheimCommunityPatch.dll is not installed in PROFILE_PATH.");
-
-        const string owner = "MidnightsFX.ValheimCommunityPatch";
-        MethodInfo hook = AccessTools.Method(vcpGroup, "PlaySfxPrefix");
-        var errors = new List<string>();
-
-        try
-        {
-            using var _ = LogScope.Capture(error: errors.Add);
-            var harmony = new Harmony(owner);
-            harmony.Patch(play, prefix: new HarmonyMethod(hook));
-            harmony.Patch(play, prefix: new HarmonyMethod(hook));
-            TabAudioPatch.Prepare();
-            TabAudioPatch.Verify();
-            Assert.That(!TabAudioPatch.Group.Enabled, "ambiguous VCP hooks left the audio group enabled");
-            Assert.That(
-                errors.Count == 1 && errors[0].StartsWith("UI.TabAudio: NOT APPLIED"),
-                "missing rejection diagnostic"
-            );
-            Assert.That(
-                Harmony.GetPatchInfo(play)!.Prefixes.Count(p => p.owner == owner && p.PatchMethod == hook) == 2,
-                "rejection removed VCP hooks"
-            );
-            Assert.That(
-                !Harmony.GetAllPatchedMethods().Any(m => Harmony.GetPatchInfo(m)!.Owners.Contains(Ours)),
-                "rejection left CMC hooks installed"
-            );
-        }
-        finally
-        {
-            new Harmony(owner).UnpatchSelf();
-        }
-    }
-
     private static IEnumerable<CodeInstruction> Rewrite(IEnumerable<CodeInstruction> code) =>
         TabAudioPatch.Rewrite(code, play);
 
@@ -310,19 +271,17 @@ public sealed class TabAudioTests
 
     [Test]
     [ClientOnly]
-    public void FinalizerRestoresNestedScope()
+    public void FinalizerEndsTheScopeAndPassesTheErrorOn()
     {
         TabAudioPatch.Prepare();
         TabAudioPatch.Verify();
         InventoryGui gui = native.Fake<InventoryGui>();
         gui.m_tabCraft = native.Fake<UnityEngine.UI.Button>();
-        gui.m_tabUpgrade = native.Fake<UnityEngine.UI.Button>();
-        TabAudioPatch.BeginCraft(gui, out _);
-        TabAudioPatch.BeginUpgrade(gui, out TabAudioPatch.Scope? outer);
+        TabAudioPatch.BeginCraft(gui);
+        Assert.That(TabAudioPatch.scope, Is.Not.Null);
         var error = new InvalidOperationException("fixture");
-        Exception? result = TabAudioPatch.End(error, outer);
-        Assert.That(ReferenceEquals(result, error), "nested finalizer exception propagates");
-        Assert.That(ReferenceEquals(TabAudioPatch.scope, outer), "outer craft scope restored");
+        Assert.That(TabAudioPatch.End(error), Is.SameAs(error), "the exception got lost");
+        Assert.That(TabAudioPatch.scope, Is.Null, "the scope stays open after the tab");
     }
 
     private static bool Same(IList<CodeInstruction> a, IList<CodeInstruction> b) =>
@@ -363,9 +322,6 @@ public sealed class TabAudioTests
     private static void Cleanup()
     {
         new Harmony(Fixture).UnpatchSelf();
-
-        foreach (string field in new[] { "scope", "ticket" })
-            AccessTools.Field(typeof(TabAudioPatch), field).SetValue(null, null);
 
         TabAudioPatch.Group.Reset();
 

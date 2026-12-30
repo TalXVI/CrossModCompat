@@ -10,10 +10,7 @@ namespace CrossModCompat
 {
     internal static class MagicRevampCraftingPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
-            "MagicRevamp.Crafting",
-            clearState: Clear
-        );
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("MagicRevamp.Crafting");
 
         private static readonly MethodInfo capture = AccessTools.DeclaredMethod(
             typeof(MagicRevampCraftingPatch),
@@ -37,6 +34,7 @@ namespace CrossModCompat
             internal required MethodInfo Prefab { get; init; }
             internal required AddAt AddAt { get; init; }
             internal required Action<Inventory, bool, bool> Changed { get; init; }
+            internal required Func<Inventory, bool, Vector2i> FindEmptySlot { get; init; }
             internal required Func<Player, Inventory> SpellBook { get; init; }
         }
 
@@ -45,11 +43,16 @@ namespace CrossModCompat
         private sealed class Scope
         {
             internal Scope? Previous;
-            internal Inventory? Source;
-            internal Inventory? Destination;
-            internal string Name = "";
-            internal int Requested;
-            internal Dictionary<ItemDrop.ItemData, int>? Before;
+            internal Output? Output;
+        }
+
+        private sealed class Output
+        {
+            internal required Inventory Source { get; init; }
+            internal required Inventory Book { get; init; }
+            internal required string Name { get; init; }
+            internal required int Requested { get; init; }
+            internal required Dictionary<ItemDrop.ItemData, int> Before { get; init; }
         }
 
         internal static void Prepare(Assembly? magic, Assembly? backpacks)
@@ -133,6 +136,9 @@ namespace CrossModCompat
                 Prefab = prefab,
                 AddAt = addAt,
                 Changed = changed,
+                FindEmptySlot = AccessTools.MethodDelegate<Func<Inventory, bool, Vector2i>>(
+                    Guard.Method(typeof(Inventory), "FindEmptySlot", typeof(Vector2i), typeof(bool))
+                ),
                 SpellBook = AccessTools.MethodDelegate<Func<Player, Inventory>>(book),
             };
 
@@ -152,11 +158,6 @@ namespace CrossModCompat
                     Group.Prefix(m.MagicRevampAdd, Suppress);
                 }
             );
-
-        private static void Clear()
-        {
-            current = null;
-        }
 
         private static bool Suppress() => !Group.Enabled;
 
@@ -215,16 +216,18 @@ namespace CrossModCompat
             if (book == null || ReferenceEquals(book, inventory))
                 return;
 
-            scope.Source = inventory;
-            scope.Destination = book;
-            scope.Name = name;
-            scope.Requested = requested;
-            scope.Before = inventory.GetAllItems().ToDictionary(item => item, item => item.m_stack);
+            scope.Output = new Output
+            {
+                Source = inventory,
+                Book = book,
+                Name = name,
+                Requested = requested,
+                Before = inventory.GetAllItems().ToDictionary(item => item, item => item.m_stack),
+            };
         }
 
-        private static bool Scroll(Scope scope, ItemDrop.ItemData result) =>
-            result.m_shared.m_name.StartsWith(MagicRevampInventoryPatch.ScrollPrefix)
-            && scope.Destination?.HaveEmptySlot() == true;
+        private static bool Scroll(Output output, ItemDrop.ItemData result) =>
+            result.m_shared.m_name.StartsWith(MagicRevampInventoryPatch.ScrollPrefix) && output.Book.HaveEmptySlot();
 
         private static Exception? Finish(Exception? __exception, ItemDrop.ItemData? __result, Scope? __state)
         {
@@ -233,11 +236,11 @@ namespace CrossModCompat
                 if (
                     __exception == null
                     && Group.Enabled
-                    && __state?.Before != null
+                    && __state?.Output is { } output
                     && __result != null
-                    && Scroll(__state, __result)
+                    && Scroll(output, __result)
                 )
-                    Transfer(__state, __result);
+                    Transfer(output, __result);
             }
             finally
             {
@@ -248,19 +251,17 @@ namespace CrossModCompat
             return __exception;
         }
 
-        private static void Transfer(Scope scope, ItemDrop.ItemData result)
+        private static void Transfer(Output output, ItemDrop.ItemData result)
         {
             Members m = Group.State;
-
-            if (scope.Source is not { } source || scope.Destination is not { } book || scope.Before is not { } before)
-                return;
-
+            Inventory source = output.Source;
+            Dictionary<ItemDrop.ItemData, int> before = output.Before;
             List<ItemDrop.ItemData> after = source.GetAllItems();
             var afterSet = new HashSet<ItemDrop.ItemData>(after);
             if (before.Any(pair => !afterSet.Contains(pair.Key) || pair.Key.m_stack < pair.Value))
             {
                 CompatibilityInstaller.Error(
-                    $"{Group.Name}: inventory changed while adding {scope.Name}; spellbook transfer skipped."
+                    $"{Group.Name}: inventory changed while adding {output.Name}; spellbook transfer skipped."
                 );
                 return;
             }
@@ -278,10 +279,10 @@ namespace CrossModCompat
                 || pair.Item.m_worldLevel != result.m_worldLevel
                 || (ReferenceEquals(pair.Item, result) && pair.Count != result.m_stack);
 
-            if (credits.Exists(Ambiguous) || credits.Sum(pair => pair.Count) > scope.Requested)
+            if (credits.Exists(Ambiguous) || credits.Sum(pair => pair.Count) > output.Requested)
             {
                 CompatibilityInstaller.Error(
-                    $"{Group.Name}: output credits for {scope.Name} are ambiguous; spellbook transfer skipped."
+                    $"{Group.Name}: output credits for {output.Name} are ambiguous; spellbook transfer skipped."
                 );
                 return;
             }
@@ -294,7 +295,7 @@ namespace CrossModCompat
                         ReferenceEquals(pair.Item, result)
                     )
                 )
-                    TransferCredit(m, source, book, after, result, credit.Item, credit.Count, returnedCount);
+                    TransferCredit(m, source, output.Book, after, result, credit.Item, credit.Count, returnedCount);
             }
             catch (Exception exception)
             {
@@ -302,16 +303,6 @@ namespace CrossModCompat
                     $"{Group.Name}: spell output transfer interrupted; inspect the inventory and error. {exception}"
                 );
             }
-        }
-
-        private static Vector2i EmptySlot(Inventory inventory)
-        {
-            for (int y = 0; y < inventory.GetHeight(); y++)
-            for (int x = 0; x < inventory.GetWidth(); x++)
-                if (inventory.GetItemAt(x, y) == null)
-                    return new Vector2i(x, y);
-
-            return new Vector2i(-1, -1);
         }
 
         private static void TransferCredit(
@@ -387,7 +378,7 @@ namespace CrossModCompat
             int remaining
         )
         {
-            Vector2i empty = EmptySlot(book);
+            Vector2i empty = m.FindEmptySlot(book, true);
             if (remaining <= 0 || empty.x < 0)
                 return;
 
@@ -402,11 +393,7 @@ namespace CrossModCompat
 
         private static bool SameStored(ItemDrop.ItemData left, ItemDrop.ItemData right)
         {
-            bool identity =
-                left.IsSameType(right)
-                && left.m_quality == right.m_quality
-                && left.m_variant == right.m_variant
-                && left.m_durability.Equals(right.m_durability);
+            bool identity = left.m_variant == right.m_variant && left.m_durability.Equals(right.m_durability);
 
             bool state =
                 left.m_pickedUp == right.m_pickedUp

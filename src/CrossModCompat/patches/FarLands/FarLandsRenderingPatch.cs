@@ -12,7 +12,7 @@ namespace CrossModCompat
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
             "FarLands.Rendering",
-            clearState: Clear
+            clearState: RestoreSuspended
         );
 
         private static readonly MethodInfo visibility = AccessTools.DeclaredMethod(
@@ -24,8 +24,6 @@ namespace CrossModCompat
             typeof(FarLandsRenderingPatch),
             nameof(CanRestore)
         );
-
-        private static readonly Dictionary<Material, Material> sources = [];
 
         // VPO can queue a piece and add its IndirectInstance after FarLands has already hidden it.
         private static readonly HashSet<Renderer> hiddenRenderers = [];
@@ -39,6 +37,7 @@ namespace CrossModCompat
             internal required Action<GameObject> AssignLods { get; init; }
             internal required MethodInfo ForceOff { get; init; }
             internal required MethodInfo NotEqual { get; init; }
+            internal required Dictionary<Material, Material> Sources { get; init; }
         }
 
         internal static void Prepare(Assembly? farlands, Assembly? vpo)
@@ -112,20 +111,15 @@ namespace CrossModCompat
                     typeof(UnityEngine.Object),
                     typeof(UnityEngine.Object)
                 ),
+                Sources = AccessTools.StaticFieldRefAccess<Dictionary<Material, Material>>(
+                    Guard.Field(replacer, "VanillaByReplacement", typeof(Dictionary<Material, Material>), true)
+                )(),
             };
-
-            Dictionary<Material, Material> replacements = AccessTools.StaticFieldRefAccess<
-                Dictionary<Material, Material>
-            >(Guard.Field(replacer, "ReplacementByMaterial", typeof(Dictionary<Material, Material>), true))();
-
-            foreach (KeyValuePair<Material, Material> pair in replacements)
-                sources.Add(pair.Value, pair.Key);
 
             Type hider = Guard.Type(farlands, "FarLands.PieceHider");
             Type zone = Guard.Type(farlands, "FarLands.PieceHider+Zone");
             Group.Transpiler(Guard.Method(hider, "SwitchOff", typeof(void), typeof(Renderer), zone), RewriteHide);
             Group.Transpiler(Guard.Method(hider, "RestoreSome", typeof(bool), zone), RewriteRestore);
-            Group.Postfix(Guard.Method(hider, "RestoreAll", typeof(void)), RestoreSuspended);
             Group.Postfix(Guard.Method(batched, "ResumeIndirectRendering", typeof(void)), SuspendHidden);
             Group.Postfix(
                 Guard.Method(
@@ -138,10 +132,6 @@ namespace CrossModCompat
                 RefreshLods
             );
             Group.Postfix(
-                Guard.Method(replacer, "TryCreate", typeof(bool), typeof(Material), typeof(Material).MakeByRefType()),
-                CopySource
-            );
-            Group.Postfix(
                 Guard.Method(
                     Guard.Type(farlands, "FarLands.GameLooks"),
                     "Materials",
@@ -151,15 +141,6 @@ namespace CrossModCompat
                     typeof(bool)
                 ),
                 SourceMaterials
-            );
-            Group.Prefix(
-                Guard.Method(
-                    Guard.Type(farlands, "FarLands.FarPieceMaterials"),
-                    "Of",
-                    typeof(ValueTuple<Material, int>),
-                    typeof(Material)
-                ),
-                SourceMaterial
             );
             Group.Prefix(
                 Guard.Method(
@@ -205,12 +186,6 @@ namespace CrossModCompat
 
         internal static void Verify() =>
             Group.Confirm("FarLands visibility, LOD ranges and source materials follow VPO.");
-
-        private static void Clear()
-        {
-            RestoreSuspended();
-            sources.Clear();
-        }
 
         internal static IEnumerable<CodeInstruction> RewriteHide(
             IEnumerable<CodeInstruction> instructions,
@@ -354,22 +329,15 @@ namespace CrossModCompat
             }
         }
 
-        private static void CopySource(Material source, Material replacement, bool __result)
-        {
-            if (Group.Enabled && __result && !ReferenceEquals(source, replacement))
-                sources[replacement] = source;
-        }
-
         private static Material? Source(Material? material) =>
-            Group.Enabled && material != null && sources.TryGetValue(material, out Material source) ? source : material;
+            Group.Active(out Members? m) && material != null && m.Sources.TryGetValue(material, out Material source)
+                ? source
+                : material;
 
         private static void SourceMaterial(ref Material? __0) => __0 = Source(__0);
 
         private static void SourceMaterials(ref Material?[] __result)
         {
-            if (!Group.Enabled)
-                return;
-
             Material?[]? mapped = null;
             for (int i = 0; i < __result.Length; i++)
             {

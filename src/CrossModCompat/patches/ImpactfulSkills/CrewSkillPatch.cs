@@ -16,11 +16,12 @@ namespace CrossModCompat
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
             "ImpactfulSkills.Crew",
-            clearState: End
+            clearState: End,
+            applied: "everybody's Voyager skill counts on a boat, and the one steering gets the main bonus."
         );
 
-        internal static readonly int LevelKey = "CrossModCompat_VoyagerLevel".GetStableHashCode();
-        internal static readonly int FactorKey = "CrossModCompat_VoyagerFactor".GetStableHashCode();
+        private static readonly int LevelKey = "CrossModCompat_VoyagerLevel".GetStableHashCode();
+        private static readonly int FactorKey = "CrossModCompat_VoyagerFactor".GetStableHashCode();
 
         private static readonly MethodInfo getLevel = Guard.Method(
             typeof(Character),
@@ -123,9 +124,6 @@ namespace CrossModCompat
             );
         }
 
-        internal static void Verify() =>
-            Group.Confirm("everybody's Voyager skill counts on a boat, and the one steering gets the main bonus.");
-
         private static IEnumerable<CodeInstruction> RewriteSailing(
             IEnumerable<CodeInstruction> instructions,
             MethodBase __originalMethod
@@ -136,18 +134,13 @@ namespace CrossModCompat
                 "ImpactfulSkills' sailing speed changed",
                 code =>
                 {
-                    int calls = 0;
-                    foreach (CodeInstruction instruction in code)
-                    {
-                        if (getFactor == null || !instruction.Calls(getFactor))
-                            continue;
-
-                        Redirect(instruction, factor);
-                        calls++;
-                    }
-
                     // One for you, one for the rest of the crew
-                    return calls == 2;
+                    List<CodeInstruction> calls = code.FindAll(call => call.Calls(getFactor));
+                    if (calls.Count != 2)
+                        return false;
+
+                    calls.ForEach(call => Redirect(call, factor));
+                    return true;
                 }
             );
 
@@ -220,16 +213,10 @@ namespace CrossModCompat
 
         private static float Level(Character character, Skills.SkillType skill)
         {
-            if (!Group.Active(out Members? m))
+            if (helmsman == null || helmsman == character || !Group.Active(out Members? m))
                 return character.GetSkillLevel(skill);
 
-            Character? counted = Counted(character);
-            if (counted == null)
-                return 0f;
-
-            return counted == Player.m_localPlayer
-                ? counted.GetSkillLevel(skill)
-                : Record(m, counted)?.GetFloat(LevelKey) ?? 0f;
+            return Record(m, helmsman)?.GetFloat(LevelKey) ?? 0f;
         }
 
         private static float Factor(Character character, Skills.SkillType skill, ConfigEntry<bool> pastLevel100)
@@ -252,7 +239,8 @@ namespace CrossModCompat
         private static Character? Counted(Character character)
         {
             Player me = Player.m_localPlayer;
-            if (helmsman == null || helmsman == me)
+
+            if (helmsman == null)
                 return character;
 
             if (character == me)

@@ -269,9 +269,6 @@ namespace CrossModCompat
             Action<ResourceStack<TItem, TSource>, int> restore
         )
         {
-            if (State != ReservationState.Planned)
-                return false;
-
             // Bail before saving anything if a stack came up short
             var counted = new List<Saved>();
             foreach (IGrouping<TItem, Allocation<TItem, TSource>> group in plan.Allocations.GroupBy(a => a.Stack.Id))
@@ -307,16 +304,7 @@ namespace CrossModCompat
             }
         }
 
-        public void Complete(bool outputCreated, Action<ResourceStack<TItem, TSource>, int> restore)
-        {
-            if (State != ReservationState.Reserved)
-                return;
-
-            if (outputCreated)
-                State = ReservationState.Committed;
-            else
-                Rollback(restore);
-        }
+        public void Commit() => State = ReservationState.Committed;
 
         public void Rollback(Action<ResourceStack<TItem, TSource>, int> restore)
         {
@@ -331,7 +319,6 @@ namespace CrossModCompat
             foreach (Saved saved in order)
                 restore(saved.Stack, saved.Count);
 
-            before.Clear();
             State = ReservationState.RolledBack;
         }
 

@@ -11,10 +11,13 @@ namespace CrossModCompat
     // For the rest ValheimCommunityPatch goes by the prefab, so you come home to wolves inside your base.
     internal static class UnloadedBasePatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("VCP.UnloadedBases");
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
+            "VCP.UnloadedBases",
+            applied: "workbench upgrades keep creatures out of bases that aren't loaded yet."
+        );
 
         private static readonly Dictionary<int, Station> stations = [];
-        private static readonly Dictionary<int, Upgrade> upgrades = [];
+        private static readonly Dictionary<int, (StationExtension Prefab, string Name)> upgrades = [];
         private static readonly List<ZDO> bases = [];
         private static readonly List<ZDO> extras = [];
         private static readonly HashSet<string> counted = [];
@@ -35,14 +38,6 @@ namespace CrossModCompat
         {
             internal required CraftingStation Prefab { get; init; }
             internal int Upgrades { get; set; }
-        }
-
-        private sealed class Upgrade
-        {
-            internal required string Station { get; init; }
-            internal required string Name { get; init; }
-            internal required float Reach { get; init; }
-            internal required bool Stacks { get; init; }
         }
 
         internal static void Prepare(Assembly? vcp, Assembly? tweaks)
@@ -74,8 +69,6 @@ namespace CrossModCompat
                 UpgradeReach = Setting(tweaks, "WorkbenchAttachmentRange"),
             };
 
-            read = null;
-
             Group.Postfix(
                 Guard.Method(
                     Guard.Type(vcp, "ValheimCommunityPatch.Patches.Correctness.SpawnInsideBasePatch"),
@@ -86,9 +79,6 @@ namespace CrossModCompat
                 CountUpgrades
             );
         }
-
-        internal static void Verify() =>
-            Group.Confirm("workbench upgrades keep creatures out of bases that aren't loaded yet.");
 
         private static AccessTools.FieldRef<ConfigEntry<int>>? Setting(Assembly? tweaks, string name) =>
             tweaks == null
@@ -146,7 +136,7 @@ namespace CrossModCompat
         private static int UpgradesNear(Members m, Station station, Vector3 position)
         {
             float farthest = 0f;
-            foreach (Upgrade upgrade in upgrades.Values)
+            foreach ((StationExtension upgrade, _) in upgrades.Values)
                 farthest = Mathf.Max(farthest, Reach(m, upgrade));
 
             Find(extras, position, farthest);
@@ -156,10 +146,10 @@ namespace CrossModCompat
             foreach (ZDO zdo in extras)
             {
                 if (
-                    upgrades.TryGetValue(zdo.GetPrefab(), out Upgrade upgrade)
-                    && upgrade.Station == station.Prefab.m_name
-                    && Vector3.Distance(zdo.GetPosition(), position) < Reach(m, upgrade)
-                    && (counted.Add(upgrade.Name) || upgrade.Stacks)
+                    upgrades.TryGetValue(zdo.GetPrefab(), out (StationExtension Prefab, string Name) upgrade)
+                    && upgrade.Prefab.m_craftingStation.m_name == station.Prefab.m_name
+                    && Vector3.Distance(zdo.GetPosition(), position) < Reach(m, upgrade.Prefab)
+                    && (counted.Add(upgrade.Name) || upgrade.Prefab.m_stack)
                 )
                     count++;
             }
@@ -167,7 +157,8 @@ namespace CrossModCompat
             return count;
         }
 
-        private static float Reach(Members m, Upgrade upgrade) => m.UpgradeReach?.Invoke().Value ?? upgrade.Reach;
+        private static float Reach(Members m, StationExtension upgrade) =>
+            m.UpgradeReach?.Invoke().Value ?? upgrade.m_maxStationDistance;
 
         private static void Find(List<ZDO> found, Vector3 point, float reach)
         {
@@ -211,17 +202,13 @@ namespace CrossModCompat
                     && upgrade.m_craftingStation != null
                     && prefab.Value.GetComponent(typeof(Piece)) is Piece piece
                 )
-                    upgrades[prefab.Key] = new Upgrade
-                    {
-                        Station = upgrade.m_craftingStation.m_name,
-                        Name = piece.m_name,
-                        Reach = upgrade.m_maxStationDistance,
-                        Stacks = upgrade.m_stack,
-                    };
+                    upgrades[prefab.Key] = (upgrade, piece.m_name);
             }
 
             foreach (Station station in stations.Values)
-                station.Upgrades = upgrades.Values.Count(upgrade => upgrade.Station == station.Prefab.m_name);
+                station.Upgrades = upgrades.Values.Count(upgrade =>
+                    upgrade.Prefab.m_craftingStation.m_name == station.Prefab.m_name
+                );
         }
     }
 }

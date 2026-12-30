@@ -77,7 +77,8 @@ namespace CrossModCompat
                 }
             );
 
-        // Useless dummy prefix that only exists to force Zen.ModLib to run before VPO
+        // Completely empty dummy prefix because HarmonyX still has no API to add an
+        // ordering edge between two third party mods without owning a patch yourself
         private static void Order() { }
     }
 }

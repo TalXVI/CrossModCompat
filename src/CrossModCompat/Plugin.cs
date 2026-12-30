@@ -68,9 +68,6 @@ namespace CrossModCompat
             Action<string> info = message => Logger.LogInfo(message);
             Action<string> warning = message => Logger.LogWarning(message);
             Action<string> error = message => Logger.LogError(message);
-            CompatibilityInstaller.Info = info;
-            CompatibilityInstaller.Warning = warning;
-            CompatibilityInstaller.Error = error;
 
             if (Chainloader.PluginInfos.ContainsKey(Mods.DeepNorthCompat))
             {

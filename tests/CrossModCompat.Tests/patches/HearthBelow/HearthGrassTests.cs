@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Runtime.Serialization;
 using CrossModCompat;
 using HarmonyLib;
@@ -67,7 +66,7 @@ public sealed class HearthGrassTests
         Parts("_baking");
         HearthGrassPatch.Group.Reset();
         HearthGrassPatch.Prepare(typeof(VoxelZone).Assembly);
-        HearthGrassPatch.Verify();
+        HearthGrassPatch.Group.Confirm();
         Assert.That(HearthGrassPatch.Group.Enabled, "the group did not install");
     }
 
@@ -103,18 +102,8 @@ public sealed class HearthGrassTests
 
     private bool Ready() => (bool)AccessTools.Method(typeof(ClutterSystem), "IsHeightmapReady").Invoke(grass, null);
 
-    private HashSet<Vector3Int> Parts(string name)
-    {
-        FieldInfo field = AccessTools.Field(typeof(VoxelZone), name);
-
-        if (field.GetValue(zone) is not HashSet<Vector3Int> parts)
-        {
-            parts = [];
-            field.SetValue(zone, parts);
-        }
-
-        return parts;
-    }
+    private HashSet<Vector3Int> Parts(string name) =>
+        AccessTools.FieldRefAccess<VoxelZone, HashSet<Vector3Int>>(zone, name) ??= [];
 
     private static Heightmap Map(Vector3 position)
     {

@@ -116,7 +116,7 @@ namespace CrossModCompat
             bool changed = pin.m_pos != value;
             pin.m_pos = value;
 
-            if (Group.Enabled && changed && Minimap.instance != null)
+            if (Group.Enabled && changed)
             {
                 BetterMapAccess.Redraw(Minimap.instance);
             }
@@ -129,7 +129,7 @@ namespace CrossModCompat
             bool changed = heading != value;
             heading = value;
 
-            if (Group.Enabled && changed && Minimap.instance != null)
+            if (Group.Enabled && changed)
             {
                 BetterMapAccess.Redraw(Minimap.instance);
             }

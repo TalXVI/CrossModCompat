@@ -11,11 +11,11 @@ namespace CrossModCompat
     // Hooks for one feature that either all stick or all roll back together.
     // Prepare registers them in Awake, then Confirm verifies them in Start once other mods are done.
     //
-    // Harmony records a patch BEFORE actually rebuilding the target,
-    // and startup optimizers can just skip the rebuild.
-    // So Add attaches Built (an ILManipulator, NOT a transpiler).
-    // Transpilers force HarmonyX to round-trip the whole method through CodeInstruction
-    // and choke to death on stuff like FarLands' TerrainCompData.Parse exception filter.
+    // HarmonyX records a patch in GetPatchInfo BEFORE actually rebuilding the target, and StartupAccelerator can
+    // skip the rebuild altogether and leave you thinking your hook is live. You can't even attach a no-op
+    // transpiler to catch that because HarmonyX 2.9's CodeInstruction pipeline chokes to death on completely
+    // valid CIL exception filters (catch ... when (...), like FarLands' TerrainCompData.Parse). So Add has to
+    // bolt Built onto every single target as a no-op ILManipulator.
     //
     // Also, HarmonyX reruns transpilers whenever anyone else patches the same method. If a rerun
     // stops matching, this group dies while its other hooks stay attached, so every hook has to check Enabled.
@@ -36,11 +36,9 @@ namespace CrossModCompat
         private readonly List<(MethodBase Target, MethodInfo Hook, HarmonyPatchType Kind)> hooks = [];
         private readonly List<(MethodBase Target, Patch Patch, HarmonyPatchType Kind)> removed = [];
 
-        // Starts false so a transpiler that never ran still fails Confirm
-        private readonly Dictionary<MethodBase, bool> rewrites = [];
-
-        // Lose doesn't log before Confirm, so stash the reason here
-        private readonly Dictionary<MethodBase, string> rejections = [];
+        // Null once the rewrite matched. Lose doesn't log before Confirm, so stash the reason here.
+        // Starts as "did not run" so a transpiler that never ran still fails Confirm
+        private readonly Dictionary<MethodBase, string?> rewrites = [];
         private readonly Dictionary<MethodBase, bool> builds = [];
 
         // Built is static and only gets MethodBase, so we map targets back to groups here
@@ -52,6 +50,7 @@ namespace CrossModCompat
         private readonly string retained;
         private readonly Action? clearState;
         private readonly PatchGroup? requires;
+        private readonly string? applied;
         private readonly List<PatchGroup> dependents = [];
         private Stage stage;
 
@@ -59,7 +58,8 @@ namespace CrossModCompat
             string name,
             string retained = OriginalRetained,
             Action? clearState = null,
-            PatchGroup? requires = null
+            PatchGroup? requires = null,
+            string? applied = null
         )
         {
             Name = name;
@@ -67,6 +67,7 @@ namespace CrossModCompat
             this.retained = retained;
             this.clearState = clearState;
             this.requires = requires;
+            this.applied = applied;
             requires?.dependents.Add(this);
         }
 
@@ -75,9 +76,6 @@ namespace CrossModCompat
         internal bool Pending => stage == Stage.Pending;
         internal bool Enabled => stage == Stage.Enabled;
         internal bool Installed => stage != Stage.Idle;
-
-        // Transpile might match again later, doesn't matter. Once it's lost, hooks stay off.
-        internal bool Lost => stage == Stage.Lost;
 
         internal void Inactive(string reason) => CompatibilityInstaller.Info($"{Name}: {reason}; inactive.");
 
@@ -148,7 +146,7 @@ namespace CrossModCompat
                 if (rewrites.ContainsKey(target))
                     throw new InvalidOperationException($"{Name} already rewrites {Guard.Name(target)}.");
 
-                rewrites[target] = false;
+                rewrites[target] = $"the rewrite of {Guard.Name(target)} did not run";
             }
 
             // Transpilers need Built too, because GetCurrentInstructions reruns them without actually rebuilding
@@ -193,7 +191,7 @@ namespace CrossModCompat
                 watchers.Remove(target);
         }
 
-        // ILManipulators only run during an actual rebuild, leave the IL untouched
+        // No-op ILManipulator that exists solely because HarmonyX lies in GetPatchInfo when a rebuild gets skipped
         private static void Built(MethodBase original)
         {
             if (watchers.TryGetValue(original, out List<PatchGroup> groups))
@@ -275,19 +273,16 @@ namespace CrossModCompat
             }
 
             if (rewrites.ContainsKey(target))
-                rewrites[target] = rejection == null;
+                rewrites[target] = rejection;
 
             if (rejection == null)
-            {
-                rejections.Remove(target);
                 return true;
-            }
 
-            rejections[target] = rejection;
             Lose(rejection);
             return false;
         }
 
+        // Transpile might match again later, doesn't matter. Once it's lost, hooks stay off.
         internal void Lose(string reason)
         {
             if (stage != Stage.Enabled)
@@ -304,6 +299,9 @@ namespace CrossModCompat
             foreach (PatchGroup dependent in dependents)
                 dependent.Lose($"{Name} is no longer applied");
         }
+
+        internal bool Confirm() =>
+            Confirm(applied ?? throw new InvalidOperationException($"{Name} doesn't say what it applies."));
 
         // check is for anything that has to wait for Start (like inspecting other mods' hooks)
         internal bool Confirm(string applied, Action? check = null)
@@ -346,15 +344,9 @@ namespace CrossModCompat
 
         private string? Failure()
         {
-            foreach (KeyValuePair<MethodBase, bool> rewrite in rewrites)
-            {
-                if (!rewrite.Value)
-                {
-                    return rejections.TryGetValue(rewrite.Key, out string reason)
-                        ? reason
-                        : $"the rewrite of {Guard.Name(rewrite.Key)} did not run";
-                }
-            }
+            string? rejection = rewrites.Values.FirstOrDefault(reason => reason != null);
+            if (rejection != null)
+                return rejection;
 
             foreach (KeyValuePair<MethodBase, bool> build in builds)
             {
@@ -371,17 +363,13 @@ namespace CrossModCompat
                     return $"{Guard.Name(hook)} is not registered exactly once on {Guard.Name(target)}";
             }
 
-            foreach (IGrouping<MethodBase, MethodBase> target in hooks.Select(h => h.Target).GroupBy(t => t))
-            {
-                if (Guard.All(Harmony.GetPatchInfo(target.Key)).Count(p => p.owner == Owner) != target.Count())
-                    return $"unexpected {Owner} registrations on {Guard.Name(target.Key)}";
-            }
-
             return null;
         }
 
-        // If another mod patched target before we patched its hook, Mono may have inlined that tiny hook into
-        // target's wrapper. Rebuilding target now re-JITs the wrapper after the hook has been marked no-inline.
+        // Mono blindly inlines non-virtual methods under 20 bytes into Harmony wrappers,
+        // and HarmonyX only marks a hook no-inline AFTER you patch it???
+        // Leaves every already JITted caller executing the stale inlined copy forever
+        // Force HarmonyX to rebuild the outer target so Mono stops running ghost code!
         internal void Rebuild(MethodBase target, string mod)
         {
             if (!Pending)
@@ -428,15 +416,15 @@ namespace CrossModCompat
             foreach (MethodBase target in builds.Keys)
                 Unwatch(target);
 
-            // Not UnpatchSelf, it strips each patch method from every owner, so it'd rip the other
-            // groups' Built off any target we share with them
+            // NEVER call HarmonyX's UnpatchSelf(). Whatever genius wrote it made UnpatchSelf strip each patch method
+            // across EVERY owner instead of just self, so rolling back one group rips every other group's shared
+            // Built manipulator right off shared targets. Truly world-class API design.
             var harmony = new Harmony(Owner);
             foreach (MethodBase target in hooks.Select(hook => hook.Target).Distinct())
                 harmony.Unpatch(target, HarmonyPatchType.All, Owner);
 
             hooks.Clear();
             rewrites.Clear();
-            rejections.Clear();
             threw.Clear();
             builds.Clear();
 
@@ -454,12 +442,11 @@ namespace CrossModCompat
         private void RestoreRemoved()
         {
             Exception? failure = null;
-            foreach ((MethodBase target, Patch patch, HarmonyPatchType kind) in removed.ToArray())
+            foreach ((MethodBase target, Patch patch, HarmonyPatchType kind) in removed)
             {
                 try
                 {
                     Guard.Restore(target, patch, kind);
-                    removed.Remove((target, patch, kind));
                 }
                 catch (Exception exception)
                 {
@@ -484,9 +471,10 @@ namespace CrossModCompat
             string name,
             string retained = OriginalRetained,
             Action? clearState = null,
-            PatchGroup? requires = null
+            PatchGroup? requires = null,
+            string? applied = null
         )
-            : base(name, retained, clearState, requires) { }
+            : base(name, retained, clearState, requires, applied) { }
 
         internal T State
         {

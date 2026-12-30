@@ -109,18 +109,13 @@ namespace CrossModCompat
             resolved.Known.Clear();
         }
 
-        internal static void Verify()
-        {
-            if (Group.Confirm("Valheim Visuals normal strength follows VPO material copies."))
-                added.Clear();
-        }
+        internal static void Verify() => Group.Confirm("Valheim Visuals normal strength follows VPO material copies.");
 
         private static void CopyBaseline(Material source, Material replacement, bool __result)
         {
             Members m = Group.State;
             if (
                 __result
-                && !ReferenceEquals(source, replacement)
                 && m.Originals.TryGetValue(source, out float baseline)
                 && !m.Originals.ContainsKey(replacement)
             )

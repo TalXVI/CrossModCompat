@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using BepInEx.Configuration;
 using HarmonyLib;
 
 namespace CrossModCompat
@@ -98,8 +97,7 @@ namespace CrossModCompat
 
         internal sealed class Members
         {
-            internal required AccessTools.FieldRef<ConfigEntry<bool>> AmountEnabled { get; init; }
-            internal required AccessTools.FieldRef<ConfigEntry<bool>> EquipmentEnabled { get; init; }
+            internal required Func<bool> QualityEnabled { get; init; }
             internal required CraftyAccess Crafty { get; init; }
             internal required Action<Inventory, bool, bool> InventoryChanged { get; init; }
             internal required AccessTools.FieldRef<Container, ZNetView> ChestView { get; init; }
@@ -123,16 +121,6 @@ namespace CrossModCompat
                 Guard.Build(aaa, ExpectedBuilds.AaaCrafting);
 
             CraftRequest.Resolve();
-            Type config = Guard.Type(impact, "ImpactfulSkills.ValConfig");
-
-            AccessTools.FieldRef<ConfigEntry<bool>> amountEnabled = AccessTools.StaticFieldRefAccess<ConfigEntry<bool>>(
-                Guard.Field(config, "EnableQualityIngredientScaling", typeof(ConfigEntry<bool>), isStatic: true)
-            );
-
-            AccessTools.FieldRef<ConfigEntry<bool>> equipmentEnabled = AccessTools.StaticFieldRefAccess<
-                ConfigEntry<bool>
-            >(Guard.Field(config, "ScaleCraftedEquipmentQuality", typeof(ConfigEntry<bool>), isStatic: true));
-
             var access = CraftyAccess.Resolve(crafty);
             Type container = access.Container;
 
@@ -191,8 +179,9 @@ namespace CrossModCompat
 
             Group.State = new Members
             {
-                AmountEnabled = amountEnabled,
-                EquipmentEnabled = equipmentEnabled,
+                QualityEnabled = AccessTools.MethodDelegate<Func<bool>>(
+                    Guard.Getter(ingredient, "AnyFeatureEnabled", typeof(bool))
+                ),
                 Crafty = access,
                 InventoryChanged = AccessTools.MethodDelegate<Action<Inventory, bool, bool>>(
                     Guard.Method(typeof(Inventory), "Changed", typeof(void), typeof(bool), typeof(bool))
@@ -233,8 +222,7 @@ namespace CrossModCompat
 
         internal static void Verify() => Group.Confirm("ImpactfulSkills quality checks include AzuCraftyBoxes chests.");
 
-        private static bool QualitySelection =>
-            Group.State.AmountEnabled().Value || Group.State.EquipmentEnabled().Value;
+        private static bool QualitySelection => Group.State.QualityEnabled();
 
         private static bool Pulling => !Group.State.Crafty.ShouldPrevent();
 
@@ -295,17 +283,8 @@ namespace CrossModCompat
             return preview.Stacks;
         }
 
-        private static ItemNeed Need(Piece.Requirement requirement, int amount)
-        {
-            ItemDrop.ItemData item = requirement.m_resItem.m_itemData;
-            string prefab = requirement.m_resItem.name;
-            return new ItemNeed(
-                item.m_shared.m_name,
-                item.m_shared.m_maxQuality,
-                amount,
-                source => Allowed(source, prefab)
-            );
-        }
+        private static ItemNeed Need(ItemDrop.ItemData item, string prefab, int amount) =>
+            new ItemNeed(item.m_shared.m_name, item.m_shared.m_maxQuality, amount, source => Allowed(source, prefab));
 
         // False when quality selection doesn't apply; a null plan means the ingredients don't cover the craft
         private static bool Plan(Player player, CraftRequest request, out ItemPlan? plan)
@@ -321,7 +300,7 @@ namespace CrossModCompat
 
             plan = IngredientSelector.Select(
                 Snapshot(player),
-                requirements.Select(r => Need(r, request.Amount(r))).ToList(),
+                requirements.Select(r => Need(r.m_resItem.m_itemData, r.m_resItem.name, request.Amount(r))).ToList(),
                 Game.m_worldLevel,
                 CraftyAccess.LeavingOne
             );
@@ -495,18 +474,9 @@ namespace CrossModCompat
                 if (dropPrefab == null)
                     return true;
 
-                string prefab = dropPrefab.name;
-
-                var need = new ItemNeed(
-                    __1.m_shared.m_name,
-                    __1.m_shared.m_maxQuality,
-                    __2,
-                    source => Allowed(source, prefab)
-                );
-
                 ItemPlan? plan = IngredientSelector.Select(
                     PreviewStacks(Player.m_localPlayer),
-                    new[] { need },
+                    new[] { Need(__1, dropPrefab.name, __2) },
                     Game.m_worldLevel,
                     CraftyAccess.LeavingOne
                 );
@@ -567,38 +537,6 @@ namespace CrossModCompat
             return true;
         }
 
-        private static bool Valid(Craft craft)
-        {
-            if (
-                craft.Plan.Ingredients.Any(ingredient =>
-                    ingredient.Allocations.Any(allocation => !ingredient.Need.AllowsSource(allocation.Stack.Source))
-                )
-            )
-            {
-                return false;
-            }
-
-            if (CraftyAccess.LeavingOne)
-            {
-                foreach (
-                    var group in craft
-                        .Plan.Allocations.Where(a => a.Stack.Container)
-                        .GroupBy(a => new { a.Stack.Source, a.Stack.Name })
-                )
-                {
-                    if (
-                        group.Sum(a => a.Count)
-                        > CraftyAccess.Pullable(group.Key.Source.Inventory.CountItems(group.Key.Name))
-                    )
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
-
         private static void Restore(ItemStack stack, int count)
         {
             Source source = stack.Source;
@@ -615,14 +553,12 @@ namespace CrossModCompat
 
         private static void Save(Craft craft)
         {
-            Members m = Group.State;
-
             foreach (Source source in craft.Plan.Allocations.Select(a => a.Stack.Source).Distinct())
             {
                 source.Container.Save();
             }
 
-            m.InventoryChanged(craft.Player.GetInventory(), false, false);
+            Group.State.InventoryChanged(craft.Player.GetInventory(), false, false);
         }
 
         private static void Rollback(Craft craft)
@@ -663,7 +599,7 @@ namespace CrossModCompat
 
             try
             {
-                if (!Pulling || !Valid(craft) || !craft.Reservation.Reserve(Count, Remove, Restore))
+                if (!Pulling || !craft.Reservation.Reserve(Count, Remove, Restore))
                 {
                     Rollback(craft);
                     __result = null;
@@ -697,7 +633,7 @@ namespace CrossModCompat
                 return;
             }
 
-            __state.Reservation.Complete(true, Restore);
+            __state.Reservation.Commit();
             Save(__state);
         }
 
@@ -731,7 +667,7 @@ namespace CrossModCompat
                 && craft.Reservation.Reserve(Count, Remove, Restore)
             )
             {
-                craft.Reservation.Complete(true, Restore);
+                craft.Reservation.Commit();
                 Save(craft);
                 return false;
             }

@@ -22,7 +22,7 @@ public sealed class BoatLandingTests
             Assert.Ignore("TeleportBoats is not installed");
 
         BoatLandingPatch.Prepare(boats);
-        BoatLandingPatch.Verify();
+        BoatLandingPatch.Group.Confirm();
         Assert.That(BoatLandingPatch.Group.Enabled, "the group did not install");
 
         MethodBase search = AccessTools

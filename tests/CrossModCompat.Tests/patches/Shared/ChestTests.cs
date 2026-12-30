@@ -320,7 +320,7 @@ public sealed class ChestTests
             Hook(delivery, typeof(ZNetView), "InvokeRPC", nameof(Skip), [typeof(string), typeof(object[])]);
             Hook(delivery, typeof(Piece), "FreeBuildKey", nameof(Skip));
             PlanChestPatch.Prepare(plans, crafty);
-            PlanChestPatch.Verify();
+            PlanChestPatch.Group.Confirm();
             object source = Activator.CreateInstance(inventory, Adapter(chest));
             Assert.That(AccessTools.Method(piece, "AddAllMaterials").Invoke(plan, [source]), Is.True);
         }
@@ -1513,7 +1513,7 @@ public sealed class ChestTests
             chest.SetInUse(true);
             ChestZdo(chest).SetOwner(200);
             Payload(chest, "wood", 12);
-            ChestSyncPatch.BeginQuickStack(player, out ChestSyncPatch.Operation operation);
+            ChestSyncPatch.BeginQuickStack(player, out CompatEvents.OperationHandle? operation);
             ChestSyncPatch.EndOperation(null, operation);
 
             int startIndex = timeline.IndexOf("op-start:DoQuickStack");
@@ -1568,7 +1568,7 @@ public sealed class ChestTests
             Payload(chest, "wood", 14);
             Assert.That((bool)load.Invoke(chest, null) && !chest.IsInUse(), "use release succeeded despite fault");
 
-            ChestSyncPatch.BeginQuickStack(player, out ChestSyncPatch.Operation operation);
+            ChestSyncPatch.BeginQuickStack(player, out CompatEvents.OperationHandle? operation);
             ChestSyncPatch.EndOperation(null, operation);
         }
     }

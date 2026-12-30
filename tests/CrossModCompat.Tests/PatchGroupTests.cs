@@ -80,17 +80,17 @@ public sealed class PatchGroupTests
                 transitive.Prefix(Method(nameof(Transitive)), Hook);
                 Assert.That(transitive.Confirm("test"), "The transitive group did not confirm.");
                 dependency.Lose("test");
-                Assert.That(dependent.Lost, "A group stayed applied after the group it requires was lost.");
-                Assert.That(transitive.Lost, "A group stayed applied after a group two levels down was lost.");
+                Assert.That(!dependent.Enabled, "A group stayed applied after the group it requires was lost.");
+                Assert.That(!transitive.Enabled, "A group stayed applied after a group two levels down was lost.");
                 transitive.Reset();
                 dependent.Reset();
                 dependency.Reset();
                 Apply();
                 dependency.Reset();
-                Assert.That(dependent.Lost, "A group stayed applied after the group it requires was rolled back.");
+                Assert.That(!dependent.Enabled, "A group stayed applied after the group it requires was rolled back.");
                 dependency.Prefix(Method(nameof(Dependency)), Hook);
                 Assert.That(
-                    dependency.Confirm("test") && dependent.Lost,
+                    dependency.Confirm("test") && !dependent.Enabled,
                     "A lost group came back when the group it requires was applied again."
                 );
             }
@@ -165,7 +165,7 @@ public sealed class PatchGroupTests
                 Assert.That(group.Confirm("test"), "The group did not confirm its own hook.");
                 group.Lose("test");
                 Assert.That(
-                    group.Lost && cleared == 0,
+                    group.Installed && !group.Enabled && cleared == 0,
                     "A lost group cleared the state that its still-registered hooks read."
                 );
                 group.Reset();
@@ -185,35 +185,6 @@ public sealed class PatchGroupTests
                 group.Reset();
             }
         });
-    }
-
-    [Test]
-    public void ConfirmRejectsStrayRegistration()
-    {
-        var group = new PatchGroup("Tests.Stray");
-        MethodInfo target = Method(nameof(Stray));
-
-        List<string> errors = Logged(() =>
-        {
-            try
-            {
-                group.Prefix(target, Hook);
-                new Harmony(group.Owner).Patch(target, postfix: new HarmonyMethod(Method(nameof(Other))));
-                Assert.That(!group.Confirm("test"), "The group confirmed with a registration it did not make.");
-                Assert.That(!Harmony.HasAnyPatches(group.Owner), "The rejected group kept registrations.");
-            }
-            finally
-            {
-                new Harmony(group.Owner).UnpatchSelf();
-                group.Reset();
-            }
-        });
-
-        Assert.That(
-            errors.Count == 1
-                && errors[0].StartsWith("Tests.Stray: NOT APPLIED; unexpected CrossModCompat.Tests.Stray"),
-            "The rejection did not name the stray registration: " + string.Join(Environment.NewLine, errors)
-        );
     }
 
     // Harmony's UnpatchSelf removes a patch method from every owner, and every group shares Built
@@ -276,7 +247,7 @@ public sealed class PatchGroupTests
 
                 acceptManipulator = false;
                 other.Patch(target, prefix: new HarmonyMethod(Method(nameof(Hook))));
-                Assert.That(group.Lost, "A later manipulator rejection did not mark the group lost.");
+                Assert.That(!group.Enabled, "A later manipulator rejection did not mark the group lost.");
                 Assert.That(Manipulated() == 7, "A lost manipulator kept modifying the target.");
             }
             finally
@@ -327,9 +298,6 @@ public sealed class PatchGroupTests
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Lifecycle() => 1;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int Stray() => 2;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Dependency() => 3;

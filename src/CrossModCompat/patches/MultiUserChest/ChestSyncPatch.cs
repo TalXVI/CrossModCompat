@@ -20,7 +20,6 @@ namespace CrossModCompat
         internal sealed class Members
         {
             internal required bool MultiUser { get; init; }
-            internal required AccessTools.FieldRef<Container, bool> InUse { get; init; }
 
             // Null without Quick Stack
             internal required AccessTools.FieldRef<ConfigEntry<float>?>? StackRange { get; init; }
@@ -46,9 +45,6 @@ namespace CrossModCompat
             Group.State = new Members
             {
                 MultiUser = multiUser != null,
-                InUse = AccessTools.FieldRefAccess<Container, bool>(
-                    Guard.Field(typeof(Container), "m_inUse", typeof(bool), isStatic: false)
-                ),
                 StackRange =
                     quick == null
                         ? null
@@ -91,8 +87,12 @@ namespace CrossModCompat
 
         private static void Release(Container chest, string reason)
         {
+            ZNetView? nview = ChestRegistry.View(chest);
+            if (nview == null || !nview.IsValid() || nview.IsOwner())
+                return;
+
             CompatEvents.Emit("local-use-release", chest, reason, CompatEvents.Warning);
-            Group.State.InUse(chest) = false;
+            ContainerAccess.InUse(chest) = false;
             ChestCraftPatch.InvalidateQuery();
         }
 
@@ -109,41 +109,26 @@ namespace CrossModCompat
                 return;
             }
 
-            ZNetView? nview = ChestRegistry.View(__instance);
-            if (nview != null && nview.IsValid() && !nview.IsOwner())
-                Release(__instance, "closed-after-owner-loss");
+            Release(__instance, "closed-after-owner-loss");
         }
 
         private static void BeforeLoad(Container __instance)
         {
-            ZNetView? nview = ChestRegistry.View(__instance);
-            if (
-                Group.Active(out Members? m)
-                && m.MultiUser
-                && __instance.IsInUse()
-                && nview != null
-                && nview.IsValid()
-                && !nview.IsOwner()
-            )
+            if (Group.Active(out Members? m) && m.MultiUser && __instance.IsInUse())
                 Release(__instance, "MUC-non-owner-refresh");
         }
 
-        internal sealed class Operation
-        {
-            internal CompatEvents.OperationHandle? Handle;
-        }
-
-        internal static void BeginQuickStack(Player __0, out Operation __state) =>
+        internal static void BeginQuickStack(Player __0, out CompatEvents.OperationHandle? __state) =>
             StartOperation(false, __0, out __state);
 
-        private static void BeginRestock(Player __0, out Operation __state) => StartOperation(true, __0, out __state);
+        private static void BeginRestock(Player __0, out CompatEvents.OperationHandle? __state) =>
+            StartOperation(true, __0, out __state);
 
-        private static void StartOperation(bool restock, Player player, out Operation state)
+        private static void StartOperation(bool restock, Player player, out CompatEvents.OperationHandle? handle)
         {
             string operation = restock ? "DoRestock" : "DoQuickStack";
             float range = restock ? RestockRange : StackRange;
-            CompatEvents.OperationHandle? handle = CompatEvents.BeginOperation(operation, player, range);
-            state = new Operation { Handle = handle };
+            handle = CompatEvents.BeginOperation(operation, player, range);
             Vector3 position = player.transform.position;
 
             // Quick Stack reads container inventories straight off the component, so force a reload first
@@ -170,9 +155,9 @@ namespace CrossModCompat
                 handle.TrackChests(refreshed, outside);
         }
 
-        internal static Exception? EndOperation(Exception? __exception, Operation __state)
+        internal static Exception? EndOperation(Exception? __exception, CompatEvents.OperationHandle? __state)
         {
-            __state.Handle?.End(__exception);
+            __state?.End(__exception);
             return __exception;
         }
     }

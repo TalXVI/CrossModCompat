@@ -10,10 +10,9 @@ namespace CrossModCompat
 {
     public static class Guard
     {
-        private static readonly object gate = new object();
-
-        private static readonly Dictionary<string, (long Length, DateTime Written, string Hash)> hashes =
-            new Dictionary<string, (long, DateTime, string)>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, string> hashes = new Dictionary<string, string>(
+            StringComparer.Ordinal
+        );
 
         internal static bool KnownServerBuild() =>
             ExpectedBuilds.ValheimServers.Contains(Sha256(typeof(ZNet).Assembly.Location));
@@ -30,33 +29,17 @@ namespace CrossModCompat
             }
         }
 
-        // Startup hashes assembly_valheim ~30 times (~15ms each on Mono), so cache it by size + mtime
+        // Startup hashes assembly_valheim ~30 times (~15ms each on Mono), so cache it
         internal static string Sha256(string path)
         {
-            var info = new FileInfo(path);
-            long length = info.Length;
-            DateTime written = info.LastWriteTimeUtc;
+            if (hashes.TryGetValue(path, out string hash))
+                return hash;
 
-            lock (gate)
-            {
-                if (
-                    hashes.TryGetValue(path, out (long Length, DateTime Written, string Hash) known)
-                    && known.Length == length
-                    && known.Written == written
-                )
-                {
-                    return known.Hash;
-                }
-            }
-
-            string hash;
             using (var sha = SHA256.Create())
             using (FileStream file = File.OpenRead(path))
                 hash = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
 
-            lock (gate)
-                hashes[path] = (length, written, hash);
-
+            hashes[path] = hash;
             return hash;
         }
 
@@ -117,12 +100,7 @@ namespace CrossModCompat
         {
             Patches? info = Harmony.GetPatchInfo(target);
             Patch[] matches = All(info).Where(p => p.PatchMethod == hook).ToArray();
-            if (
-                matches.Length != 1
-                || matches[0].owner != owner
-                || info == null
-                || !Of(info, kind).Contains(matches[0])
-            )
+            if (matches.Length != 1 || matches[0].owner != owner || !Of(info, kind).Contains(matches[0]))
             {
                 throw new NotSupportedException(
                     $"Expected one {owner} {kind.ToString().ToLowerInvariant()} {Name(hook)} on {Name(target)}."
@@ -137,9 +115,6 @@ namespace CrossModCompat
             Patches? info = Harmony.GetPatchInfo(target);
             if (info != null && All(info).Any(p => p.PatchMethod == patch.PatchMethod))
                 return;
-
-            if (kind is not HarmonyPatchType.Prefix and not HarmonyPatchType.Postfix)
-                throw new ArgumentOutOfRangeException(nameof(kind));
 
             var hook = new HarmonyMethod(patch.PatchMethod, patch.priority, patch.before, patch.after, patch.debug);
             new Harmony(patch.owner).Patch(
@@ -177,16 +152,12 @@ namespace CrossModCompat
         internal static int Registrations(MethodBase target, MethodInfo hook) =>
             All(Harmony.GetPatchInfo(target)).Count(p => p.PatchMethod == hook);
 
+        // Check both with Sole first. A missing hook sorts as funny number -1 and would pass.
         internal static bool RunsBefore(MethodBase target, MethodInfo first, MethodInfo second)
         {
-            Patches? info = Harmony.GetPatchInfo(target);
-            if (info == null)
-                return false;
-
-            List<MethodInfo> sorted = PatchProcessor.GetSortedPatchMethods(target, info.Prefixes.ToArray());
-            return sorted.IndexOf(first) >= 0
-                && sorted.IndexOf(second) >= 0
-                && sorted.IndexOf(first) < sorted.IndexOf(second);
+            Patch[] prefixes = Of(Harmony.GetPatchInfo(target), HarmonyPatchType.Prefix).ToArray();
+            List<MethodInfo> sorted = PatchProcessor.GetSortedPatchMethods(target, prefixes);
+            return sorted.IndexOf(first) < sorted.IndexOf(second);
         }
 
         internal static string Name(MethodBase target)

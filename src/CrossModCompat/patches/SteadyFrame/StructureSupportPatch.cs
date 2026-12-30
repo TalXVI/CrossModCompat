@@ -74,7 +74,6 @@ namespace CrossModCompat
                 ?? throw new MissingMemberException(queueType.FullName, "Enumerator");
 
             MethodInfo target = Guard.Method(guard, "Collect", typeof(void));
-            Guard.Method(guard, "MayCheck", typeof(bool), typeof(WearNTear), typeof(float));
 
             MethodInfo vpoPrefix = Guard.Method(
                 management,
@@ -131,10 +130,8 @@ namespace CrossModCompat
 
             Members m = Group.State;
 
-            Patches? vpoPatches = Harmony.GetPatchInfo(
-                Guard.Method(typeof(ZNetScene), "CreateDestroyObjects", typeof(void))
-            );
-
+            MethodInfo target = Guard.Method(typeof(ZNetScene), "CreateDestroyObjects", typeof(void));
+            Patches? vpoPatches = Harmony.GetPatchInfo(target);
             int vpoCount = vpoPatches?.Prefixes.Count(p => p.owner == Mods.Vpo && p.PatchMethod == m.VpoPrefix) ?? 0;
             if (vpoCount == 0)
             {
@@ -143,17 +140,19 @@ namespace CrossModCompat
                 return;
             }
 
-            if (vpoCount != 1)
-            {
-                Group.Fail("collector IL or hook registration changed");
-                return;
-            }
-
-            Group.Confirm("the existing structure hold reads VPO's pending near objects.");
+            Group.Confirm(
+                "the existing structure hold reads VPO's pending near objects.",
+                () => Guard.Sole(target, m.VpoPrefix, Mods.Vpo, HarmonyPatchType.Prefix)
+            );
         }
 
-        // Keep all of SteadyFrame's hold/sector/filter logic
-        // and just swap its pending list + enumerator over to VPO's queue
+        // VPO hijacks ZNetScene.CreateDestroyObjects and shoves pending ZDOs into its own List<QueuedZDO>
+        // queue while leaving vanilla m_tempCurrentObjects completely empty for every other mod like
+        // SteadyFrame to read.
+        // Since QueuedZDO is a private struct in VPO's assembly, iterating it via IList would box every
+        // single ZDO every frame
+        // Full IL organ transplant to the rescue!
+        // Swap SteadyFrame.Collect's List<ZDO> and Enumerator locals straight to VPO's private types!
         private static IEnumerable<CodeInstruction> Rewrite(
             IEnumerable<CodeInstruction> instructions,
             MethodBase __originalMethod,
@@ -187,7 +186,7 @@ namespace CrossModCompat
                     )
             );
 
-            int itemSite = Site(code, i => Sequence(code, i - 2, Address(2), Calls(currentGetter), IsStore(3)));
+            int itemSite = Site(code, i => Sequence(code, i - 2, IsAddress(2), Calls(currentGetter), IsStore(3)));
 
             // Make sure nothing jumps into the middle of the field-ref read we're about to nop out
             bool sites =
@@ -208,7 +207,7 @@ namespace CrossModCompat
                 code.Count(IsLoad(1)) == 2
                 && code.Count(IsStore(1)) == 1
                 && code.Count(IsStore(2)) == 1
-                && code.Count(Address(2)) == 3;
+                && code.Count(IsAddress(2)) == 3;
 
             bool calls =
                 code.Count(Calls(getEnumerator)) == 1
@@ -260,7 +259,7 @@ namespace CrossModCompat
                 return;
             }
 
-            if (Address(2)(instruction))
+            if (IsAddress(2)(instruction))
             {
                 instruction.opcode = OpCodes.Ldloca;
                 instruction.operand = iterator;
@@ -286,14 +285,5 @@ namespace CrossModCompat
                 instruction.operand = m.QueueEnumeratorType;
             }
         }
-
-        private static Func<CodeInstruction, bool> Address(int index) =>
-            instruction =>
-                (instruction.opcode == OpCodes.Ldloca || instruction.opcode == OpCodes.Ldloca_S)
-                && (
-                    instruction.operand is LocalVariableInfo local
-                        ? local.LocalIndex
-                        : Convert.ToInt32(instruction.operand)
-                ) == index;
     }
 }

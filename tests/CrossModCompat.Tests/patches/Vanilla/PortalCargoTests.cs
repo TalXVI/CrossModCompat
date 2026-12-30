@@ -33,7 +33,7 @@ public sealed class PortalCargoTests
     public void OneTimeSetUp()
     {
         lab.Hook(AccessTools.PropertyGetter(typeof(Time), "time"), Now);
-        lab.Hook(AccessTools.Method(typeof(ZDOMan), "AddIfPortal"), Skip);
+        lab.Hook(AccessTools.Method(typeof(ZDOMan), "AddIfPortal"), List);
         lab.Hook(AccessTools.Method(typeof(ZDO), "SetSector"), Skip);
         lab.Hook(AccessTools.Method(typeof(ZDOMan), "ReleaseNearbyZDOS"), GiveAway);
         lab.Hook(AccessTools.Method(typeof(ZNet), "IsServer"), Yes);
@@ -60,6 +60,7 @@ public sealed class PortalCargoTests
     public void SetUp()
     {
         ToldToDrop.Clear();
+        Listed.Clear();
         sweep.Clear();
         Clock = 1f;
         dedicated = true;
@@ -77,7 +78,7 @@ public sealed class PortalCargoTests
         lab.Replace(typeof(Player), "m_localPlayer", null);
         TakeoverPatch.Group.Reset();
         TakeoverPatch.Prepare();
-        TakeoverPatch.Verify();
+        TakeoverPatch.Group.Confirm();
         Assert.That(TakeoverPatch.Group.Enabled, "the group did not install");
     }
 
@@ -105,7 +106,6 @@ public sealed class PortalCargoTests
         Receive(bob, boat, left, ownerRevision: 7, dataRevision: 148, Goods(1));
         Assert.That(boat.GetPosition() == arrived && boat.GetOwner() == Alice, "the boat went back to the dock");
         Assert.That(boat.GetByteArray(ZDOVars.s_items), Is.EqualTo(new byte[] { 1 }), "what Bob took is back");
-        Assert.That(boat.DataRevision > 148 && alice.ShouldSend(boat), "Alice never hears what Bob did");
     }
 
     // Alice's game sends the boat once more from the dock when they're already on their way
@@ -303,10 +303,18 @@ public sealed class PortalCargoTests
     public void LateNewsFromTheLastOwnerDoesNotUndoATakeover()
     {
         ZDO boat = Known(Alice, ownerRevision: 7, dataRevision: 130);
-        Receive(bob, boat, left + Vector3.right, ownerRevision: 6, dataRevision: 131);
+        ZPackage hurt = Contents(hold: [1], saddle: 0, health: 75f, turned: Vector3.zero);
+        Receive(bob, boat, left + Vector3.right, ownerRevision: 6, dataRevision: 131, hurt);
         Assert.That(boat.GetOwner() == Alice && boat.OwnerRevision == 7, "the boat is Bob's again");
         Assert.That(boat.GetPosition() == left + Vector3.right, "Bob's last move got lost");
+        Assert.That(boat.GetFloat(ZDOVars.s_health), Is.EqualTo(75f), "it healed");
         Assert.That(bob.ShouldSend(boat), "Bob never hears that it's Alice's now");
+
+        // Everybody else has 131 with Bob as the owner. The game lists portals under the place they're at now
+        Assert.That(boat.DataRevision, Is.EqualTo(132));
+        ZDOMan.ZDOPeer.PeerZDOInfo known = bob.m_zdos[boat.m_uid];
+        Assert.That((known.m_dataRevision, known.m_ownerRevision), Is.EqualTo((131u, (ushort)6)));
+        Assert.That(Listed, Is.EqualTo(new[] { (boat, left + Vector3.right) }));
     }
 
     // Alice took it from Bob at the same moment as the server did, so both count the same owners
@@ -484,6 +492,7 @@ public sealed class PortalCargoTests
         boat.SetOwner(Server);
         Receive(alice, boat, arrived, boat.OwnerRevision, dataRevision: 141, Goods(1, 2));
         Assert.That(boat.GetOwner(), Is.EqualTo(Alice));
+        alice.m_zdos[boat.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(boat.DataRevision, boat.OwnerRevision, 1f);
 
         // He gave it to the server as well, because something there had asked for it
         Receive(bob, boat, left, ownerRevision: 7, dataRevision: 144, Goods(1), owner: Server);

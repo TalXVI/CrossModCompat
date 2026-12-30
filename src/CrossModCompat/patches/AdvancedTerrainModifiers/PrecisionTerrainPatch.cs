@@ -90,8 +90,6 @@ namespace CrossModCompat
             PrecisionLimitsPatch.CoreMembers core = PrecisionLimitsPatch.Terrain(terrain);
             Type operations = core.Operations;
             Type indexType = Guard.Type(terrain, "TerrainTools.Core.TerrainOperations+HeightIndex");
-            Type indexEnumerator = typeof(IEnumerator<>).MakeGenericType(indexType);
-            FieldInfo index = Guard.Field(indexType, "Index", typeof(int));
 
             MethodInfo smooth = Guard.Method(
                 operations,
@@ -104,27 +102,9 @@ namespace CrossModCompat
             Type world = Guard.Type(hearth, "HearthBelow.VoxelMagic.VoxelWorld");
             Type op = Guard.Type(hearth, "HearthBelow.VoxelMagic.CarveOp");
             Type opType = Guard.Type(hearth, "HearthBelow.VoxelMagic.VoxelOpType");
-            FieldInfo opDepth = Guard.Field(op, "Depth", typeof(float));
             Type route = Guard.Type(hearth, "HearthBelow.Patches.TerrainComp_InternalDoOperation_Patch");
             Type placement = Guard.Type(hearth, "HearthBelow.Patches.TerrainOp_Awake_Patch");
             Type groundSpinner = Guard.Type(terrain, "TerrainTools.Core.GroundLevelSpinner");
-            Type overlayType = Guard.Type(terrain, "TerrainTools.Visualization.OverlayVisualizer");
-            Type digProfile = Guard.Type(hearth, "HearthBelow.Digging.DigProfile");
-
-            Func<float> spinner = AccessTools.MethodDelegate<Func<float>>(
-                Guard.Getter(groundSpinner, "Value", typeof(float))
-            );
-
-            MethodInfo footprintOf = Guard.Method(world, "ShapeOf", typeof(byte), typeof(bool));
-            MethodInfo newOp = Guard.Method(world, "NewOp", op, opType, typeof(byte), typeof(Vector3), typeof(float));
-
-            MethodInfo voxelOperations = Guard.Method(
-                route,
-                "ApplyAsVoxelOps",
-                typeof(void),
-                typeof(Vector3),
-                typeof(TerrainOp.Settings)
-            );
 
             MethodInfo hearthAwake = Guard.Method(placement, "Prefix", typeof(void), typeof(TerrainOp));
 
@@ -157,10 +137,6 @@ namespace CrossModCompat
                 typeof(bool)
             );
 
-            Func<Vector3, float, bool, bool> flatten = AccessTools.MethodDelegate<Func<Vector3, float, bool, bool>>(
-                flattenAt
-            );
-
             MethodInfo receiveCarve = Guard.Method(
                 world,
                 "RPC_Carve",
@@ -171,25 +147,30 @@ namespace CrossModCompat
             );
 
             MethodInfo clampRaise = Guard.Method(world, "ClampRaiseDelta", typeof(float), typeof(float));
-            Func<float, float> clampDelta = AccessTools.MethodDelegate<Func<float, float>>(clampRaise);
 
             Hearth.State = new Members
             {
-                FootprintOf = footprintOf,
-                NewOp = newOp,
-                VoxelOperations = voxelOperations,
+                FootprintOf = Guard.Method(world, "ShapeOf", typeof(byte), typeof(bool)),
+                NewOp = Guard.Method(world, "NewOp", op, opType, typeof(byte), typeof(Vector3), typeof(float)),
+                VoxelOperations = Guard.Method(
+                    route,
+                    "ApplyAsVoxelOps",
+                    typeof(void),
+                    typeof(Vector3),
+                    typeof(TerrainOp.Settings)
+                ),
                 FlattenAt = flattenAt,
                 ClampRaise = clampRaise,
-                Index = index,
-                OpDepth = opDepth,
+                Index = Guard.Field(indexType, "Index", typeof(int)),
+                OpDepth = Guard.Field(op, "Depth", typeof(float)),
                 IndexType = indexType,
-                IndexEnumerator = indexEnumerator,
-                OverlayType = overlayType,
-                DigProfile = digProfile,
+                IndexEnumerator = typeof(IEnumerator<>).MakeGenericType(indexType),
+                OverlayType = Guard.Type(terrain, "TerrainTools.Visualization.OverlayVisualizer"),
+                DigProfile = Guard.Type(hearth, "HearthBelow.Digging.DigProfile"),
                 VoxelOperationType = op,
-                Spinner = spinner,
-                ClampDelta = clampDelta,
-                Flatten = flatten,
+                Spinner = AccessTools.MethodDelegate<Func<float>>(Guard.Getter(groundSpinner, "Value", typeof(float))),
+                ClampDelta = AccessTools.MethodDelegate<Func<float, float>>(clampRaise),
+                Flatten = AccessTools.MethodDelegate<Func<Vector3, float, bool, bool>>(flattenAt),
             };
 
             Rewrite(core.Raise, RewriteRaise);
@@ -531,14 +512,7 @@ namespace CrossModCompat
             );
 
         private static bool Arg4(CodeInstruction instruction) =>
-            instruction.opcode == OpCodes.Ldarg_S
-            && (
-                instruction.operand is ParameterInfo parameter
-                    ? parameter.Position == 4
-                    : Equals(instruction.operand, (byte)4)
-            );
-
-        private static CodeInstruction Load(int slot) => new CodeInstruction(OpCodes.Ldloc_S, (byte)slot);
+            instruction.opcode == OpCodes.Ldarg_S && Equals(instruction.operand, (byte)4);
 
         private static MethodInfo Injected(string name) =>
             AccessTools.DeclaredMethod(typeof(PrecisionTerrainPatch), name);
@@ -626,12 +600,10 @@ namespace CrossModCompat
 
         private static bool PrecisionFlatten(Vector3 point, float radius, bool square)
         {
-            Members m = Hearth.State;
-
             if (Ready && float.IsNegativeInfinity(radius))
                 return false;
 
-            return m.Flatten(point, radius, square);
+            return Hearth.State.Flatten(point, radius, square);
         }
 
         private static float PrecisionDelta(float delta, float radius) =>

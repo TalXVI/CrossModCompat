@@ -81,9 +81,7 @@ namespace CrossModCompat
 
         private static bool Explore()
         {
-            Player player = Player.m_localPlayer;
-            Minimap map = Minimap.instance;
-            if (!Group.Active(out Members? m) || player == null || map == null)
+            if (!Group.Active(out Members? m))
                 return true;
 
             object? settings = m.Config();
@@ -96,7 +94,8 @@ namespace CrossModCompat
             // CartographySkill allocates and formats a debug string EVERY SINGLE TIME its UpdateExploreRadius runs
             // EVEN WHEN DEBUGGING IS DISABLED!!!
             // Only call it when something actually changed (seenRadius starts as NaN so the first tick still runs)
-            float factor = player.GetSkillFactor((Skills.SkillType)1337);
+            Minimap map = Minimap.instance;
+            float factor = Player.m_localPlayer.GetSkillFactor((Skills.SkillType)1337);
             float radius = m.BaseRadius(settings);
             float step = m.RadiusStep(settings);
             if (factor != seenFactor || radius != seenBase || step != seenStep || map.m_exploreRadius != seenRadius)

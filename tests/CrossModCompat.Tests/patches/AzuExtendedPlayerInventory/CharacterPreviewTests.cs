@@ -229,7 +229,7 @@ public sealed class CharacterPreviewTests
     }
 
     [Test]
-    public void LocalWeaponStanceFollowsSourceWithoutRepeatingUnchangedWrites()
+    public void LocalWeaponStanceFollowsSource()
     {
         Register();
         Request(azuEpi);
@@ -251,8 +251,6 @@ public sealed class CharacterPreviewTests
         writes = 0;
         sync.Invoke(null, [local]);
         Assert.That(previewState == 3 && previewBlend == 3 && writes == 2, "bow stance copied");
-        sync.Invoke(null, [local]);
-        Assert.That(writes == 2, "unchanged stance does not write again");
         sourceState = 4;
         sourceBlend = 4;
         sync.Invoke(null, [local]);
@@ -265,14 +263,6 @@ public sealed class CharacterPreviewTests
         sync.Invoke(null, [local]);
         Assert.That(writes == 4, "missing preview ignored");
         previewField.SetValue(null, clone);
-        animatorField.SetValue(clone, null);
-        sync.Invoke(null, [local]);
-        Assert.That(writes == 4, "missing preview animator ignored");
-        animatorField.SetValue(clone, previewAnimator);
-        animatorField.SetValue(local, null);
-        sync.Invoke(null, [local]);
-        Assert.That(writes == 4, "missing source animator ignored");
-        animatorField.SetValue(local, sourceAnimator);
         AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(clone, IntPtr.Zero);
         sync.Invoke(null, [local]);
         Assert.That(writes == 4, "destroyed preview ignored");

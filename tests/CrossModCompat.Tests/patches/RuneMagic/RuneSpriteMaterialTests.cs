@@ -184,6 +184,11 @@ public sealed class RuneSpriteMaterialTests
         Rune sprite = Spawn(child: true);
         Emit(sprite);
         Material instance = assigned[sprite.Renderer];
+        // An inactive child never gets OnDestroy
+        Assert.That(
+            attached[sprite.Root].OfType<RuneSpriteMaterial>().Count() == 1,
+            "the cleanup sits on the object RuneMagic destroys"
+        );
         Live(sprite);
         Assert.That(clones == 1, "the sprite creates one material instance");
         Assert.That(

@@ -120,7 +120,14 @@ public sealed class UnloadedBaseTests
         if (tweaks == null)
             Assert.Ignore("AzuWorkbenchTweaks is not installed");
 
-        var config = new ConfigFile(Path.GetTempFileName(), false);
+        var config = new ConfigFile(
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sandbox", "unloaded-bases-never-written.cfg"),
+            false
+        )
+        {
+            SaveOnConfigSet = false,
+        };
+
         Type plugin = tweaks!.GetType("AzuWorkbenchTweaks.AzuWorkbenchTweaksPlugin", true);
         statics.Replace(plugin, "WorkbenchRange", config.Bind("2 - WorkBench", "WorkBenchRange", build));
         statics.Replace(
@@ -138,7 +145,7 @@ public sealed class UnloadedBaseTests
     private void Install(Assembly? azu)
     {
         UnloadedBasePatch.Prepare(vcp, azu);
-        UnloadedBasePatch.Verify();
+        UnloadedBasePatch.Group.Confirm();
         Assert.That(UnloadedBasePatch.Group.Enabled, "the group did not install");
     }
 

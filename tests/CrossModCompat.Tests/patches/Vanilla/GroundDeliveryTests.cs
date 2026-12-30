@@ -80,7 +80,7 @@ public sealed class GroundDeliveryTests
         lab.Replace(typeof(ZNetScene), "s_instance", Fake<ZNetScene>());
         GroundDeliveryPatch.Group.Reset();
         GroundDeliveryPatch.Prepare();
-        GroundDeliveryPatch.Verify();
+        GroundDeliveryPatch.Group.Confirm();
         Assert.That(GroundDeliveryPatch.Group.Enabled, "the group did not install");
     }
 

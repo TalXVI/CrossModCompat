@@ -11,7 +11,10 @@ namespace CrossModCompat
     // the grass lands on the old ground and ends up buried or floating.
     internal static class HearthGrassPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("Grass.HearthBelow");
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
+            "Grass.HearthBelow",
+            applied: "grass waits for HearthBelow's ground."
+        );
 
         internal sealed class Members
         {
@@ -50,8 +53,6 @@ namespace CrossModCompat
 
             Group.Postfix(Guard.Method(typeof(ClutterSystem), "IsHeightmapReady", typeof(bool)), WaitForGround);
         }
-
-        internal static void Verify() => Group.Confirm("grass waits for HearthBelow's ground.");
 
         private static void WaitForGround(ClutterSystem __instance, ref bool __result)
         {

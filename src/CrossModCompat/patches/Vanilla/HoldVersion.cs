@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
 namespace CrossModCompat
 {
@@ -16,18 +17,19 @@ namespace CrossModCompat
     }
 
     // What an update has of a hold
-    internal readonly struct HoldCopy(byte[]? hold, long version, int versionAt)
+    internal readonly struct HoldCopy(byte[]? hold, long version, int versionAt, Vector3 rotation)
     {
         internal byte[]? Hold { get; } = hold;
         internal long Version { get; } = version;
 
         // Where the number is in the update, if it has one
         internal int VersionAt { get; } = versionAt;
+        internal Vector3 Rotation { get; } = rotation;
     }
 
-    // The server counts every change of a hold, and a game sends that number back with everything else. So an update
-    // says which contents it started from, and only a change to what the server has now counts. Whoever makes one never
-    // hears the new number and keeps sending the old one, so the server remembers who that was
+    // Iron Gate skipped container versioning and acks, so multiplayer chests are just last packet wins loot roulette.
+    // The server counts every edit, bins stale ones, and tracks who wrote last since the game never tells them.
+    // You're welcome, and fuck you, Iron Gate.
     internal static class HoldVersion
     {
         private static readonly int Key = "itemsVersion".GetStableHashCode();
@@ -103,8 +105,8 @@ namespace CrossModCompat
             if (theirs.Version != number && known.Author != player)
                 return false;
 
-            // What the server had sent them put an older hold back into their game. Until that arrives they can only have
-            // put things back themselves
+            // What the server had sent them put an older hold back into their game.
+            // Until that arrives they can only have put things back themselves
             foreach (Sent sent in known.Sent)
             {
                 if (
@@ -126,24 +128,21 @@ namespace CrossModCompat
 
             if (!IsSame(theirs.Hold, Hold(zdo)))
                 Write(zdo, player, dataRevision, theirs);
-            else
-                Follow(zdo, player, theirs);
+            // Their game has what the server has
+            else if (theirs.Version != Version(zdo))
+                Known(zdo).Players[player] = theirs.Version;
 
             if (theirs.VersionAt < 0)
                 return;
 
-            // Or the game takes their number along with the rest
+            // Valheim's ZDO.Deserialize is about to blindly stomp our server version right back down to whatever
+            // the fuck stale garbage their shit client sent!
+            // Overwrite their stale version with ours inside the fucking ZPackage buffer
+            // before Iron Gate's deserializer gets its filthy cursed hands on it!
             int at = body.GetPos();
             body.SetPos(theirs.VersionAt);
             body.Write(Version(zdo));
             body.SetPos(at);
-        }
-
-        // Their game has what the server has
-        internal static void Follow(ZDO zdo, long player, in HoldCopy theirs)
-        {
-            if (theirs.Hold != null && theirs.Version != Version(zdo))
-                Known(zdo).Players[player] = theirs.Version;
         }
 
         internal static void Write(ZDO zdo, long player, uint dataRevision, in HoldCopy theirs)
@@ -195,7 +194,10 @@ namespace CrossModCompat
 
         internal static long Version(ZDO zdo) => zdo.GetLong(Key);
 
-        // The body starts where the package is now, and it's still there afterwards
+        // Iron Gate's ZDO.Deserialize destructively mutates live ZDOExtraData tables with zero read-only way to peek
+        // at an incoming ZPackage, so we have to reimplement ZDO.Deserialize's entire binary wire parser field by
+        // field just to check s_items and our version key before deciding whether to drop a stale packet.
+        // The body starts where the package is now, and it's still there afterwards.
         internal static HoldCopy Read(ZPackage body)
         {
             int start = body.GetPos();
@@ -203,8 +205,7 @@ namespace CrossModCompat
             body.ReadInt();
 
             // In the order of ZDO.Deserialize
-            if ((flags & HasRotation) != 0)
-                body.ReadVector3();
+            Vector3 rotation = (flags & HasRotation) != 0 ? body.ReadVector3() : Vector3.zero;
 
             if ((flags & HasConnections) != 0)
             {
@@ -242,7 +243,7 @@ namespace CrossModCompat
             }
 
             body.SetPos(start);
-            return new HoldCopy(hold, version, versionAt);
+            return new HoldCopy(hold, version, versionAt, rotation);
         }
 
         private static void Skip<T>(ZPackage body, int flags, int kind, Func<ZPackage, T> read)

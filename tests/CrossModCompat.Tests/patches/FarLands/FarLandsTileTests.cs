@@ -52,7 +52,7 @@ public sealed class FarLandsTileTests
 
         FarLandsTilePatch.Group.Reset();
         FarLandsTilePatch.Prepare(far);
-        FarLandsTilePatch.Verify();
+        FarLandsTilePatch.Group.Confirm();
         Assert.That(FarLandsTilePatch.Group.Enabled, "the group did not install");
 
         RenderGroupSystem system = Fake<RenderGroupSystem>();

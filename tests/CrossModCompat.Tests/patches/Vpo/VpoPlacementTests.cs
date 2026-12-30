@@ -39,7 +39,7 @@ public sealed class VpoPlacementTests
             ilmanipulator: new HarmonyMethod(typeof(VpoPlacementTests), nameof(Inspect))
         );
         VpoPlacementPatch.Prepare(vpo);
-        VpoPlacementPatch.Verify();
+        VpoPlacementPatch.Group.Confirm();
         Assert.That(VpoPlacementPatch.Group.Enabled, "the group did not install");
         Assert.That(returns, "after its last loop the method runs on and hides the piece");
     }

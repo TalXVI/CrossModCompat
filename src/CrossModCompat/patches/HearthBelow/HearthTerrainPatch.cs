@@ -188,32 +188,21 @@ namespace CrossModCompat
                 Guard.Build(rune, ExpectedBuilds.RuneMagic);
                 Type foundation = Guard.Type(rune, "ValheimMod.Monobehaviours.FoundationRune");
                 Type terrainHolder = Guard.Type(rune, "ValheimMod.TerrainHolder");
-                FieldInfo holder = Guard.Field(foundation, "terrainHolder", terrainHolder);
-
-                AccessTools.FieldRef<object, Dictionary<TerrainComp, float[]>> bases = HearthReplayPatch.Ref<
-                    Dictionary<TerrainComp, float[]>
-                >(terrainHolder, "heightsWithTerrainMods");
-
-                FieldInfo levelDeltas = Guard.Field(
-                    terrainHolder,
-                    "levelDeltas",
-                    typeof(Dictionary<TerrainComp, float[]>)
-                );
-
-                FieldInfo modifiedHeights = Guard.Field(
-                    terrainHolder,
-                    "modifiedHeights",
-                    typeof(Dictionary<TerrainComp, bool[]>)
-                );
-
                 adjust = Guard.Method(foundation, "adjustTerrain", typeof(bool), typeof(TerrainComp));
 
                 runeMembers = new RuneMembers
                 {
-                    Holder = holder,
-                    Bases = bases,
-                    LevelDeltas = levelDeltas,
-                    ModifiedHeights = modifiedHeights,
+                    Holder = Guard.Field(foundation, "terrainHolder", terrainHolder),
+                    Bases = HearthReplayPatch.Ref<Dictionary<TerrainComp, float[]>>(
+                        terrainHolder,
+                        "heightsWithTerrainMods"
+                    ),
+                    LevelDeltas = Guard.Field(terrainHolder, "levelDeltas", typeof(Dictionary<TerrainComp, float[]>)),
+                    ModifiedHeights = Guard.Field(
+                        terrainHolder,
+                        "modifiedHeights",
+                        typeof(Dictionary<TerrainComp, bool[]>)
+                    ),
                 };
             }
 
@@ -454,8 +443,6 @@ namespace CrossModCompat
                 locals.Select(Load)
             );
 
-        private static CodeInstruction Load(int local) => new CodeInstruction(OpCodes.Ldloc_S, (byte)local);
-
         private static MethodInfo Injected(string name) => AccessTools.DeclaredMethod(typeof(HearthTerrainPatch), name);
 
         // Store (target - surface) offset so later heightmap changes still show through on replay
@@ -676,9 +663,7 @@ namespace CrossModCompat
             Vector3 point = VertexPosition(heightmap(comp), x, z);
             point.y = target;
 
-            if (action is not { } open)
-                return false;
-
+            ToolAction open = action ?? throw new InvalidOperationException("No tool action is open.");
             open.Records.Add(m.Encode(point, floor, HearthReplayPatch.Tagged(target - surface)));
             return true;
         }
@@ -712,9 +697,7 @@ namespace CrossModCompat
                 return;
             }
 
-            var points = new HashSet<Vector3>();
-            var added = done.Records.Where(operation => points.Add(m.PointOf(operation))).ToList();
-            if (saved.Count + added.Count > m.Cap().Value)
+            if (saved.Count + done.Records.Count > m.Cap().Value)
             {
                 if (full.Add(m.ZoneKey(done.Comp.transform.position)))
                 {
@@ -728,7 +711,7 @@ namespace CrossModCompat
             }
 
             int id = m.NewId();
-            foreach (object operation in added)
+            foreach (object operation in done.Records)
             {
                 m.SetId(operation, id);
                 saved.Add(operation);
@@ -739,7 +722,7 @@ namespace CrossModCompat
 
             if (done.Grid is { } grid)
             {
-                HearthReplayPatch.ApplyOwn(m, grid, heightmap(done.Comp), added);
+                HearthReplayPatch.ApplyOwn(m, grid, heightmap(done.Comp), done.Records);
                 m.Rush(grid.Zone);
             }
         }

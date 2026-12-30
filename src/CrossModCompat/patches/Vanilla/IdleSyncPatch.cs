@@ -31,7 +31,6 @@ namespace CrossModCompat
 
         internal static long Checked;
         internal static long Skipped;
-        internal static bool Active => Group.Enabled;
         internal static int Settled => rest.Count;
 
         internal static void Prepare()
@@ -87,7 +86,7 @@ namespace CrossModCompat
                 if (!velocity.Equals(Vector3.zero) && timer < 2f)
                     return false;
 
-                if (Vector3.Distance(position, target + velocity * Mathf.Min(timer, 2f)) > 0.001f)
+                if (Vector3.Distance(position, target + velocity * timer) > 0.001f)
                     return false;
             }
 
@@ -106,29 +105,9 @@ namespace CrossModCompat
             if (!rest.TryGetValue(__instance, out Rest? state))
                 return true;
 
-            ZNetView view = m.NetView(__instance);
-            if (!view)
-            {
-                rest.Remove(__instance);
-                return true;
-            }
-
-            ZDO? zdo = view.GetZDO();
-            if (zdo == null || Changed(zdo, state))
-            {
-                rest.Remove(__instance);
-                return true;
-            }
-
-            Rigidbody rigidbody = m.Body(__instance);
-            if (rigidbody && (!rigidbody.IsSleeping() || rigidbody.useGravity))
-            {
-                rest.Remove(__instance);
-                return true;
-            }
-
             if (
-                state.Transform == null
+                Changed(m.NetView(__instance).GetZDO(), state)
+                || CanMove(m.Body(__instance))
                 || !state.Transform.position.Equals(state.Position)
                 || !state.Transform.rotation.Equals(state.Rotation)
             )
@@ -158,22 +137,8 @@ namespace CrossModCompat
                 return;
             }
 
-            ZNetView view = m.NetView(__instance);
-            if (!view)
-            {
-                rest.Remove(__instance);
-                return;
-            }
-
-            ZDO? zdo = view.GetZDO();
-            if (zdo == null || zdo.IsOwner())
-            {
-                rest.Remove(__instance);
-                return;
-            }
-
-            Rigidbody rigidbody = m.Body(__instance);
-            if (rigidbody && (!rigidbody.IsSleeping() || rigidbody.useGravity))
+            ZDO zdo = m.NetView(__instance).GetZDO();
+            if (zdo.IsOwner() || CanMove(m.Body(__instance)))
             {
                 rest.Remove(__instance);
                 return;
@@ -206,7 +171,7 @@ namespace CrossModCompat
 
             if (!rest.TryGetValue(__instance, out Rest? state))
             {
-                state = new Rest();
+                state = new Rest { Transform = transform };
                 rest.Add(__instance, state);
             }
 
@@ -216,7 +181,6 @@ namespace CrossModCompat
             state.Target = target;
             state.Position = position;
             state.Rotation = rotation;
-            state.Transform = transform;
         }
 
         private static void Forget(ZSyncTransform __instance) => rest.Remove(__instance);
@@ -230,6 +194,8 @@ namespace CrossModCompat
             Checked = Skipped = 0;
         }
 
+        private static bool CanMove(Rigidbody body) => body && (!body.IsSleeping() || body.useGravity);
+
         private static bool Changed(ZDO zdo, Rest state) =>
             !ReferenceEquals(zdo, state.Zdo)
             || zdo.IsOwner()
@@ -239,13 +205,13 @@ namespace CrossModCompat
 
         private sealed class Rest
         {
+            internal required Transform Transform { get; init; }
             internal ZDO? Zdo;
             internal uint Revision;
             internal bool HadOwner;
             internal Vector3 Target;
             internal Vector3 Position;
             internal Quaternion Rotation;
-            internal Transform? Transform;
         }
     }
 }

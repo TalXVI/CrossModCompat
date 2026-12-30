@@ -30,7 +30,7 @@ public sealed class LostItemTests
         );
         LostItemPatch.Group.Reset();
         LostItemPatch.Prepare(typeof(InventoryHandler).Assembly);
-        LostItemPatch.Verify();
+        LostItemPatch.Group.Confirm();
         Assert.That(LostItemPatch.Group.Enabled, "the group did not install");
     }
 

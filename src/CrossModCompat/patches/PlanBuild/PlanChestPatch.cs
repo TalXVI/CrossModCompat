@@ -8,7 +8,10 @@ namespace CrossModCompat
     // only does that by itself for a chest that's yours, so any other chest gets everything back and the plan was free.
     internal static class PlanChestPatch
     {
-        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("PlanBuild.Chests");
+        internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
+            "PlanBuild.Chests",
+            applied: "plans use up materials from chests that aren't yours."
+        );
 
         internal sealed class Members
         {
@@ -39,8 +42,6 @@ namespace CrossModCompat
 
             Group.Postfix(Guard.Method(inventory, "RemoveItem", typeof(void), typeof(string), typeof(int)), Save);
         }
-
-        internal static void Verify() => Group.Confirm("plans use up materials from chests that aren't yours.");
 
         private static void Save(object __instance)
         {

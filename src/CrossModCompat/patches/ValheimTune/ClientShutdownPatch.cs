@@ -21,6 +21,9 @@ namespace CrossModCompat
             if (Group.Absent(assembly, "ValheimTune"))
                 return;
 
+            if (Group.OnServer())
+                return;
+
             Guard.Build(assembly, ExpectedBuilds.ValheimTune);
             Group.State = assembly;
             Group.Await();
@@ -28,24 +31,12 @@ namespace CrossModCompat
 
         internal static void Verify()
         {
-            if (!Group.Pending)
-                return;
-
-            Assembly assembly = Group.State;
-
-            if (Guard.KnownServerBuild())
-            {
-                CompatibilityInstaller.Info("Tune.Client: dedicated build; server patches retained.");
-                Group.Reset();
-                return;
-            }
-
             Group.Confirm(
                 "server-only Tune component and its client hooks disabled.",
                 () =>
                 {
                     Guard.Build(typeof(ZNet).Assembly, ExpectedBuilds.ValheimClient);
-                    Type type = Guard.Type(assembly, "ValheimTune.Plugin");
+                    Type type = Guard.Type(Group.State, "ValheimTune.Plugin");
                     FieldInfo instance = Guard.Field(type, "Instance", type, isStatic: true);
                     BaseUnityPlugin? plugin = AccessTools.StaticFieldRefAccess<BaseUnityPlugin?>(instance)();
                     if (plugin == null)

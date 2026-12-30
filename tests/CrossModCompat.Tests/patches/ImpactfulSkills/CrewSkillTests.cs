@@ -142,7 +142,7 @@ public sealed class CrewSkillTests
     private void Install()
     {
         CrewSkillPatch.Prepare(impact);
-        CrewSkillPatch.Verify();
+        CrewSkillPatch.Group.Confirm();
         Assert.That(CrewSkillPatch.Group.Enabled, "the group did not install");
 
         // Everybody aboard has the mod, so each PC writes its own player's skill

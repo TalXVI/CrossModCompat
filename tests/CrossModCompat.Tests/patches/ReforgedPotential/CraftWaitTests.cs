@@ -423,7 +423,7 @@ public sealed class CraftWaitTests
             );
 
             Refresh();
-            Assert.That(ForgeOddsPatch.Group.Lost, Is.True);
+            Assert.That(ForgeOddsPatch.Group.Enabled, Is.False);
             Assert.That(description, Does.Contain("Success 75%").And.Contain("Upgrade Chance: <color=orange>23%"));
         }
         finally

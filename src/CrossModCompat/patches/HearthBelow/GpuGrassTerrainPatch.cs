@@ -1,4 +1,3 @@
-using System;
 using System.Reflection;
 
 namespace CrossModCompat
@@ -26,7 +25,6 @@ namespace CrossModCompat
 
             Guard.Build(typeof(ClutterSystem).Assembly, ExpectedBuilds.ValheimClient);
             Guard.Build(hearth, ExpectedBuilds.HearthBelow);
-            Guard.Method(Guard.Type(hearth, "HearthBelow.VoxelMagic.VoxelZone"), "Swap", typeof(void));
             Add(steadyFrame, ExpectedBuilds.SteadyFrame);
             Add(farLands, ExpectedBuilds.FarLands);
         }
@@ -44,9 +42,6 @@ namespace CrossModCompat
                 typeof(bool),
                 typeof(ClutterSystem)
             );
-
-            if (!target.IsStatic)
-                throw new NotSupportedException("GPU grass provider methods must be static.");
 
             Group.Prefix(target, ColliderGround);
         }

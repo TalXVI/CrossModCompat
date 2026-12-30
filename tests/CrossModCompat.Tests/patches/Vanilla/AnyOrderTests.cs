@@ -80,7 +80,7 @@ public sealed class AnyOrderTests
         lab.Replace(typeof(Player), "m_localPlayer", null);
         TakeoverPatch.Group.Reset();
         TakeoverPatch.Prepare();
-        TakeoverPatch.Verify();
+        TakeoverPatch.Group.Confirm();
         Assert.That(TakeoverPatch.Group.Enabled, "the group did not install");
     }
 
