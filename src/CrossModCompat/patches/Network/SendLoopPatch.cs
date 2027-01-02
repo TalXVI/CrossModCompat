@@ -75,7 +75,7 @@ namespace CrossModCompat
 
         internal static void Verify() =>
             Group.Confirm(
-                "Zen.ModLib's send loop sits out while Network's scheduler is on.",
+                "Network and Zen.ModLib no longer both send world updates at the same time.",
                 () =>
                 {
                     Members m = Group.State;

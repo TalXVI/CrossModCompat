@@ -35,7 +35,8 @@ namespace CrossModCompat
             Group.Postfix(target, SkipShared);
         }
 
-        internal static void Verify() => Group.Confirm("hooks that can't be timed safely are left out.");
+        internal static void Verify() =>
+            Group.Confirm("ValPerfMonitor skips the few parts of your mods it can't measure safely.");
 
         // It already times some hooks in its own Start, which can run before our Verify
         private static void SkipShared(MethodBase __0, ref bool __result)

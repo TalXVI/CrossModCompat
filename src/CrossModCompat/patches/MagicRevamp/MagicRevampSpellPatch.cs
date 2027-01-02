@@ -14,7 +14,7 @@ namespace CrossModCompat
     {
         internal static readonly PatchGroup Group = new PatchGroup(
             "MagicRevamp.Spells",
-            applied: "woodcutting and mining spells work the same on things that other players own."
+            applied: "woodcutting and mining spells work properly near other players."
         );
 
         private static readonly MethodInfo invoke = Guard.Method(

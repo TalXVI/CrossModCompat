@@ -80,7 +80,7 @@ namespace CrossModCompat
                 return;
             }
 
-            Group.Confirm("ground that changes twice in one frame doesn't keep its old collider.");
+            Group.Confirm("you no longer sink into ground that was just changed.");
         }
 
         private static void FinishFirst(Heightmap __0)

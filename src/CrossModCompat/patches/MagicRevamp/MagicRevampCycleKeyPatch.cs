@@ -12,7 +12,7 @@ namespace CrossModCompat
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
             "MagicRevamp.CycleKey",
-            applied: "the key for the next spell doesn't open the radial menu while you hold a staff."
+            applied: "switching spells no longer opens the radial menu while you hold a spell staff."
         );
 
         internal sealed class Members

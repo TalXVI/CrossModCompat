@@ -11,7 +11,7 @@ namespace CrossModCompat
         internal static readonly PatchGroup<AccessTools.FieldRef<Plant, ZNetView>> Saplings =
             new PatchGroup<AccessTools.FieldRef<Plant, ZNetView>>(
                 "MyLittleUI.Saplings",
-                applied: "the time left to grow doesn't cause errors when a sapling disappears."
+                applied: "looking at a sapling no longer causes errors when it grows up or gets destroyed."
             );
 
         internal static readonly PatchGroup Fires = new PatchGroup(

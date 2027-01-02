@@ -10,7 +10,7 @@ namespace CrossModCompat
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
             "Terrain.Delivery",
-            applied: "digging and leveling still works right after another player leaves."
+            applied: "digging and leveling still work right after another player leaves."
         );
 
         private static readonly int change = "RPC_ApplyOperation".GetStableHashCode();

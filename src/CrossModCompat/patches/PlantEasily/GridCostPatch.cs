@@ -70,7 +70,9 @@ namespace CrossModCompat
 
         internal static void Verify()
         {
-            Group.Confirm("the planting grid checks every ingredient, and again whenever your inventory changes.");
+            Group.Confirm(
+                "the planting grid checks every ingredient, and checks again whenever your inventory changes."
+            );
         }
 
         private static void Scale(Piece __1, int __4)

@@ -13,7 +13,7 @@ namespace CrossModCompat
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
             "VCP.TerrainSeams",
-            applied: "the ground meets at the edge of a zone while you dig there."
+            applied: "digging along the line between two zones no longer leaves a step in the ground."
         );
 
         internal sealed class Members

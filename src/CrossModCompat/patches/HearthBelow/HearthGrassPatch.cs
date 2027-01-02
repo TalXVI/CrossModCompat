@@ -13,7 +13,7 @@ namespace CrossModCompat
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
             "Grass.HearthBelow",
-            applied: "grass waits for HearthBelow's ground."
+            applied: "grass waits for HearthBelow's ground to finish updating."
         );
 
         internal sealed class Members
