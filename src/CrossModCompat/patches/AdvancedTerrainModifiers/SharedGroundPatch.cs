@@ -8,9 +8,9 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // The owner of a zone makes everybody's changes to its ground, so none get lost. ATM hands the zone to whoever
-    // swings, because the values you scrolled to only exist on your PC, and then two players digging both save their
-    // own version of the ground. So leave the zone with its owner and send the scrolled values along.
+    // The zone owner applies every terrain edit so none get lost. ATM gives the zone to whoever swings instead, because
+    // the scrolled values only exist on that client, and then two players digging overwrite each other's terrain. So
+    // leave the zone with its owner and send the scrolled values along.
     internal static class SharedGroundPatch
     {
         internal static readonly PatchGroup<AccessTools.FieldRef<float>[]> Group =
@@ -105,10 +105,10 @@ namespace CrossModCompat
                 }
             );
 
-        // Somebody has to own the zone or the change goes nowhere
+        // The zone still needs an owner or the edit goes nowhere
         private static bool KeepsOwner(ZNetView view) => Group.Enabled ? view.HasOwner() : view.IsOwner();
 
-        // Goes at the very end, HearthBelow also adds to this package
+        // Has to go at the very end, HearthBelow also adds to this package
         private static void Write(ZPackage pkg)
         {
             if (!Group.Active(out AccessTools.FieldRef<float>[]? scrolled))

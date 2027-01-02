@@ -9,9 +9,9 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // The game takes the owner along with any newer contents, even an older one. So an update that was already on its
-    // way undoes your takeover, and what a portal mod brings along stays behind. Takeovers has the server's side,
-    // HoldVersion and HoldEdits keep the hold right.
+    // Vanilla takes the owner along with any higher DataRevision, even if the OwnerRevision is older. So one late
+    // update undoes a takeover, and whatever a portal mod moved gets left behind. Takeovers is the server side,
+    // HoldVersion and HoldEdits keep the chest contents right.
     internal static class TakeoverPatch
     {
         internal static readonly PatchGroup Group = new PatchGroup(
@@ -81,17 +81,17 @@ namespace CrossModCompat
             nameof(TakeContents)
         );
 
-        // How it was here before the update being read
+        // Owner and s_items from before the update we're reading
         private static long whose;
         private static byte[]? had;
 
-        // The server looks who's near everything, instead of somebody asking for it
+        // True during ReleaseZDOS, where the server hands out owners without anyone asking
         private static bool sweeping;
 
-        // A portal mod puts the host's boat down this soon after they came out
+        // Portal mods move the host's boat within this many seconds after they come out
         private const float Patience = 5f;
 
-        // A server without anybody playing on it, as far as your game knows
+        // Server ID once the player list shows there's no host playing on it
         private static long quiet;
 
         internal static void Prepare()
@@ -133,7 +133,7 @@ namespace CrossModCompat
                     if (read < 0 || found < 0)
                         return false;
 
-                    // Everything this update says is in a local by now
+                    // RPC_ZDOData has the whole header stored in locals by now
                     int[] locals = new[] { find, readOwner, readPosition, readRevision, readContents }
                         .Select(source => Unique(code, i => code[i].Calls(source)))
                         .Append(found)
@@ -178,19 +178,19 @@ namespace CrossModCompat
             if (IsWithTheHost(__instance))
                 return false;
 
-            // The game only sends a higher number, and the count starts over after this one
+            // Clients only take a higher OwnerRevision and this one's about to wrap to 0, so bump DataRevision too
             if (__instance.OwnerRevision == ushort.MaxValue)
                 __instance.DataRevision++;
 
-            // On a hosted world that's also what the host does
+            // On a hosted world this can be the host grabbing it
             if (ZNet.instance.IsServer())
                 Takeovers.Remember(__instance, uid, taken: !sweeping && !ZNet.instance.IsDedicated());
 
             return true;
         }
 
-        // Your boat is still at the dock for a moment after you walk into a portal with it. If somebody else gets the hold
-        // now, the boat stays there. The server can ask for it too
+        // Your boat stays at the dock for a moment after you walk into a portal with it. If another peer gets the chest
+        // now, the boat stays there. The server can request it too
         private static bool KeepForTheTrip(Container __instance, long __0)
         {
             Player you = Player.m_localPlayer;
@@ -220,9 +220,8 @@ namespace CrossModCompat
 
         private static void EndSweep() => sweeping = false;
 
-        // On a hosted world nobody sends the boat of the host when they come out. If it goes to somebody else or nobody while
-        // they load, it stays behind. Their portal mod puts it down right after that. What they left can still be there for a
-        // moment when the server already looks for somebody else who's near it
+        // There's no landing update for the host's own boat, so if ReleaseZDOS gives it away while they load, it stays
+        // behind. Their portal mod moves it right after they come out, so hold on to it until then
         private static bool IsWithTheHost(ZDO zdo)
         {
             Player host = Player.m_localPlayer;
@@ -258,7 +257,7 @@ namespace CrossModCompat
             whose = 0L;
             had = zdo != null ? HoldVersion.Hold(zdo) : null;
 
-            // Nothing to compare it with when you've never seen it before
+            // New ZDO, nothing to compare it with
             if (!Group.Enabled || zdo == null)
                 return;
 
@@ -276,29 +275,30 @@ namespace CrossModCompat
             if (arrival == Arrival.Contents)
                 TakeOnlyContents(peer, zdo, update, body);
 
-            // The game skips an update with nothing new in it
+            // Vanilla skips updates with nothing newer in them
             revision = 0;
             contents = 0;
         }
 
-        // What the server says about something your game knows
+        // Client side, the server sent an update for a ZDO we already have
         private static Arrival Hear(ZDOMan.ZDOPeer server, ZDO zdo, in ZdoUpdate update)
         {
             bool news = update.Contents > zdo.DataRevision;
             int behind = Takeovers.Newer(zdo.OwnerRevision, update.Revision);
 
-            // The server can go back to an older owner, and everybody else has to follow
+            // Only hold on to our own stuff. The server can go back to an older owner, and everyone else has to follow
             bool tied = IsYours(whose) && behind == 0 && Yields(update.Owner, server.m_peer.m_uid);
             if (tied || (IsYours(whose) && behind > 0))
                 return Keep(zdo, server, tied, update);
 
-            // With the same number for the contents the game takes the owner, and then it thinks that the server has the rest
+            // Vanilla's about to take the new owner. Even on equal DataRevision it then assumes the server has our
+            // data, so send our last chest edit first
             if (update.Owner != whose && (news || (behind < 0 && update.Contents == zdo.DataRevision)))
                 HoldEdits.SendLast(zdo, server);
 
             if (!news && update.Revision < zdo.OwnerRevision && behind < 0)
             {
-                // The game doesn't know that the count starts over
+                // Vanilla doesn't know that OwnerRevision wraps
                 zdo.SetOwnerInternal(update.Owner);
                 zdo.OwnerRevision = update.Revision;
             }
@@ -310,13 +310,13 @@ namespace CrossModCompat
         {
             bool news = update.Contents > zdo.DataRevision;
 
-            // Everybody else only goes along with a higher number for the contents
+            // Other clients only take our ownership with a higher DataRevision
             if (tied && update.Contents == zdo.DataRevision)
                 zdo.DataRevision++;
 
             if (news || tied)
             {
-                // They have the other owner, and they'd only hear of you when it moves again
+                // The server still has the other owner, and wouldn't hear from us until the ZDO changes again
                 NoteTheirs(server, zdo, update);
                 ZDOMan.instance.ClientChanged(zdo.m_uid);
             }
@@ -324,10 +324,10 @@ namespace CrossModCompat
             return news ? Arrival.Contents : Arrival.Done;
         }
 
-        // The game would take the owner along with them
+        // Vanilla would take the owner too
         private static void TakeOnlyContents(ZDOMan.ZDOPeer peer, ZDO zdo, in ZdoUpdate update, ZPackage body)
         {
-            // Everybody else only goes along with a higher number
+            // One higher than theirs so the other clients take it
             zdo.DataRevision = update.Contents + 1;
             zdo.InternalSetPosition(update.Position);
             NoteTheirs(peer, zdo, update);
@@ -335,17 +335,17 @@ namespace CrossModCompat
             addIfPortal(ZDOMan.instance, zdo, zdo.GetPrefab());
         }
 
-        // The game sends them whatever is newer than that
+        // PeerZDOInfo is what we think they have, vanilla sends anything newer
         private static void NoteTheirs(ZDOMan.ZDOPeer peer, ZDO zdo, in ZdoUpdate update) =>
             peer.m_zdos[zdo.m_uid] = new ZDOMan.ZDOPeer.PeerZDOInfo(update.Contents, update.Revision, Time.time);
 
         private static bool IsYours(long owner) => owner == ZDOMan.GetSessionID();
 
-        // The server only takes what nobody else wants
+        // The server only claims what nobody else wants
         private static bool Yields(long owner, long server) => owner == 0L || owner == NobodyPlaying(server);
 
-        // Your game isn't told which one it is, but the host is on the list of players. While somebody on it is dead or
-        // still loading, that could be the host
+        // Clients don't get told if the server is a host, but a host is in the player list.
+        // Dead or loading players have no character ID, so any of those could be the host
         private static long NobodyPlaying(long server)
         {
             if (quiet == server)

@@ -70,9 +70,8 @@ namespace CrossModCompat
             if (!__runOriginal)
                 return false;
 
-            // Its copy of DoCrafting lost the ingredient check, so drop your idol mid-upgrade and the upgrade is free.
-            // Drop the gear instead and you get a second, upgraded one.
-            // Let the real DoCrafting turn those down.
+            // Its copy of DoCrafting lost the ingredient check. Drop your idol mid-upgrade and the upgrade is free,
+            // drop the gear and you get a second, upgraded one. Let the real DoCrafting reject those.
             return Missing(__instance, __0) || Group.State.Craft(__instance, __0);
         }
 

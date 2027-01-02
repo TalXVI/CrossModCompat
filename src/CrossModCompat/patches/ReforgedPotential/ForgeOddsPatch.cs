@@ -8,8 +8,8 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // ImpactfulSkills only changes ReforgedPotential's odds during DoCrafting.
-    // Reading the config in UpdateRecipe gives you the old odds alongside the real ones.
+    // ImpactfulSkills only changes ReforgedPotential's odds during DoCrafting, so reading the config in UpdateRecipe
+    // gets you the old odds right next to the real ones
     internal static class ForgeOddsPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("Crafting.ForgeOdds");
@@ -204,7 +204,7 @@ namespace CrossModCompat
                 ? ""
                 : string.Format(template, upgrade, broken);
 
-        // With all the refund settings off, ReforgedPotential would still add a blank line.
+        // ReforgedPotential still adds a blank line when all its refund settings are off
         private static string Notes(string text, string gap, string original) =>
             Group.Enabled && text.Length == 0 ? original : string.Concat(text, gap, original);
 
@@ -272,7 +272,7 @@ namespace CrossModCompat
         {
             if (Group.Active(out Members? m))
             {
-                // Custom chances bypass the skill's roll, but the material refund still gets its bonus.
+                // Custom chances skip the skill's roll, but the refund still gets its bonus
                 if (m.Custom().Value)
                     parts[0] = parts[1] = parts[2] = "";
                 else if (m.KeepLevel().Value || item.m_quality == 1)

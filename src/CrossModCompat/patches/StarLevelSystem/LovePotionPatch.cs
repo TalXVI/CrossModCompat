@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // The Love Potion promises trolls with at least one star. ValheimCommunityPatch raises their lowest level for that,
-    // and StarLevelSystem sets it straight back to 1 because it rolls every level itself.
+    // The Love Potion promises trolls with at least one star. VCP raises m_minLevel for that, then StarLevelSystem
+    // rolls its own level and puts them right back at 1.
     internal static class LovePotionPatch
     {
         internal static readonly PatchGroup Group = new PatchGroup(
@@ -65,7 +65,7 @@ namespace CrossModCompat
                 Raise
             );
 
-            // The game's own roll, for creatures StarLevelSystem was told to keep its hands off
+            // Vanilla's roll, for creatures StarLevelSystem is configured to leave alone
             Group.Prefix(
                 Guard.Method(levels, "SetCharacterLevelControl", typeof(void), typeof(Character), typeof(int)),
                 RaiseRoll
@@ -91,7 +91,7 @@ namespace CrossModCompat
 
         private static void End() => lowest = 0;
 
-        // 0 means another PC rolls this one
+        // 0 means another peer rolls this one
         private static void Raise(ref int __result)
         {
             if (Group.Enabled && __result > 0 && __result < lowest)

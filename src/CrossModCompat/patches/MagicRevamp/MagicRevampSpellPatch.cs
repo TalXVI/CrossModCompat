@@ -7,9 +7,9 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // MagicRevamp gives woodcutting and mining spells their tool tier and teaches the skill only when the caster's PC
-    // owns whatever got hit. A tree some other player owns gets hit with tier 0 and teaches nothing.
-    // The owner can't fix that, it has no idea which scroll was used. So do it here, right before the hit is sent.
+    // MagicRevamp only sets the tool tier and raises the skill for woodcutting and mining spells if the caster owns the
+    // target. Hit a tree another player owns and you get tier 0 and no skill. The owner has no idea which scroll was
+    // used, so do it here right before the RPC goes out.
     internal static class MagicRevampSpellPatch
     {
         internal static readonly PatchGroup Group = new PatchGroup(
@@ -117,7 +117,7 @@ namespace CrossModCompat
                 hit.m_toolTier = (short)scroll.m_toolTier;
                 me.RaiseSkill(Skills.SkillType.Pickaxes, 0.2f);
 
-                // MagicRevamp counts each piece of a big rock twice
+                // MagicRevamp raises it twice for MineRock5, so do the same
                 if (target is MineRock5)
                     me.RaiseSkill(Skills.SkillType.Pickaxes, 0.2f);
             }
@@ -134,7 +134,7 @@ namespace CrossModCompat
                 && thing.m_damages.m_pickaxe != HitData.DamageModifier.Immune
             );
 
-        // These spells never hurt creatures, but MagicRevamp only stops them on the ones you own
+        // These spells shouldn't hurt creatures, but MagicRevamp only blocks it for ones you own
         private static bool SpareCreature(HitData hit) =>
             !Group.Enabled
             || Scroll(Player.m_localPlayer, hit) is not { } scroll

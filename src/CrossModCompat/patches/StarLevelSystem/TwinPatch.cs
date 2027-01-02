@@ -8,8 +8,8 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // The game never puts wild creatures inside a base. StarLevelSystem's extra ones land up to 12 m from the
-    // original, and it doesn't look where that is, so they pop up next to your workbench.
+    // Vanilla never spawns wild creatures inside a base. StarLevelSystem's extra ones land up to 12 m from the original
+    // and only skip areas another mod has protected, so they pop up next to your workbench.
     internal static class TwinPatch
     {
         internal static readonly PatchGroup<Func<Vector3, bool>> Group = new PatchGroup<Func<Vector3, bool>>(
@@ -53,7 +53,7 @@ namespace CrossModCompat
             );
         }
 
-        // ValheimCommunityPatch also knows the bases that aren't loaded yet
+        // VCP also knows about bases that aren't loaded
         private static Func<Vector3, bool> ReadBases(Assembly vcp)
         {
             Guard.Build(vcp, ExpectedBuilds.Vcp);
@@ -114,7 +114,7 @@ namespace CrossModCompat
                 }
             );
 
-        // Tames get twins too, and they can have them at home. Same for creatures that spawned in the base themselves.
+        // Tames and creatures that spawned inside the base themselves can still get twins there
         private static bool Refuses(bool isProtected, Vector3 place, Character original) =>
             isProtected
             || (Group.Enabled && !original.IsTamed() && InBase(place) && !InBase(original.transform.position));

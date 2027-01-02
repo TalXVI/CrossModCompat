@@ -7,7 +7,7 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // StarLevelSystem replaces the whole drop loop, including ImpactfulSkills' extra wood.
+    // StarLevelSystem rips out the whole drop loop, and ImpactfulSkills' extra wood goes with it
     internal static class TreeDropPatch
     {
         internal static readonly PatchGroup<Action<TreeBase, HitData>> Group = new PatchGroup<

@@ -8,9 +8,9 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // Two players can freeze the same spot before they see each other's ice. RuneMagic only removes the second piece on
-    // your own screen if it isn't yours, so the game keeps putting it back and a portal next to it never finishes
-    // loading. Pick the same piece on every PC and delete it for everybody.
+    // Two players can freeze the same spot before they see each other's ice. RuneMagic destroys the second piece even
+    // if you don't own it, so vanilla keeps respawning it and a portal next to it never finishes loading. Pick the same
+    // piece on every client and destroy it for everyone.
     internal static class RuneIceCopiesPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
@@ -102,20 +102,20 @@ namespace CrossModCompat
 
             if (Stays(m.View(arrived).GetZDO(), m.View(standing).GetZDO()))
             {
-                // Full size right away, somebody might be standing on it
+                // Don't grow it from scratch, somebody might be standing on it
                 m.Size(arrived) = m.Size(standing);
                 m.Set(m.Pieces(), place, arrived);
                 gone = standing;
             }
 
-            // Only the owner can delete it for everybody
+            // ZNetScene.Destroy only reaches other peers if we own it
             if (m.View(gone).IsValid())
                 m.View(gone).ClaimOwnership();
 
             return gone;
         }
 
-        // ZDOID.CompareTo goes by the order in which this PC met the players, which is different on every PC
+        // ZDOID.CompareTo sorts by the order this client met the players, so it's different for everyone
         private static bool Stays(ZDO? arrived, ZDO? standing)
         {
             if (arrived == null || standing == null)

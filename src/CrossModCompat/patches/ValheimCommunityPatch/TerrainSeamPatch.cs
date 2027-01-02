@@ -6,9 +6,9 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // ValheimCommunityPatch has neighboring zones rebuild each other until the ground meets. A zone that comes back
-    // different three times in a row stops asking, because some mods never give the same ground twice. Digging along
-    // its edge looks just like that, so the step stays.
+    // VCP has neighboring zones rebuild each other until their edges match. A zone that comes back different three
+    // times in a row stops asking, because some mods never return the same ground twice. Digging along the edge looks
+    // just like that, so the step stays.
     internal static class TerrainSeamPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
@@ -56,7 +56,7 @@ namespace CrossModCompat
                 ),
             };
 
-            // Your own change, and somebody else's
+            // InternalDoOperation runs on the zone owner, everyone else gets the edit through Load
             Group.Postfix(
                 Guard.Method(
                     typeof(TerrainComp),
@@ -71,7 +71,7 @@ namespace CrossModCompat
             Group.Postfix(Guard.Method(typeof(TerrainComp), "Load", typeof(bool)), Loaded);
         }
 
-        // Only ValheimCommunityPatch can name what it keeps for a zone
+        // Border is VCP's own type, so this has to be generic
         private static Func<int, object?> Find<T>(FieldInfo field)
             where T : class
         {

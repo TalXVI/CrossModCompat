@@ -6,13 +6,13 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // What you did with boxes and holds. The server doesn't tell you that it heard of it, and what it sends you in the
-    // meantime still has the old contents, or only the first of two things you did
+    // Client side, our chest edits. The server never acks them, and what it sends in the meantime still has the old
+    // contents or only the first of two edits
     internal static class HoldEdits
     {
         private const int Most = 32;
 
-        // Every answer is here by then
+        // No reply takes this long
         private const float Patience = 60f;
 
         private static readonly Dictionary<ZDOID, Edits> edits = [];
@@ -23,18 +23,18 @@ namespace CrossModCompat
             List<ZDOMan.ZDOPeer>
         >(Guard.Field(typeof(ZDOMan), "m_peers", typeof(List<ZDOMan.ZDOPeer>), isStatic: false));
 
-        // Not the one in ContainerAccess, that would drag the chest members in too
+        // Own delegate instead of ContainerAccess, which would drag the chest members in too
         private static readonly Action<ZDO> increaseRevision = AccessTools.MethodDelegate<Action<ZDO>>(
             Guard.Method(typeof(ZDO), "IncreaseDataRevision", typeof(void))
         );
 
         private sealed class Edits(byte[]? start, long version)
         {
-            // What the server had when you started
+            // What the server had before our first edit
             internal byte[]? Start { get; set; } = start;
             internal long Version { get; set; } = version;
 
-            // What you've sent since then, and the last one could still be waiting
+            // Our edits since then, the last one might not be sent yet
             internal List<byte[]> Since { get; } = [];
             internal byte[] Latest => Since[Since.Count - 1];
             internal uint Revision { get; set; }
@@ -65,7 +65,7 @@ namespace CrossModCompat
             known.Time = Time.time;
         }
 
-        // After a break you start from what you did last. You never heard which number the server gave it, so keep it
+        // After a break, start over from our last edit. The server never tells us its version, so keep the old one
         private static void Sweep()
         {
             nextSweep = Time.time + Patience;
@@ -98,7 +98,7 @@ namespace CrossModCompat
                 ? known
                 : null;
 
-        // Your contents, when the ones that are coming in are only from before you were done
+        // Returns our contents if the incoming ones are from before our last edit
         internal static byte[]? Newer(ZDO zdo, ZPackage body)
         {
             if (Find(zdo) is not Edits known)
@@ -125,7 +125,7 @@ namespace CrossModCompat
             return known.Latest;
         }
 
-        // The game only sends what has a higher number than what it just got
+        // Vanilla only sends a higher DataRevision than the one it just got
         internal static void SendAgain(ZDO zdo, byte[] contents)
         {
             ZDOExtraData.Set(zdo.m_uid, ZDOVars.s_items, contents);
@@ -133,7 +133,7 @@ namespace CrossModCompat
             edits[zdo.m_uid].Revision = zdo.DataRevision;
         }
 
-        // Somebody else gets it, and the game is about to replace what you did last with what the server has
+        // Another peer is taking over, and vanilla is about to replace our last edit, so send it now
         internal static void SendLast(ZDO zdo, ZDOMan.ZDOPeer server)
         {
             if (Find(zdo) == null || !server.ShouldSend(zdo))

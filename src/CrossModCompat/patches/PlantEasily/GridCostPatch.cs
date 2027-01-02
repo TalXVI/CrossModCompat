@@ -106,8 +106,8 @@ namespace CrossModCompat
             resources = null;
         }
 
-        // PlantEasily sets up the grid again whenever your inventory changes. That marks every cell as healthy, but it
-        // only checks a cell after the grid has moved, so picking up a branch let you plant the whole grid with 2 seeds.
+        // PlantEasily resets the grid whenever your inventory changes and marks every cell healthy, but only checks
+        // cells again after the grid moves. So picking up a branch let you plant the whole grid with 2 seeds.
         private static void CheckAgain()
         {
             if (!Group.Active(out Grid? grid))
@@ -116,7 +116,7 @@ namespace CrossModCompat
             grid.Version()++;
             IList cells = grid.Cells();
 
-            // It checks a few cells per frame, don't plant the others until it gets to them. It checks cell 0 every frame.
+            // It only checks a few cells per frame (and cell 0 every frame), so block the rest until it gets there
             for (int i = 1; i < cells.Count; i++)
                 cells[i] = grid.LackResources;
         }

@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // G is MagicRevamp's key for the next spell and the game's key for the radial menu, so with a staff in your hands
-    // every new spell also throws that menu in your face
+    // G is both MagicRevamp's next spell key and vanilla's radial menu key, so with a staff out every spell swap also
+    // throws that menu in your face
     internal static class MagicRevampCycleKeyPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
@@ -64,7 +64,7 @@ namespace CrossModCompat
             )
                 return true;
 
-            // Somebody who gave the menu a key of its own can open it while the other one is still down
+            // If the radial menu got rebound, it should still open while the cycle key is held
             ConfigEntry<KeyCode>? key = m.Key();
             return key == null
                 || !Input.GetKey(key.Value)

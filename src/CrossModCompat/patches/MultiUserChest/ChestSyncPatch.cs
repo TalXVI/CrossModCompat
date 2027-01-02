@@ -101,8 +101,8 @@ namespace CrossModCompat
             if (__instance.IsInUse() == __0)
                 return;
 
-            // The game checks for new items once a second and stops when the chest is in use. Open one right after
-            // somebody else closed it, and your first click saves the items from before they touched it.
+            // CheckForChanges only runs once a second and Load bails once the chest is in use. Open one right after
+            // another player closed it and your first click saves the items from before they touched it.
             if (__0)
             {
                 ChestRegistry.Refresh(__instance);

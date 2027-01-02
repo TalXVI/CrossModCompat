@@ -5,8 +5,8 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // MagicRevamp only writes a spell's name when it's not the one it wrote last. It still remembers that one after
-    // you leave the world, but the text is brand new, so it stays empty until you switch to another spell.
+    // MagicRevamp only writes the spell name when it differs from the last one it wrote. That's a static, so it
+    // survives logout while the HUD text doesn't, and the name stays empty until you switch spells.
     internal static class MagicRevampSpellNamePatch
     {
         internal static readonly PatchGroup<AccessTools.FieldRef<string>[]> Group =

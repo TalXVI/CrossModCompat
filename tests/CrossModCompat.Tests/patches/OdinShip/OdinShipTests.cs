@@ -60,7 +60,6 @@ public sealed class OdinShipTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        // Use env override or local profile copy
         string? path =
             Environment.GetEnvironmentVariable("CROSSMODCOMPAT_ODINSHIP_PATH") ?? Program.FindPlugin("OdinShip.dll");
 

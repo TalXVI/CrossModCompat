@@ -7,9 +7,9 @@ using Unity.Jobs;
 
 namespace CrossModCompat
 {
-    // VPO hands changed ground to another thread, and the game can change the same ground again later in that frame.
-    // Then the thread reads heights that are being overwritten, and Unity keeps the half-baked collider because it
-    // thinks it's up to date. You sink into the ground until somebody touches it again. Zone edges get it the most.
+    // VPO bakes changed terrain on another thread, and vanilla can change the same heightmap again later that frame.
+    // Then the job reads heights while they're being overwritten, and Unity keeps the half-baked collider because it
+    // thinks it's up to date. You sink into the ground until somebody edits it again. Zone edges get it the most.
     internal static class VpoTerrainBakePatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("VPO.TerrainBaking");
@@ -88,7 +88,7 @@ namespace CrossModCompat
             if (!Group.Active(out Members? m) || m.Baker() is not { } baker)
                 return;
 
-            // A foreach would make garbage on every change
+            // foreach over an IList allocates
             IList baking = m.Baking(baker);
             for (int i = 0; i < baking.Count; i++)
             {

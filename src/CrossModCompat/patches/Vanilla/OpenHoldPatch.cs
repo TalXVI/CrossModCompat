@@ -4,9 +4,9 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // The game doesn't look at a box again while it's open. Whatever changed right before that or since gets lost with
-    // your next click. And when somebody else gets the box, only the window goes away. Ctrl-click still puts your
-    // things into it, and they're gone
+    // Container.Load bails while m_inUse is set, so whatever changed right before you opened a chest or since gets
+    // wiped by your next click. And when another peer takes the chest only the window closes, so ctrl-click still dumps
+    // your items into it and they're gone.
     internal static class OpenHoldPatch
     {
         internal static readonly PatchGroup Group = new PatchGroup(
@@ -102,7 +102,7 @@ namespace CrossModCompat
                 Guard.Field(typeof(InventoryGui), name, typeof(T), isStatic: false)
             );
 
-        // The game checks once a second, but not any more when it's in use
+        // CheckForChanges only runs once a second, and Load bails once the chest is in use
         private static void LookAgain(Container __instance, bool __0)
         {
             if (Group.Enabled && __0 && !inUse(__instance) && ChestRegistry.Owned(__instance))
@@ -115,8 +115,8 @@ namespace CrossModCompat
                 inUse(__instance) = false;
         }
 
-        // Loading makes every item new, so what's on your cursor isn't in there any more, even if it looks the same.
-        // The game checks that when you let go, other mods' slots don't. MultiUserChest has picked the new one up by now
+        // Load recreates every item, so the one on your cursor isn't in the chest anymore even if it looks the same.
+        // Vanilla checks that when you drop it, other mods' slots don't. MUC already picked up the new one by now
         private static void LetGo(Container __instance)
         {
             InventoryGui window = InventoryGui.instance;
@@ -155,14 +155,14 @@ namespace CrossModCompat
             if (!ChestRegistry.Owned(open))
                 return IsShared(open);
 
-            // It opens a moment before the game marks it
+            // The window opens slightly before SetInUse runs
             if (!inUse(open))
                 ContainerAccess.Load(open);
 
             return true;
         }
 
-        // MultiUserChest asks the owner to put them in. Without an owner there's nobody to ask
+        // MUC asks the owner to add the items, so without an owner there's nobody to ask
         private static bool IsShared(Container chest) =>
             isShared && ChestRegistry.LiveZdo(chest) is { } zdo && zdo.HasOwner() && !zdo.GetBool(ignored);
     }

@@ -4,8 +4,8 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // Every change to the ground goes to whoever owns the zone. If they've just left, the game drops it,
-    // so you swing your hoe and nothing happens. Have the server pass it on to somebody who's still there.
+    // Terrain edits go to the zone owner by RPC. If that peer just left, vanilla drops it and your hoe does nothing.
+    // Have the server send it to a peer that's still there.
     internal static class GroundDeliveryPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
@@ -43,13 +43,13 @@ namespace CrossModCompat
         private static MethodInfo Routing(string name) =>
             Guard.Method(typeof(ZRoutedRpc), name, typeof(void), typeof(ZRoutedRpc.RoutedRPCData));
 
-        // For another player
+        // Edits on their way to another peer
         private static void PassOn(ZRoutedRpc __instance, ZRoutedRpc.RoutedRPCData rpcData)
         {
             if (rpcData.m_methodHash != change || !Group.Active(out Members? m) || !ZNet.instance.IsServer())
                 return;
 
-            // Zones without an owner send theirs to everybody, and then the server has already looked at it
+            // Zones without an owner broadcast, and the server already handled that one itself
             bool isForAll = rpcData.m_targetPeerID == 0;
             rpcData.m_targetPeerID = FindOwner(rpcData);
 
@@ -57,7 +57,7 @@ namespace CrossModCompat
                 m.Handle(__instance, rpcData);
         }
 
-        // For the server itself
+        // Edits that arrived here
         private static void SendAway(ZRoutedRpc __instance, ZRoutedRpc.RoutedRPCData data)
         {
             if (data.m_methodHash != change || !Group.Active(out Members? m))
@@ -75,7 +75,7 @@ namespace CrossModCompat
             if (target == 0 || owner == ZDOMan.GetSessionID())
                 return;
 
-            // Put it back after, or the game sends it once more
+            // Put the target back or vanilla routes it a second time
             data.m_targetPeerID = owner;
             m.Send(__instance, data);
             data.m_targetPeerID = target;
@@ -102,8 +102,8 @@ namespace CrossModCompat
             return peer != null && peer.IsReady() && ZNetScene.InActiveArea(zone.GetPosition(), peer.GetRefPos());
         }
 
-        // The server only sends you these when the zone is yours, but this can get here before you hear that it is.
-        // If it's for everybody, leave it. The server still has to pick somebody
+        // The server only sends us these for zones we own, but the edit can beat the ownership update here.
+        // Leave broadcasts alone, the server still has to pick an owner for those
         private static void TakeZone(ZRoutedRpc.RoutedRPCData data)
         {
             long me = ZDOMan.GetSessionID();

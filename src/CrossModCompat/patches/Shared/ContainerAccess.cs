@@ -4,8 +4,8 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // Vanilla chest members for ChestRegistry and ChestHandoff. Kept off those classes so a renamed one
-    // fails the registry install (through Resolve) instead of every later call into them
+    // Vanilla chest members for all the chest patches. Kept off ChestRegistry so a renamed one fails its
+    // install (through Resolve) instead of every later call into it
     internal static class ContainerAccess
     {
         internal static readonly AccessTools.FieldRef<Container, ZNetView> View = AccessTools.FieldRefAccess<

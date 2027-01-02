@@ -7,8 +7,8 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // Tracks loaded chests for ChestSync and ChestCraft. ZNetScene wipes m_zdo before destroying
-    // the view, so key lifetime off ZNetView and stash the ZDOID in Awake.
+    // Tracks loaded chests. ZNetScene wipes m_zdo before destroying the view, so key lifetime off ZNetView
+    // and stash the ZDOID in Awake.
     internal static class ChestRegistry
     {
         internal static readonly PatchGroup Group = new PatchGroup("Chests.Registry", clearState: ClearTracking);
@@ -75,8 +75,8 @@ namespace CrossModCompat
                 ContainerAccess.Load(chest);
         }
 
-        // The server has something else in it than what was here.
-        // Closed boxes too, mods build and stack out of those and the game only looks once a second
+        // Reloads a chest after an update changed its contents. Closed ones too, mods build and stack out of those and
+        // CheckForChanges only runs once a second
         internal static void Show(ZDO zdo, byte[]? had)
         {
             if (HoldVersion.IsSame(had, HoldVersion.Hold(zdo)))
@@ -92,7 +92,7 @@ namespace CrossModCompat
             ContainerAccess.Load(chest);
             ContainerAccess.InUse(chest) = used;
 
-            // The game still has to see that something changed. That's when it closes the lid and removes empty crates
+            // CheckForChanges still has to see a change, that's what closes the lid and destroys empty crates
             if (!used)
                 SetLoadedRevision(chest, revision);
         }

@@ -5,9 +5,9 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // Network and Zen.ModLib both take over ZDOMan.SendZDOToPeers2, both are on by default, and neither one checks if
-    // the other already ran. When a frame takes longer than 50 ms the server looks for updates twice, right when it's
-    // already lagging. Sending is pretty much the whole point of Network, so Zen's loop sits out while Network's is on.
+    // Network and Zen.ModLib both replace ZDOMan.SendZDOToPeers2 by default, and neither checks if the other already
+    // ran. On frames over 50 ms the server looks for updates twice, right when it's already lagging. Sending is pretty
+    // much the whole point of Network, so skip Zen's loop while Network's is on.
     internal static class SendLoopPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
@@ -66,7 +66,7 @@ namespace CrossModCompat
                     typeof(bool).MakeByRefType()
                 ),
 
-                // Same check Network's prefix makes, read live so a config change takes effect right away
+                // Same check as Network's prefix, read live because the config can change mid-game
                 NetworkSending = () => improvementEnabled(schedulerEntry()),
             };
 
@@ -86,7 +86,7 @@ namespace CrossModCompat
                 }
             );
 
-        // Network's prefix already skips the original whenever it's on, so skipping Zen's body leaves one sender
+        // Network's prefix already skips the original while it's on, so skipping Zen's leaves one sender
         private static bool SkipZen() => !Group.Active(out Members? m) || !m.NetworkSending();
     }
 }

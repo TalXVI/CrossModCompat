@@ -6,8 +6,8 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // MagicRevamp thinks a summon is yours when your PC owns it. Walk away from it once and another player owns it,
-    // then you can't send it away anymore and they can. So write down on it who summoned it.
+    // MagicRevamp thinks a summon is yours if you own the ZDO. Walk away once and another peer owns it, then they can
+    // dismiss it and you can't. So save the caster on the ZDO.
     internal static class MagicRevampSummonPatch
     {
         internal static readonly PatchGroup<AccessTools.FieldRef<Tameable, ZNetView>> Group =
@@ -89,7 +89,7 @@ namespace CrossModCompat
                 }
             );
 
-        // The first thing a summon hears is that it has to follow whoever summoned it
+        // SpawnAbility calls Command on a new summon to make it follow the caster
         private static void Sign(Tameable __instance, Humanoid user)
         {
             Player me = Player.m_localPlayer;
@@ -110,7 +110,7 @@ namespace CrossModCompat
             if (!Group.Enabled)
                 return view.IsOwner();
 
-            // Summoned before you had this fix, or by somebody who doesn't have it
+            // No caster saved, so it was summoned without this fix
             long caster = view.GetZDO().GetLong(CasterKey);
             if (caster == 0)
                 return view.IsOwner();

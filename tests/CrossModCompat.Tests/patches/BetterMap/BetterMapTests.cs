@@ -570,7 +570,6 @@ public sealed class BetterMapTests
         return false;
     }
 
-    // Stub Unity texture calls offline
     private static bool GetPixels(Texture2D __instance, ref Color[] __result)
     {
         __result = (Color[])pixels[__instance].Clone();

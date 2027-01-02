@@ -7,8 +7,8 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // Every upgrade makes a workbench keep creatures off more ground, but the game only works that out while it's loaded.
-    // For the rest ValheimCommunityPatch goes by the prefab, so you come home to wolves inside your base.
+    // Every upgrade grows a workbench's no-spawn range, but vanilla only works that out while the bench is loaded.
+    // For the rest VCP uses the prefab's range, so you come home to wolves inside your base.
     internal static class UnloadedBasePatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
@@ -124,9 +124,9 @@ namespace CrossModCompat
             }
         }
 
-        // These two do the same as CraftingStation.GetExtensions and StationExtension.FindExtensions
-        // AzuWorkbenchTweaks starts every station with its spawn range, then GetExtensions puts the build range over it.
-        // Which one a loaded station has depends on whether you've used it, so take the larger one.
+        // Range and UpgradesNear copy CraftingStation.GetExtensions and StationExtension.FindExtensions.
+        // AzuWorkbenchTweaks starts every station with its spawn range, then GetExtensions overwrites it with the build
+        // range. Which one a loaded station has depends on whether you've used it, so take the larger one.
         private static float Range(Members m, Station station, int count) =>
             Mathf.Max(
                 m.SpawnRange?.Invoke().Value ?? 0f,

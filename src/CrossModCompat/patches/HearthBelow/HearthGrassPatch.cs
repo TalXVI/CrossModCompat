@@ -6,9 +6,8 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // Once somebody has dug a cave in a zone, HearthBelow builds that zone's ground itself, a few ms per frame.
-    // The game only waits for its own ground before it puts the grass back, so after a big change
-    // the grass lands on the old ground and ends up buried or floating.
+    // Once there's a cave in a zone, HearthBelow builds that zone's ground itself, a few ms per frame. Vanilla only
+    // waits for its own heightmaps before it rebuilds grass, so after a big edit the grass ends up buried or floating.
     internal static class HearthGrassPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
@@ -71,7 +70,7 @@ namespace CrossModCompat
                 if (!map.IsPointInside(center, __instance.m_distance) || m.Zone(map) is not { } zone)
                     continue;
 
-                // A new cave keeps showing the game's ground until all of it is built
+                // New caves keep showing the vanilla ground until everything is built
                 if (!m.ShowsGamesGround(zone) && (m.Waiting(zone) > 0 || m.Baking(zone).Count > 0))
                 {
                     __result = false;

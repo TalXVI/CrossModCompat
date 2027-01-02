@@ -21,7 +21,6 @@ public sealed class GroundDeliveryTests
     private static readonly Vector3 here = new Vector3(100f, 30f, 0f);
     private static readonly Vector3 farAway = new Vector3(5000f, 30f, 0f);
 
-    // Who got the change
     private static readonly List<long> receivers = [];
     private static readonly Dictionary<ZRpc, long> connections = [];
     private static ZNetView? loaded;

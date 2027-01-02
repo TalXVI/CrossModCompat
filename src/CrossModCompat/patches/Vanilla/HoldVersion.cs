@@ -9,20 +9,19 @@ namespace CrossModCompat
     {
         Same,
 
-        // Their game changed the hold the server has now
+        // They edited the contents the server has now
         Changed,
 
-        // Their game still has an older hold
+        // They still have older contents
         Behind,
     }
 
-    // What an update has of a hold
     internal readonly struct HoldCopy(byte[]? hold, long version, int versionAt, Vector3 rotation)
     {
         internal byte[]? Hold { get; } = hold;
         internal long Version { get; } = version;
 
-        // Where the number is in the update, if it has one
+        // Where the version sits in the package, -1 if it isn't in there
         internal int VersionAt { get; } = versionAt;
         internal Vector3 Rotation { get; } = rotation;
     }
@@ -45,18 +44,17 @@ namespace CrossModCompat
         private const int HasByteArrays = 1 << 7;
         private const int HasRotation = 1 << 12;
 
-        // Everything whose hold has changed, for as long as the server runs
+        // Every chest a player edited since the world loaded
         private static readonly Dictionary<ZDOID, Holders> holders = [];
 
         private sealed class Holders
         {
-            // Who made the last change
             internal long Author { get; set; }
 
-            // Their games have what the server has, but under this number
+            // Players with the same contents as the server, but under this version
             internal Dictionary<long, long> Players { get; } = [];
 
-            // What was on its way to that player when they changed it
+            // What was still on its way to the author when they made the edit
             internal List<Sent> Sent { get; } = [];
         }
 
@@ -69,14 +67,14 @@ namespace CrossModCompat
 
         internal static void Forget() => holders.Clear();
 
-        // The server's own game changes holds too
+        // The server can edit chests itself too
         internal static void NoticeOwnChange(ZDO zdo)
         {
             holders.Remove(zdo.m_uid);
             CountUp(zdo);
         }
 
-        // A new box says that it's empty by not saying anything
+        // A new empty chest has no s_items, only the default items flag
         internal static bool Has(ZDO zdo) =>
             Hold(zdo) != null || Version(zdo) != 0L || zdo.GetBool(ZDOVars.s_addedDefaultItems);
 
@@ -101,12 +99,12 @@ namespace CrossModCompat
             )
                 return false;
 
-            // With another number they've heard something from the server since
+            // With another version they've heard from the server since
             if (theirs.Version != number && known.Author != player)
                 return false;
 
-            // What the server had sent them put an older hold back into their game.
-            // Until that arrives they can only have put things back themselves
+            // If one of our older updates already got there, this is just our old contents coming back.
+            // Until then, only they could have put the items back
             foreach (Sent sent in known.Sent)
             {
                 if (
@@ -120,7 +118,7 @@ namespace CrossModCompat
             return true;
         }
 
-        // The game is about to take this update as it is, and its hold isn't behind
+        // Vanilla is about to take this update, and its contents aren't older than ours
         internal static void Follow(ZDO zdo, long player, uint dataRevision, in HoldCopy theirs, ZPackage body)
         {
             if (theirs.Hold == null)
@@ -128,7 +126,6 @@ namespace CrossModCompat
 
             if (!IsSame(theirs.Hold, Hold(zdo)))
                 Write(zdo, player, dataRevision, theirs);
-            // Their game has what the server has
             else if (theirs.Version != Version(zdo))
                 Known(zdo).Players[player] = theirs.Version;
 
@@ -151,10 +148,10 @@ namespace CrossModCompat
             if (known.Author != player)
                 known.Sent.Clear();
 
-            // What has arrived there isn't in their game any more, because they've changed it
+            // Whatever already got there is gone from their client, they edited over it
             known.Sent.RemoveAll(sent => sent.DataRevision <= dataRevision);
 
-            // The server's own numbers are higher, so what it had is on its way to them
+            // Our DataRevision is higher, so what we had is still on its way to them
             if (dataRevision < zdo.DataRevision)
                 known.Sent.Add(new Sent(Version(zdo), Hold(zdo), FirstOnItsWay(zdo, player, dataRevision)));
 
@@ -166,7 +163,7 @@ namespace CrossModCompat
             ZDOMan.instance.SetDirtySector(zdo);
         }
 
-        // The server can have counted on since it sent them something, and no player gets that far by themselves
+        // DataRevision can have gone up since we sent it, so cap at half of Ahead. No client gets that far on its own
         private static uint FirstOnItsWay(ZDO zdo, long player, uint dataRevision)
         {
             uint first = Math.Min(zdo.DataRevision, dataRevision + (Takeovers.Ahead / 2));
@@ -204,7 +201,7 @@ namespace CrossModCompat
             int flags = body.ReadUShort();
             body.ReadInt();
 
-            // In the order of ZDO.Deserialize
+            // Same order as ZDO.Deserialize
             Vector3 rotation = (flags & HasRotation) != 0 ? body.ReadVector3() : Vector3.zero;
 
             if ((flags & HasConnections) != 0)

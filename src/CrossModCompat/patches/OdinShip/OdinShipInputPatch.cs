@@ -73,16 +73,16 @@ namespace CrossModCompat
             if (!Group.Enabled || player != Player.m_localPlayer)
                 return true;
 
-            // The press that closes a radial menu was meant for the menu
+            // The key press that closes a radial menu shouldn't reach OdinShip
             bool wasInRadial = inRadial;
             inRadial = Hud.InRadial();
 
-            // G also opens the game's radial menu, so a press that does that isn't a press inside the menu
+            // G also opens vanilla's radial menu, so the press that opens it doesn't count as being inside
             bool inMenu = wasInRadial || (inRadial && !ZInput.GetButtonDown("OpenRadial"));
             return !inMenu && takeInput(player);
         }
 
-        // T is the game's key for emotes too, and with that menu open the next T would only close it
+        // T is also vanilla's emote key, and with that menu open the next T only closes it
         private static bool LeaveEmotesClosed(Player __instance)
         {
             if (

@@ -4,9 +4,9 @@ using System.Reflection;
 
 namespace CrossModCompat
 {
-    // ValPerfMonitor times hooks by patching them. If a generic method only has classes as type arguments, Mono
-    // compiles it once and shares it, so timing VPO's InitAndSetPrefix took over the string one too. After that, saving
-    // text on a new ZDO (signs, portals, etc.) throws ArrayTypeMismatchException.
+    // ValPerfMonitor times hooks by patching them. Mono shares one compiled body between generics that only have
+    // classes as type arguments, so timing VPO's InitAndSetPrefix hijacked the string version too. After that, saving
+    // text on a new ZDO (signs, portals, etc.) blows up with ArrayTypeMismatchException.
     internal static class GenericHooksPatch
     {
         internal static readonly PatchGroup Group = new PatchGroup(
@@ -24,7 +24,7 @@ namespace CrossModCompat
 
             Guard.Build(assembly, ExpectedBuilds.ValPerfMonitor);
 
-            // It checks this before it patches anyone's hook
+            // ValPerfMonitor checks this before it patches any hook
             MethodInfo target = Guard.Method(
                 Guard.Type(assembly, "ValPerfMonitor.SafetyGuard"),
                 "IsSkipped",
@@ -38,7 +38,7 @@ namespace CrossModCompat
         internal static void Verify() =>
             Group.Confirm("ValPerfMonitor skips the few parts of your mods it can't measure safely.");
 
-        // It already times some hooks in its own Start, which can run before our Verify
+        // ValPerfMonitor times some hooks in its own Start, which can run before our Verify
         private static void SkipShared(MethodBase __0, ref bool __result)
         {
             if ((Group.Enabled || Group.Pending) && Shared(__0))

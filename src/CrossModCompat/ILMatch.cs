@@ -71,7 +71,6 @@ namespace CrossModCompat
             return true;
         }
 
-        // Make sure the branch actually lands on the target instruction
         internal static bool BranchesTo(List<CodeInstruction> code, int from, int to) =>
             Branch(code, from, out Label label) && to >= 0 && to < code.Count && code[to].labels.Contains(label);
 

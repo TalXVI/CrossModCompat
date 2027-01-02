@@ -25,7 +25,7 @@ namespace CrossModCompat
             nameof(CanRestore)
         );
 
-        // VPO can queue a piece and add its IndirectInstance after FarLands has already hidden it.
+        // VPO can queue a piece and only add its IndirectInstance after FarLands already hid it, so we have to remember
         private static readonly HashSet<Renderer> hiddenRenderers = [];
 
         internal sealed class Members
@@ -243,7 +243,7 @@ namespace CrossModCompat
                 }
             );
 
-        // FarLands skips the setter on pieces that unloaded while they were hidden.
+        // FarLands skips the setter on pieces that unloaded while hidden, so drop them from our set here
         private static bool CanRestore(Renderer renderer, UnityEngine.Object? other)
         {
             if (Group.Enabled)

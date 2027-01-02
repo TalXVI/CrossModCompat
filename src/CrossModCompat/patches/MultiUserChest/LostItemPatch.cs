@@ -4,8 +4,8 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // MUC has whoever owns the chest put your things in. A dedicated server doesn't save the chest after that, because
-    // the game only does it when there's a player. So the item is gone as soon as the chest loads again.
+    // MUC has the chest owner add your items, but the AddItem overload it uses only calls Changed if there's a local
+    // player. So a dedicated server never saves the chest and the item is gone on the next Load.
     internal static class LostItemPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(
@@ -67,8 +67,8 @@ namespace CrossModCompat
                 m.Changed(__0, false, false);
         }
 
-        // The owner just takes one out of the slot you clicked. If it holds something else by then, or you're full by
-        // now, MUC throws it away
+        // The owner just takes one item out of the slot you clicked. If that's a different item by now or you're
+        // already full, MUC throws it away
         private static void KeepWhatYouCantEat(object __0)
         {
             Player player = Player.m_localPlayer;

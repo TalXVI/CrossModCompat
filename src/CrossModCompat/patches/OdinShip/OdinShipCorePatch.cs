@@ -106,7 +106,7 @@ namespace CrossModCompat
             internal NameState(WeakReference<MonoBehaviour> component) => Component = component;
         }
 
-        // OdinShip also draws on its own, and with an old look when its message was faster
+        // OdinShip also redraws on its own, and uses the old look if its RPC beat the ZDO update
         private static void Drawn(MonoBehaviour __instance)
         {
             if ((!Group.Enabled && !Group.Pending) || !observeNames)
@@ -149,7 +149,7 @@ namespace CrossModCompat
             if (nview == null || !nview.IsValid())
                 return true;
 
-            // The "look has changed" message can get here before the new look does
+            // OnCustomizationChanged can get here before the ZDO has the new look
             if (LookOf(nview.GetZDO()) == state.Look)
                 return true;
 

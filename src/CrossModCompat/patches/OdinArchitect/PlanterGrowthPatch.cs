@@ -10,8 +10,8 @@ using OpCodes = Mono.Cecil.Cil.OpCodes;
 
 namespace CrossModCompat
 {
-    // ImpactfulSkills restores its plant limits before OdinArchitect's finalizer runs.
-    // Fix OdinArchitect's saved limits when it took them from the skill's temporary values.
+    // ImpactfulSkills puts its plant limits back before OdinArchitect's finalizer runs. If OdinArchitect saved the
+    // skill's temporary values it puts those right back, so fix up what it saved.
     internal static class PlanterGrowthPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>("Planting.PlanterGrowth");
@@ -107,7 +107,7 @@ namespace CrossModCompat
             if (odin < impact)
                 return true;
 
-            // Another prefix between these can write the same values, so we can't tell whose state to restore.
+            // Another prefix in between can write the same values, and then we can't tell whose state to restore
             if (
                 impact + 3 != odin
                 || Boundary(il, il.Instrs[odin - 2], il.Instrs[odin - 1])

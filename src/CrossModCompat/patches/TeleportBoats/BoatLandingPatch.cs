@@ -8,9 +8,9 @@ using static CrossModCompat.ILMatch;
 
 namespace CrossModCompat
 {
-    // To find water for your boat, TeleportBoats asks the game how high the water is and passes the time along. But the
-    // game wants to know how strong the waves are there, so they get higher with every second since you started it.
-    // After a few minutes boats fall from the sky or end up on the beach, and later there's no water to be found at all.
+    // TeleportBoats passes Time.time to WaterVolume.GetWaterSurface, but that parameter is waveFactor. So the waves
+    // grow with every second you play. After a few minutes boats fall from the sky or land on the beach, and later it
+    // can't find any water at all.
     internal static class BoatLandingPatch
     {
         internal static readonly PatchGroup Group = new PatchGroup(

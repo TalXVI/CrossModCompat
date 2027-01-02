@@ -205,7 +205,6 @@ namespace CrossModCompat
         // Harmony Unpatch nukes all registrations of that method, so it has to be the only one.
         internal void Remove(MethodBase target, MethodInfo hook, string owner, HarmonyPatchType kind)
         {
-            // Guard.Restore only handles prefix/postfix
             if (kind is not HarmonyPatchType.Prefix and not HarmonyPatchType.Postfix)
                 throw new ArgumentOutOfRangeException(
                     nameof(kind),

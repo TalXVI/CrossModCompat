@@ -5,9 +5,9 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // FarLands' tiles sign up to hear when you go indoors before they're ever switched on, and Unity doesn't tell an
-    // object that was never on that it's being destroyed. So a spare tile that gets thrown away never signs off, the
-    // game trips over it at the next door, and all the distant land after it stays hidden.
+    // FarLands registers its tiles' RenderGroupSubscriber before they're ever active, and Unity doesn't call OnDisable
+    // on objects that never were. So a destroyed spare tile stays registered, throws at the next dungeon door, and
+    // every distant tile after it stays hidden.
     internal static class FarLandsTilePatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(

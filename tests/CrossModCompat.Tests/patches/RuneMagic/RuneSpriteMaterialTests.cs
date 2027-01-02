@@ -411,7 +411,6 @@ public sealed class RuneSpriteMaterialTests
         return false;
     }
 
-    // Run OnDestroy on the whole hierarchy then mark everything dead
     private static bool Destroy(Object obj)
     {
         destroyed.Add(obj);

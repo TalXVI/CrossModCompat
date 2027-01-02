@@ -4,8 +4,8 @@ using HarmonyLib;
 
 namespace CrossModCompat
 {
-    // PlanBuild takes the materials for a plan out of the chests AzuCraftyBoxes finds, but never saves them. The game
-    // only does that by itself for a chest that's yours, so any other chest gets everything back and the plan was free.
+    // PlanBuild takes materials out of AzuCraftyBoxes chests but never saves them. Vanilla only does that by itself for
+    // chests you own, so any other chest gets everything back and the plan was free.
     internal static class PlanChestPatch
     {
         internal static readonly PatchGroup<Members> Group = new PatchGroup<Members>(

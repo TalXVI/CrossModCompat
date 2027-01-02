@@ -4,8 +4,7 @@ using UnityEngine;
 
 namespace CrossModCompat
 {
-    // Two mods that ask something about an object that's already gone.
-    // All you get is an error in the log, so skip the question.
+    // Two mods that poke at objects that are already gone. It's only log spam, so just skip the call.
     internal static class GoneObjectPatch
     {
         internal static readonly PatchGroup<AccessTools.FieldRef<Plant, ZNetView>> Saplings =
@@ -33,7 +32,7 @@ namespace CrossModCompat
                 Guard.Field(typeof(Plant), "m_nview", typeof(ZNetView))
             );
 
-            // MyLittleUI adds nothing to an empty text
+            // MyLittleUI skips empty hover text
             Saplings.Postfix(Guard.Method(typeof(Plant), "GetHoverText", typeof(string)), Forget, Priority.First);
         }
 

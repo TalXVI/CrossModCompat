@@ -3,8 +3,8 @@ using System.Reflection;
 
 namespace CrossModCompat
 {
-    // QuickTeleport holds the timer at 2.001 once the screen goes black. SteadyFrame can wait up to
-    // 2.5 seconds for a floor before it lets the game send you back through a blocked dungeon door.
+    // QuickTeleport holds the timer at 2.001 once the screen is black, but SteadyFrame can wait until 2.5 for a floor
+    // before it lets vanilla send you back out of a blocked dungeon door. So you're stuck on the loading screen.
     internal static class DungeonDoorPatch
     {
         internal static readonly PatchGroup<Func<object, float>> Group = new PatchGroup<Func<object, float>>(
